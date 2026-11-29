@@ -34,4 +34,6 @@ dependencies {
 
     // Community-maintained Android FFmpegKit continuation (LGPL artifact; no GPL x264).
     implementation("dev.ffmpegkit-maintained:ffmpeg-kit-full:8.1.9")
+
+    testImplementation("junit:junit:4.13.2")
 }
