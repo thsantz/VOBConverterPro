@@ -234,16 +234,17 @@ object VobConversionEngine {
                     }
                 }
             }
+            // Restore cadence / remove interlacing before crop and color conversion.
+            when (mode) {
+                "IVTC" -> filters.add("fieldmatch=order=auto:combmatch=full,decimate")
+                "DEINTERLACE" -> filters.add("bwdif=mode=send_field:parity=auto:deint=all")
+            }
             if (!crop.isNullOrBlank() && Regex("""^\d+:\d+:\d+:\d+$""").matches(crop)) {
                 filters.add("crop=$crop")
             }
             // DVD sources normally use BT.601 matrix coefficients. Convert matrix only.
             if (colorMode == "BT709_FROM_BT601") {
                 filters.add("scale=iw:ih:in_color_matrix=bt601:out_color_matrix=bt709")
-            }
-            when (mode) {
-                "IVTC" -> filters.add("fieldmatch=order=auto:combmatch=full,decimate")
-                "DEINTERLACE" -> filters.add("bwdif=mode=send_field:parity=auto:deint=all")
             }
             val filter = if (filters.isEmpty()) "" else "-vf " + quote(filters.joinToString(","))
             var lastError = ""
