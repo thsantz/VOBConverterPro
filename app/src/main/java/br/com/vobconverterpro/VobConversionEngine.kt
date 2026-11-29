@@ -30,8 +30,15 @@ object VobConversionEngine {
             // Probe the actual FFmpeg build instead of assuming a particular H.264 encoder exists.
             val probe = FFmpegKit.execute("-hide_banner -encoders")
             val encoderList = probe.allLogsAsString.orEmpty()
-            val availableEncoders = listOf("h264_mediacodec", "libopenh264", "libx264")
-                .filter { encoder -> encoderList.contains(encoder) }
+            // FFmpeg's encoder table starts video encoders with a six-character V.... flag.
+            // Match complete table entries, not arbitrary mentions in diagnostic text.
+            val encoderPattern = Regex(
+                """(?m)^\\s*V[A-Z.]{5}\\s+(h264_mediacodec|libopenh264|libx264)\\b"""
+            )
+            val availableEncoders = encoderPattern.findAll(encoderList)
+                .map { it.groupValues[1] }
+                .distinct()
+                .toList()
 
             if (availableEncoders.isEmpty()) {
                 input.delete()
@@ -43,7 +50,8 @@ object VobConversionEngine {
 
             val filter = when (mode) {
                 "IVTC" -> "-vf fieldmatch=order=auto:combmatch=full,decimate"
-                "DEINTERLACE" -> "-vf bwdif=mode=send_frame:parity=auto:deint=all"
+                // send_field outputs one frame per field, retaining the source motion cadence.
+                "DEINTERLACE" -> "-vf bwdif=mode=send_field:parity=auto:deint=all"
                 else -> ""
             }
             val fps = if (mode == "IVTC") "-r 24000/1001" else ""
