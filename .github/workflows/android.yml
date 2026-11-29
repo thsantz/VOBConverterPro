@@ -37,8 +37,12 @@ jobs:
           sdk_root="$sdk_dir/ncnn-20261020-android-vulkan"
           mkdir -p app/src/main/cpp/third_party/ncnn
           cp -a "$sdk_root/arm64-v8a" app/src/main/cpp/third_party/ncnn/
-          test -d "$sdk_root/arm64-v8a/include/ncnn"
-          test -f "$sdk_root/arm64-v8a/lib/libncnn.a"
+          staged_root="app/src/main/cpp/third_party/ncnn/arm64-v8a"
+          test -f "$staged_root/include/ncnn/gpu.h"
+          test -f "$staged_root/lib/libncnn.a"
+          echo "Staged NCNN files in the exact CMake path:"
+          ls -la "$staged_root/include/ncnn/gpu.h" "$staged_root/lib/libncnn.a"
+          find app/src/main/cpp/third_party/ncnn -maxdepth 3 -type d | sort
           echo "Verified ARM64 NCNN headers and static library:"
           find "$sdk_root/arm64-v8a" -maxdepth 4 -type f | sort | sed -n '1,160p'
           echo "NCNN SDK verified and staged for the ARM64 CMake target."
