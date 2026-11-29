@@ -47,7 +47,7 @@ object VobConversionEngine {
         }.distinctBy { it.streamIndex }.toList()
     }
 
-    private fun prepareInput(context: Context, inputUris: List<Uri>, input: File) {
+    private fun prepareInput(context: Context, inputUris: List<Uri>, input: File, shouldCancel: () -> Boolean = { false }) {
         require(inputUris.isNotEmpty()) { "Selecione pelo menos um arquivo VOB." }
         var totalInputBytes = 0L
         input.outputStream().buffered().use { target ->
@@ -58,6 +58,7 @@ object VobConversionEngine {
                     val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
                     var copied = 0L
                     while (true) {
+                        if (shouldCancel()) throw CancellationException("Conversão cancelada pelo usuário.")
                         val count = source.read(buffer)
                         if (count < 0) break
                         val requiredFree = count.toLong() + 128L * 1024L * 1024L
@@ -91,7 +92,7 @@ object VobConversionEngine {
         val output = File(context.cacheDir, "converted_$stamp.mp4")
         return try {
             // VOB parts from one DVD title set are MPEG program streams; append in the chosen order.
-            prepareInput(context, inputUris, input)
+            prepareInput(context, inputUris, input) { cancelRequested }
 
             if (cancelRequested) throw CancellationException("Conversão cancelada pelo usuário.")
             val probeText = FFmpegKit.execute("-hide_banner -i ${quote(input.absolutePath)}").allLogsAsString.orEmpty()
