@@ -103,10 +103,16 @@ object AiVideoUpscaleEngine {
                     }
                     val result = AiUpscaleNative.upscaleRgbFrame(rgb, bitmap.width, bitmap.height)
                         ?: error("Inferência falhou no quadro " + (index + 1) + ": " + AiUpscaleNative.lastUpscaleError())
-                    val outWidth = bitmap.width * scale
-                    val outHeight = bitmap.height * scale
-                    check(result.size == outWidth * outHeight * 3) { "Dimensões inesperadas na saída IA." }
-                    val outPixels = IntArray(outWidth * outHeight)
+                    val outWidthLong = bitmap.width.toLong() * scale
+                    val outHeightLong = bitmap.height.toLong() * scale
+                    val outputPixelCount = outWidthLong * outHeightLong
+                    require(outputPixelCount in 1..MAX_OUTPUT_PIXELS) {
+                        "Quadro ampliado excede o limite seguro de memória. Reduza a escala ou a resolução."
+                    }
+                    val outWidth = outWidthLong.toInt()
+                    val outHeight = outHeightLong.toInt()
+                    check(result.size.toLong() == outputPixelCount * 3L) { "Dimensões inesperadas na saída IA." }
+                    val outPixels = IntArray(outputPixelCount.toInt())
                     for (p in outPixels.indices) {
                         val offset = p * 3
                         outPixels[p] = (0xff shl 24) or
