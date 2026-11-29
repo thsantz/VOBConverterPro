@@ -69,10 +69,6 @@ private fun VobConverterApp() {
     var checkingVulkan by remember { mutableStateOf(false) }
     var ncnnStatus by remember { mutableStateOf("Runtime NCNN ainda não verificado.") }
     var checkingNcnn by remember { mutableStateOf(false) }
-    var modelParamUri by remember { mutableStateOf<Uri?>(null) }
-    var modelBinUri by remember { mutableStateOf<Uri?>(null) }
-    var modelParamName by remember { mutableStateOf("Arquivo .param não selecionado") }
-    var modelBinName by remember { mutableStateOf("Arquivo .bin não selecionado") }
     var loadingAiModel by remember { mutableStateOf(false) }
     var aiModelLoaded by remember { mutableStateOf(false) }
     var testingAiInference by remember { mutableStateOf(false) }
@@ -111,31 +107,6 @@ private fun VobConverterApp() {
     var videoInspection by remember { mutableStateOf("") }
     var sequenceNotice by remember { mutableStateOf("") }
     var sequenceWarning by remember { mutableStateOf<String?>(null) }
-
-    val modelParamPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            modelParamUri = uri
-            modelParamName = runCatching {
-                context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                    ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
-            }.getOrNull() ?: uri.lastPathSegment ?: "Modelo .param"
-            aiModelLoaded = false
-            AiUpscaleNative.shutdownUpscale()
-        }
-    }
-    val modelBinPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            modelBinUri = uri
-            modelBinName = runCatching {
-                context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                    ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
-            }.getOrNull() ?: uri.lastPathSegment ?: "Modelo .bin"
-            aiModelLoaded = false
-            AiUpscaleNative.shutdownUpscale()
-        }
-    }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) {
@@ -486,7 +457,17 @@ private fun VobConverterApp() {
                                 Text("Modelo recomendado para filmes, pessoas e cenas reais. O aplicativo baixa, instala e prepara tudo automaticamente; você não precisa procurar arquivos .param ou .bin.",
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                             }
-                            Switch(checked = aiUpscale, onCheckedChange = { aiUpscale = it })
+                            Switch(
+                                checked = aiUpscale,
+                                onCheckedChange = { enabled ->
+                                    aiUpscale = enabled
+                                    if (!enabled && aiModelLoaded) {
+                                        aiModelLoaded = false
+                                        scope.launch(Dispatchers.IO) { AiUpscaleNative.shutdownUpscale() }
+                                        ncnnStatus = "Sessão de IA encerrada para liberar memória."
+                                    }
+                                }
+                            )
                         }
                         OutlinedButton(
                             onClick = {
