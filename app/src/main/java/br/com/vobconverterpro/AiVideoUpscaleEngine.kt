@@ -23,6 +23,8 @@ object AiVideoUpscaleEngine {
 
     fun cancel() {
         cancelled = true
+        // AI uses synchronous FFmpegKit commands; cancel the active FFmpeg session directly.
+        FFmpegKit.cancel()
         VobConversionEngine.cancelCurrent()
     }
 
@@ -78,7 +80,9 @@ object AiVideoUpscaleEngine {
             }
             check(input.isFile && input.length() > 0L) { "Os VOBs preparados estão vazios." }
 
+            checkCancelled()
             val probe = FFmpegKit.execute("-hide_banner -i " + quote(input.absolutePath)).allLogsAsString.orEmpty()
+            checkCancelled()
             val videoLine = probe.lineSequence().firstOrNull { it.contains("Video:") }.orEmpty()
             require(videoLine.isNotBlank()) { "Faixa de vídeo não encontrada na origem." }
             val fps = parseFps(videoLine)
@@ -98,6 +102,7 @@ object AiVideoUpscaleEngine {
                 .toInt().coerceAtLeast(1)
 
             val encoderList = FFmpegKit.execute("-hide_banner -encoders").allLogsAsString.orEmpty()
+            checkCancelled()
             val availableEncoders = Regex("""(?m)^\s*V[A-Z.]{5}\s+(h264_mediacodec|libopenh264|libx264)\b""")
                 .findAll(encoderList).map { it.groupValues[1] }.distinct().toList()
             require(availableEncoders.isNotEmpty()) {
@@ -127,6 +132,7 @@ object AiVideoUpscaleEngine {
                         " -map 0:v:0 -frames:v $framesToExtract -vsync 0 -start_number 1 " +
                         quote(File(decoded, "frame_%08d.png").absolutePath)
                 )
+                checkCancelled()
                 check(ReturnCode.isSuccess(extract.returnCode)) {
                     "Falha ao extrair lote de quadros: " + extract.allLogsAsString.orEmpty().takeLast(1600)
                 }
@@ -200,6 +206,7 @@ object AiVideoUpscaleEngine {
                         " -frames:v ${frames.size} -an -c:v $encoder -b:v ${videoBitrateKbps}k" +
                         " -pix_fmt yuv420p " + quote(segment.absolutePath)
                 )
+                checkCancelled()
                 check(ReturnCode.isSuccess(encode.returnCode) && segment.isFile && segment.length() > 0L) {
                     "Falha ao codificar lote " + (segmentIndex + 1) + " com $encoder: " +
                         encode.allLogsAsString.orEmpty().takeLast(1800)
@@ -227,6 +234,7 @@ object AiVideoUpscaleEngine {
                 "-y -hide_banner -f concat -safe 0 -i " + quote(concatList.absolutePath) +
                     " -c copy -an " + quote(joined.absolutePath)
             )
+            checkCancelled()
             check(ReturnCode.isSuccess(concat.returnCode) && joined.isFile && joined.length() > 0L) {
                 "Falha ao unir os lotes: " + concat.allLogsAsString.orEmpty().takeLast(1800)
             }
@@ -240,6 +248,7 @@ object AiVideoUpscaleEngine {
                     " -map 0:v:0 " + audioMap + " -c:v copy -c:a aac -b:a ${audioBitrateKbps}k" +
                     " -map_metadata 1 -movflags +faststart -shortest " + quote(output.absolutePath)
             )
+            checkCancelled()
             check(ReturnCode.isSuccess(mux.returnCode) && output.isFile && output.length() > 0L) {
                 "Falha ao incluir o áudio no MP4: " + mux.allLogsAsString.orEmpty().takeLast(2200)
             }
