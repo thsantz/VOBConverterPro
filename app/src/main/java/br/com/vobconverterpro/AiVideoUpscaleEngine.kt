@@ -46,7 +46,7 @@ object AiVideoUpscaleEngine {
         outputWidth: Int = 0,
         outputHeight: Int = 0,
         outputAspect: String = "SOURCE",
-        onProgress: (Int, Int) -> Unit = { _, _ -> }
+        onProgress: (Int, Int, Double) -> Unit = { _, _, _ -> }
     ): ConversionResult {
         cancelled = false
         val stamp = System.currentTimeMillis()
@@ -180,6 +180,7 @@ object AiVideoUpscaleEngine {
             val estimatedFrames = targetFrames
             var processedFrames = 0
             var segmentIndex = 0
+            val processingStartedAtMs = System.currentTimeMillis()
             var resolvedOutputSize: AiOutputSize? = null
             val concatEntries = mutableListOf<String>()
 
@@ -312,6 +313,10 @@ object AiVideoUpscaleEngine {
                         bitmap.recycle()
                     }
                     frame.delete()
+                    val completedFrames = processedFrames + localIndex + 1
+                    val elapsedMs = (System.currentTimeMillis() - processingStartedAtMs).coerceAtLeast(1L)
+                    val effectiveFps = completedFrames * 1000.0 / elapsedMs
+                    onProgress(completedFrames, estimatedFrames, effectiveFps)
                 }
 
                 val segment = File(segments, "segment_%06d.mp4".format(Locale.US, segmentIndex))
@@ -357,7 +362,6 @@ object AiVideoUpscaleEngine {
                 concatEntries.add("file '" + segment.absolutePath.replace("'", "'\\''") + "'")
                 processedFrames += frames.size
                 segmentIndex++
-                onProgress(processedFrames, estimatedFrames)
                 decoded.listFiles()?.forEach { it.delete() }
                 enhanced.listFiles()?.forEach { it.delete() }
                 if (frames.size < framesToExtract) {

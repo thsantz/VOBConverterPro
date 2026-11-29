@@ -244,7 +244,7 @@ object VobConversionEngine {
         outputAspect: String = "SOURCE",
         previewDurationSeconds: Int = 0,
         previewStartSeconds: Int = 0,
-        onProgress: (processedMs: Long, totalMs: Long) -> Unit = { _, _ -> }
+        onProgress: (processedMs: Long, totalMs: Long, fps: Double) -> Unit = { _, _, _ -> }
     ): ConversionResult {
         cancelRequested = false
         val stamp = System.currentTimeMillis()
@@ -556,7 +556,7 @@ object VobConversionEngine {
     private suspend fun executeAsync(
         command: String,
         totalDurationMs: Long,
-        onProgress: (Long, Long) -> Unit
+        onProgress: (Long, Long, Double) -> Unit
     ): FFmpegSession = suspendCancellableCoroutine { continuation ->
         val session = FFmpegKit.executeAsync(
             command,
@@ -566,7 +566,11 @@ object VobConversionEngine {
             },
             { },
             { statistics ->
-                onProgress(statistics.time.toLong().coerceAtLeast(0L), totalDurationMs)
+                onProgress(
+                    statistics.time.toLong().coerceAtLeast(0L),
+                    totalDurationMs,
+                    statistics.videoFps.takeIf { it.isFinite() && it > 0.0 } ?: 0.0
+                )
             }
         )
         activeSession = session

@@ -100,6 +100,7 @@ private fun VobConverterApp() {
     var processedMetrics by remember { mutableStateOf<ImageQualityMetrics?>(null) }
     var processedMs by remember { mutableStateOf(0L) }
     var totalMs by remember { mutableStateOf(0L) }
+    var progressFps by remember { mutableDoubleStateOf(0.0) }
     var pendingOutput by remember { mutableStateOf<File?>(null) }
     var audioTracks by remember { mutableStateOf<List<AudioTrack>>(emptyList()) }
     var selectedAudioIndex by remember { mutableStateOf<Int?>(null) }
@@ -747,6 +748,7 @@ private fun VobConverterApp() {
                                         aiPreviewRunning = true
                                         processedMs = 0L
                                         totalMs = 1L
+                                        progressFps = 0.0
                                         val startSecond = (previewStartInput.toIntOrNull() ?: 0).coerceIn(0, 86400)
                                         val scale = upscaleFactor.removeSuffix("x").toIntOrNull() ?: 4
                                         status = "Preparando prévia de 15 segundos com Real-ESRGAN..."
@@ -769,13 +771,14 @@ private fun VobConverterApp() {
                                                 outputWidth = outputWidth.toIntOrNull() ?: 0,
                                                 outputHeight = outputHeight.toIntOrNull() ?: 0,
                                                 outputAspect = outputAspect,
-                                                onProgress = { processed, total ->
+                                                onProgress = { processed, total, fps ->
                                                     scope.launch {
                                                         processedMs = processed.toLong()
                                                         totalMs = total.toLong().coerceAtLeast(1L)
+                                                        progressFps = fps
                                                         status = "Prévia IA: " +
                                                             (processed * 100L / total.coerceAtLeast(1)).coerceIn(0L, 100L) +
-                                                            "% • $processed quadros processados"
+                                                            "% • $processed/$total quadros • %.2f FPS".format(java.util.Locale.US, fps)
                                                     }
                                                 }
                                             )
@@ -800,6 +803,7 @@ private fun VobConverterApp() {
                                 previewingVideo = true
                                 processedMs = 0L
                                 totalMs = 15_000L
+                                progressFps = 0.0
                                 status = "Gerando prévia de até 15 segundos com as configurações atuais..."
                                 val result = withContext(Dispatchers.IO) {
                                     VobConversionEngine.convert(
@@ -807,11 +811,12 @@ private fun VobConverterApp() {
                                         audioBitrate, if (autoCropEnabled && aspectMode == "AUTO") detectedCrop else null,
                                         rateControl, colorMode, aspectMode, manualCrop,
                                         outputWidth.toIntOrNull() ?: 0, outputHeight.toIntOrNull() ?: 0, outputAspect,
-                                        onProgress = { processed, total ->
+                                        onProgress = { processed, total, fps ->
                                             scope.launch {
                                                 processedMs = processed
                                                 totalMs = total
-                                                status = "Gerando prévia: " + (processed * 100L / total.coerceAtLeast(1L)).coerceIn(0L, 100L) + "%"
+                                                progressFps = fps
+                                                status = "Gerando prévia: " + (processed * 100L / total.coerceAtLeast(1L)).coerceIn(0L, 100L) + "% • %.2f FPS".format(java.util.Locale.US, fps)
                                             }
                                         },
                                         previewDurationSeconds = 15,
@@ -844,6 +849,7 @@ private fun VobConverterApp() {
                         progress = { (processedMs.toFloat() / totalMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f) },
                         modifier = Modifier.fillMaxWidth()
                     )
+                    Text("Progresso: ${(processedMs * 100L / totalMs.coerceAtLeast(1L)).coerceIn(0L, 100L)}%  •  %.2f FPS".format(java.util.Locale.US, progressFps), color = MaterialTheme.colorScheme.secondary)
                 }
                 Button(
                     onClick = {
@@ -859,6 +865,7 @@ private fun VobConverterApp() {
                                 lastOperationTechnicalLogs = ""
                                 processedMs = 0L
                                 totalMs = 0L
+                                progressFps = 0.0
                                 status = "Preparando arquivo e iniciando FFmpeg..."
                                 val result = withContext(Dispatchers.IO) {
                                     VobConversionEngine.convert(
@@ -866,14 +873,15 @@ private fun VobConverterApp() {
                                         audioBitrate, if (autoCropEnabled && aspectMode == "AUTO") detectedCrop else null,
                                         rateControl, colorMode, aspectMode, manualCrop,
                                         outputWidth.toIntOrNull() ?: 0, outputHeight.toIntOrNull() ?: 0, outputAspect
-                                    ) { processed, total ->
+                                    ) { processed, total, fps ->
                                         scope.launch {
                                             processedMs = processed
                                             totalMs = total
+                                            progressFps = fps
                                             status = if (total > 0L) {
-                                                "Convertendo: " + (processed * 100L / total).coerceIn(0L, 100L) + "% • " + (processed / 1000) + "s de " + (total / 1000) + "s"
+                                                "Convertendo: " + (processed * 100L / total).coerceIn(0L, 100L) + "% • " + (processed / 1000) + "s de " + (total / 1000) + "s • %.2f FPS".format(java.util.Locale.US, fps)
                                             } else {
-                                                "Convertendo • " + (processed / 1000) + "s processados"
+                                                "Convertendo • " + (processed / 1000) + "s processados • %.2f FPS".format(java.util.Locale.US, fps)
                                             }
                                         }
                                     }
@@ -933,8 +941,10 @@ private fun VobConverterApp() {
                             progress = { (processedMs.toFloat() / totalMs.toFloat()).coerceIn(0f, 1f) },
                             modifier = Modifier.fillMaxWidth()
                         )
+                        Text("Progresso: ${(processedMs * 100L / totalMs.coerceAtLeast(1L)).coerceIn(0L, 100L)}%  •  %.2f FPS".format(java.util.Locale.US, progressFps), color = MaterialTheme.colorScheme.secondary)
                     } else {
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        Text("Preparando conversão…", color = MaterialTheme.colorScheme.secondary)
                     }
                     OutlinedButton(
                         onClick = {
