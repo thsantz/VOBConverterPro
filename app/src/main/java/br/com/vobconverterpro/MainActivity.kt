@@ -13,8 +13,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.graphics.Stroke
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -570,7 +570,7 @@ private fun VobConverterApp() {
                                         val start = cropStart ?: return@detectDragGestures
                                         val end = change.position
                                         cropSelection = Rect(
-                                            Offset(minOf(start.x, end.x).coerceIn(0f, size.width), minOf(start.y, end.y).coerceIn(0f, size.height)),
+                                            Offset(minOf(start.x, end.x).coerceIn(0f, size.width.toFloat()), minOf(start.y, end.y).coerceIn(0f, size.height.toFloat())),
                                             Offset(maxOf(start.x, end.x).coerceIn(0f, size.width), maxOf(start.y, end.y).coerceIn(0f, size.height))
                                         )
                                     }
