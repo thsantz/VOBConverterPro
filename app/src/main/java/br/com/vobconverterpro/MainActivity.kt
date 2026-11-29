@@ -596,10 +596,10 @@ private fun VobConverterApp() {
                         if (rect != null && rect.width >= 16f && rect.height >= 16f) {
                             val canvasWidth = cropCanvasWidth.coerceAtLeast(1)
                             val canvasHeight = cropCanvasHeight.coerceAtLeast(1)
-                            val left = (rect.left / canvasWidth * bitmap.width).toInt().coerceIn(0, bitmap.width - 2) / 2 * 2
-                            val top = (rect.top / canvasHeight * bitmap.height).toInt().coerceIn(0, bitmap.height - 2) / 2 * 2
-                            val width = (rect.width / canvasWidth * bitmap.width).toInt().coerceAtLeast(2) / 2 * 2
-                            val height = (rect.height / canvasHeight * bitmap.height).toInt().coerceAtLeast(2) / 2 * 2
+                            val left = (rect.left / canvasWidth.toFloat() * bitmap.width.toFloat()).toInt().coerceIn(0, bitmap.width - 2) / 2 * 2
+                            val top = (rect.top / canvasHeight.toFloat() * bitmap.height.toFloat()).toInt().coerceIn(0, bitmap.height - 2) / 2 * 2
+                            val width = (rect.width / canvasWidth.toFloat() * bitmap.width.toFloat()).toInt().coerceAtLeast(2) / 2 * 2
+                            val height = (rect.height / canvasHeight.toFloat() * bitmap.height.toFloat()).toInt().coerceAtLeast(2) / 2 * 2
                             val safeWidth = width.coerceAtMost(bitmap.width - left).coerceAtLeast(2)
                             val safeHeight = height.coerceAtMost(bitmap.height - top).coerceAtLeast(2)
                             manualCrop = "${safeWidth}:${safeHeight}:${left}:${top}"
