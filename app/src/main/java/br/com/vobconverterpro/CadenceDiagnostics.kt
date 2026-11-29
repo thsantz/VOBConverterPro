@@ -11,7 +11,7 @@ internal object CadenceDiagnostics {
     )
 
     private val classificationPattern = Regex(
-        """lavfi\\.idet\\.single\\.current_frame=(tff|bff|progressive|undetermined)""",
+        """lavfi\.idet\.single\.current_frame=(tff|bff|progressive|undetermined)""",
         RegexOption.IGNORE_CASE
     )
 
