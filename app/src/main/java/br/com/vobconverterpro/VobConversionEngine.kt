@@ -248,7 +248,7 @@ object VobConversionEngine {
                     }
                     interlaceHits >= strongMajority && telecineHits < strongMajority -> {
                         filters.add("bwdif=mode=send_frame:parity=auto:deint=all")
-                        mediaInfo += " • Entrelaçamento consistente em ${interlaceHits}/${sampleCount} amostras; bwdif com saída em campo aplicado"
+                        mediaInfo += " • Entrelaçamento consistente em ${interlaceHits}/${sampleCount} amostras; bwdif com saída por quadro aplicado"
                     }
                     interlaceHits >= mixedInterlaceThreshold && telecineHits < strongMajority -> {
                         // Mixed titles can contain clean progressive scenes and combed interlaced scenes.
