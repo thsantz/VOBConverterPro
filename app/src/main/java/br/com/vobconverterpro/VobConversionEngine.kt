@@ -22,7 +22,18 @@ object VobConversionEngine {
                     val stream = context.contentResolver.openInputStream(uri)
                         ?: error("Não foi possível abrir a parte ${index + 1}.")
                     stream.use { source ->
-                        val copied = source.copyTo(target)
+                        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                        var copied = 0L
+                        while (true) {
+                            val count = source.read(buffer)
+                            if (count < 0) break
+                            val requiredFree = count.toLong() + 128L * 1024L * 1024L
+                            check(input.parentFile?.usableSpace ?: 0L >= requiredFree) {
+                                "Espaço insuficiente no armazenamento para preparar as partes VOB. Libere espaço e tente novamente."
+                            }
+                            target.write(buffer, 0, count)
+                            copied += count
+                        }
                         require(copied > 0L) { "A parte ${index + 1} está vazia." }
                         totalInputBytes += copied
                     }
