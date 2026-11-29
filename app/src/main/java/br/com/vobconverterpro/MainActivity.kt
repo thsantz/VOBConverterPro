@@ -936,15 +936,6 @@ private fun VobConverterApp() {
                         if (comparisonError.isNotBlank()) {
                             Text(comparisonError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                         }
-                        if (originalMetrics != null && processedMetrics != null) {
-                            Divider()
-                            Text("INDICADORES DA IMAGEM", style = MaterialTheme.typography.labelLarge)
-                            Text("Valores estimados no quadro reduzido; não representam uma nota absoluta de qualidade.", style = MaterialTheme.typography.bodySmall)
-                            MetricComparisonRow("Nitidez (Laplaciano)", originalMetrics!!.sharpness, processedMetrics!!.sharpness, "maior pode indicar mais detalhe ou mais ruído")
-                            MetricComparisonRow("Contraste", originalMetrics!!.contrast, processedMetrics!!.contrast, "variação de luminosidade")
-                            MetricComparisonRow("Luminosidade média", originalMetrics!!.meanLuma, processedMetrics!!.meanLuma, "escala de 0 a 255")
-                            MetricComparisonRow("Pixels muito escuros/claros", originalMetrics!!.clippedPercent, processedMetrics!!.clippedPercent, "percentual próximo dos extremos")
-                        }
                     }
                 },
                 confirmButton = {
@@ -996,6 +987,15 @@ private fun VobConverterApp() {
                                     contentScale = ContentScale.Fit
                                 )
                             }
+                        }
+                        if (originalMetrics != null && processedMetrics != null) {
+                            Divider()
+                            Text("INDICADORES DA IMAGEM", style = MaterialTheme.typography.labelLarge)
+                            Text("Valores estimados no quadro reduzido; não representam uma nota absoluta de qualidade.", style = MaterialTheme.typography.bodySmall)
+                            MetricComparisonRow("Nitidez (Laplaciano)", originalMetrics!!.sharpness, processedMetrics!!.sharpness, "maior pode indicar mais detalhe ou mais ruído")
+                            MetricComparisonRow("Contraste", originalMetrics!!.contrast, processedMetrics!!.contrast, "variação de luminosidade")
+                            MetricComparisonRow("Luminosidade média", originalMetrics!!.meanLuma, processedMetrics!!.meanLuma, "escala de 0 a 255")
+                            MetricComparisonRow("Pixels muito escuros/claros", originalMetrics!!.clippedPercent, processedMetrics!!.clippedPercent, "percentual próximo dos extremos")
                         }
                     }
                 },
