@@ -263,7 +263,7 @@ private fun VobConverterApp() {
                         Text("ARQUIVO DE ORIGEM", style = MaterialTheme.typography.labelLarge)
                         Text(sourceName, style = MaterialTheme.typography.bodyLarge)
                         Button(onClick = { picker.launch(arrayOf("video/*", "application/octet-stream", "*/*")) }, modifier = Modifier.fillMaxWidth()) {
-                            Text("Selecionar vídeo • VOB, MP4, MKV, MOV ou M2TS (Blu-ray)")
+                            Text("Selecionar vídeo • VOB, MP4, MKV ou MOV")
                         }
                     }
                 }

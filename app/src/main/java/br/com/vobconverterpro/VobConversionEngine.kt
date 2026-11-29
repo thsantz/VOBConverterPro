@@ -204,7 +204,7 @@ object VobConversionEngine {
                     ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }.orEmpty()
                 name.endsWith(".vob", ignoreCase = true)
             }
-            require(allVobParts) { "Para juntar vários arquivos, selecione somente partes VOB do mesmo título de DVD. MP4, MKV, MOV e M2TS devem ser selecionados individualmente." }
+            require(allVobParts) { "Para juntar vários arquivos, selecione somente partes VOB do mesmo título de DVD. MP4, MKV e MOV devem ser selecionados individualmente." }
         }
         var totalInputBytes = 0L
         input.outputStream().buffered().use { target ->
