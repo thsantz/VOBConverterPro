@@ -33,14 +33,14 @@ object VobConversionEngine {
             val cropLog = FFmpegKit.execute(
                 "-hide_banner -i ${quote(input.absolutePath)} -vf cropdetect=limit=0.08:round=2:reset=0 -frames:v 180 -an -f null -"
             ).allLogsAsString.orEmpty()
-            val crop = detectStableCrop(cropLog)
+            val crop = detectStableCrop(cropLog, log)
             MediaInspection(parseAudioTracks(log), summarizeMedia(log, crop), crop)
         } finally {
             input.delete()
         }
     }
 
-    private fun detectStableCrop(log: String): String? {
+    private fun detectStableCrop(log: String, sourceLog: String): String? {
         val candidates = Regex("""crop=(\d+:\d+:\d+:\d+)""")
             .findAll(log).map { it.groupValues[1] }.toList()
         if (candidates.isEmpty()) return null
@@ -49,6 +49,12 @@ object VobConversionEngine {
         if (values.size != 4) return null
         val (width, height, x, y) = values
         if (width < 320 || height < 200 || x < 0 || y < 0) return null
+        val sourceLine = sourceLog.lineSequence().firstOrNull { it.contains("Video:") }.orEmpty()
+        val sourceSize = Regex("""(\\d{3,5})x(\\d{3,5})""").find(sourceLine)
+        val sourceWidth = sourceSize?.groupValues?.get(1)?.toIntOrNull()
+        val sourceHeight = sourceSize?.groupValues?.get(2)?.toIntOrNull()
+        if (sourceWidth != null && sourceHeight != null &&
+            width >= sourceWidth * 0.98 && height >= sourceHeight * 0.98 && x <= 2 && y <= 2) return null
         return selected
     }
 
