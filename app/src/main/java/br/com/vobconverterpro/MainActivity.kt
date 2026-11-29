@@ -94,6 +94,8 @@ private fun VobConverterApp() {
     var comparisonOriginalFile by remember { mutableStateOf<File?>(null) }
     var comparisonProcessedFile by remember { mutableStateOf<File?>(null) }
     var comparisonError by remember { mutableStateOf("") }
+    var originalMetrics by remember { mutableStateOf<ImageQualityMetrics?>(null) }
+    var processedMetrics by remember { mutableStateOf<ImageQualityMetrics?>(null) }
     var processedMs by remember { mutableStateOf(0L) }
     var totalMs by remember { mutableStateOf(0L) }
     var pendingOutput by remember { mutableStateOf<File?>(null) }
@@ -899,7 +901,9 @@ private fun VobConverterApp() {
                                                     ?: error("Não foi possível abrir o quadro original.")
                                                 val processedBitmap = decodeComparisonBitmap(processedFrameFile)
                                                     ?: error("Não foi possível abrir o quadro processado.")
-                                                Triple(originalFile, processedFrameFile, originalBitmap to processedBitmap)
+                                                val sourceMetrics = analyzeImageQuality(originalBitmap)
+                                                val outputMetrics = analyzeImageQuality(processedBitmap)
+                                                Triple(originalFile, processedFrameFile, Triple(originalBitmap to processedBitmap, sourceMetrics to outputMetrics))
                                             } catch (error: Exception) {
                                                 originalFile?.delete()
                                                 processedFrameFile?.delete()
@@ -911,8 +915,10 @@ private fun VobConverterApp() {
                                         result.onSuccess { (originalFile, processedFrameFile, bitmaps) ->
                                             comparisonOriginalFile = originalFile
                                             comparisonProcessedFile = processedFrameFile
-                                            comparisonOriginal = bitmaps.first
-                                            comparisonProcessed = bitmaps.second
+                                            comparisonOriginal = bitmaps.first.first
+                                            comparisonProcessed = bitmaps.first.second
+                                            originalMetrics = bitmaps.second.first
+                                            processedMetrics = bitmaps.second.second
                                             showPreviewComparison = true
                                         }.onFailure { error ->
                                             comparisonError = error.localizedMessage ?: "Falha ao gerar comparação."
@@ -929,6 +935,15 @@ private fun VobConverterApp() {
                         }
                         if (comparisonError.isNotBlank()) {
                             Text(comparisonError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (originalMetrics != null && processedMetrics != null) {
+                            Divider()
+                            Text("INDICADORES DA IMAGEM", style = MaterialTheme.typography.labelLarge)
+                            Text("Valores estimados no quadro reduzido; não representam uma nota absoluta de qualidade.", style = MaterialTheme.typography.bodySmall)
+                            MetricComparisonRow("Nitidez (Laplaciano)", originalMetrics!!.sharpness, processedMetrics!!.sharpness, "maior pode indicar mais detalhe ou mais ruído")
+                            MetricComparisonRow("Contraste", originalMetrics!!.contrast, processedMetrics!!.contrast, "variação de luminosidade")
+                            MetricComparisonRow("Luminosidade média", originalMetrics!!.meanLuma, processedMetrics!!.meanLuma, "escala de 0 a 255")
+                            MetricComparisonRow("Pixels muito escuros/claros", originalMetrics!!.clippedPercent, processedMetrics!!.clippedPercent, "percentual próximo dos extremos")
                         }
                     }
                 },
@@ -958,7 +973,7 @@ private fun VobConverterApp() {
                 title = { Text("Comparação visual • mesmo trecho") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Quadro original da fonte e primeiro quadro da prévia processada. As imagens são reduzidas para economizar memória.")
+                        Text("Comparação do trecho escolhido. As imagens são reduzidas para economizar memória.")
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1141,6 +1156,73 @@ private fun buildConversionDiagnosticReport(
         appendLine("=== LOG TÉCNICO DO FFMPEG ===")
         appendLine(ffmpegDetails.ifBlank { "O FFmpeg não retornou detalhes adicionais." })
     }
+}
+
+private data class ImageQualityMetrics(
+    val sharpness: Double,
+    val contrast: Double,
+    val meanLuma: Double,
+    val clippedPercent: Double
+)
+
+@Composable
+private fun MetricComparisonRow(label: String, original: Double, processed: Double, hint: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(label, style = MaterialTheme.typography.bodyMedium)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Original: ${"%.1f".format(java.util.Locale.US, original)}", style = MaterialTheme.typography.bodySmall)
+            Text("Processado: ${"%.1f".format(java.util.Locale.US, processed)}", style = MaterialTheme.typography.bodySmall)
+        }
+        Text(hint, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+private fun analyzeImageQuality(bitmap: Bitmap): ImageQualityMetrics {
+    val width = bitmap.width
+    val height = bitmap.height
+    if (width < 3 || height < 3) return ImageQualityMetrics(0.0, 0.0, 0.0, 0.0)
+    val pixels = IntArray(width * height)
+    bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+    val luminance = IntArray(pixels.size)
+    var sum = 0.0
+    var sumSquared = 0.0
+    var clipped = 0L
+    for (i in pixels.indices) {
+        val color = pixels[i]
+        val y = ((color shr 16 and 0xff) * 0.2126 +
+            (color shr 8 and 0xff) * 0.7152 +
+            (color and 0xff) * 0.0722).toInt().coerceIn(0, 255)
+        luminance[i] = y
+        sum += y
+        sumSquared += y.toDouble() * y
+        if (y <= 5 || y >= 250) clipped++
+    }
+    val count = pixels.size.toDouble()
+    val mean = sum / count
+    val variance = (sumSquared / count - mean * mean).coerceAtLeast(0.0)
+    var laplacianSum = 0.0
+    var laplacianSquared = 0.0
+    var samples = 0L
+    for (y in 1 until height - 1) {
+        val row = y * width
+        for (x in 1 until width - 1) {
+            val index = row + x
+            val laplacian = 4.0 * luminance[index] -
+                luminance[index - 1] - luminance[index + 1] -
+                luminance[index - width] - luminance[index + width]
+            laplacianSum += laplacian
+            laplacianSquared += laplacian * laplacian
+            samples++
+        }
+    }
+    val lapMean = if (samples > 0) laplacianSum / samples else 0.0
+    val sharpness = if (samples > 0) (laplacianSquared / samples - lapMean * lapMean).coerceAtLeast(0.0) else 0.0
+    return ImageQualityMetrics(
+        sharpness = sharpness,
+        contrast = kotlin.math.sqrt(variance),
+        meanLuma = mean,
+        clippedPercent = clipped * 100.0 / count
+    )
 }
 
 private fun decodeComparisonBitmap(file: File): Bitmap? {
