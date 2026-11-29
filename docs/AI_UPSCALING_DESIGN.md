@@ -191,3 +191,22 @@ Limites de memória no JNI: entrada RGB até 64 MiB e saída até 512 MiB; dimen
 - CI Android ARM64 concluído com sucesso no run `46279259797`, commit `7261ad45efd1d8727d46d79b3e0c90eb997bd33d`: testes unitários, build debug e upload do APK passaram. Artefato `VOBConverterPro-debug`, 35.346.230 bytes.
 - O commit seguinte `22f090a` restringe o perfil x4plus a 4x e está sob nova execução de CI. O APK do run anterior não inclui essa última alteração.
 - A compilação confirma integração/link do código NCNN e Real-ESRGAN, não confirma execução física da GPU, carregamento correto dos pesos ou qualidade da inferência. Os critérios de teste no Redmi Pad Pro e pipeline de vídeo continuam pendentes.
+
+## Atualização de implementação — 29/11/2026, rodada NCNN/Vulkan
+
+O estado do repositório avançou além das etapas iniciais descritas acima:
+
+- [x] SDK Android NCNN Vulkan ARM64 é baixado no CI com SHA-256 fixado e validado.
+- [x] Shaders Vulkan do Real-ESRGAN são gerados no CI e o núcleo C++ é compilado no APK.
+- [x] Gerenciador baixa e instala os pares oficiais de pesos NCNN para Real-ESRGAN x4plus e AnimeVideo-v3; o perfil geral fica restrito a 4x, enquanto AnimeVideo permite 2x/3x/4x.
+- [x] JNI inicializa a sessão NCNN/Vulkan, carrega os arquivos .param/.bin e aceita um quadro RGB24 em memória.
+- [x] O teste da tela executa inferência num quadro sintético, verifica dimensões e amostra a variação dos pixels. Isso é um teste técnico inicial, não uma avaliação visual de qualidade.
+- [x] O carregamento verifica os retornos de criação dos pipelines de pré/pós-processamento e interpolação.
+- [x] O processamento nativo agora propaga erros de entrada/extração da rede e de submissão/espera Vulkan, além de verificar buffers vazios; falhas não devem ser tratadas como quadros válidos.
+- [x] CI executou testes unitários, build Android ARM64 e upload do APK no commit `dca7043fcede8aaaf2ab94597971b3a11d32cbd7`. Artefato: 35.345.928 bytes, SHA-256 `f825b7a37578beb9761635408800406d2e085d5bdf91a97e0a3234cddcd71ffe`.
+- [ ] Testar a inicialização e inferência no Redmi Pad Pro; o CI não substitui teste no hardware.
+- [ ] Avaliar visualmente o resultado com quadros reais de DVD, incluindo cenas escuras, movimento, rostos, texto e granulação.
+- [ ] Implementar o pipeline de vídeo em blocos temporários, com controle de espaço, timestamps, FPS, áudio e cancelamento.
+- [ ] Validar sincronismo e duração em vídeo completo antes de habilitar o upscale na conversão.
+
+**Regra de liberação:** a opção de upscale de vídeo continua bloqueada. A existência de uma API de inferência por quadro e de um APK compilado não significa que a conversão de vídeo por IA esteja pronta. O pipeline deve ser integrado e testado ponta a ponta primeiro.
