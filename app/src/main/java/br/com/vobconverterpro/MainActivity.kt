@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -262,7 +263,7 @@ private fun VobConverterApp() {
                         Text("ARQUIVO DE ORIGEM", style = MaterialTheme.typography.labelLarge)
                         Text(sourceName, style = MaterialTheme.typography.bodyLarge)
                         Button(onClick = { picker.launch(arrayOf("video/*", "application/octet-stream", "*/*")) }, modifier = Modifier.fillMaxWidth()) {
-                            Text("Selecionar um ou vários VOBs")
+                            Text("Selecionar vídeo • VOB, MP4, MKV, MOV ou M2TS (Blu-ray)")
                         }
                     }
                 }
@@ -347,6 +348,18 @@ private fun VobConverterApp() {
                     }
                 }
                 Text("FORMATO E RESOLUÇÃO DE SAÍDA", style = MaterialTheme.typography.titleMedium)
+                ExposedDropdownMenuBox(expanded = outputFormatExpanded, onExpandedChange = { outputFormatExpanded = it }) {
+                    OutlinedTextField(value = outputFormat, onValueChange = {}, readOnly = true,
+                        label = { Text("Formato do arquivo final") },
+                        supportingText = { Text("MP4 • MKV • MOV | H.264 + AAC") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(outputFormatExpanded) },
+                        modifier = Modifier.menuAnchor().fillMaxWidth())
+                    ExposedDropdownMenu(expanded = outputFormatExpanded, onDismissRequest = { outputFormatExpanded = false }) {
+                        listOf("MP4", "MKV", "MOV").forEach { format ->
+                            DropdownMenuItem(text = { Text(format) }, onClick = { outputFormat = format; outputFormatExpanded = false })
+                        }
+                    }
+                }
                 ExposedDropdownMenuBox(expanded = outputPresetExpanded, onExpandedChange = { outputPresetExpanded = it }) {
                     OutlinedTextField(
                         value = when (outputPreset) {
