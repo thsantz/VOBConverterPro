@@ -571,7 +571,7 @@ private fun VobConverterApp() {
                                         val end = change.position
                                         cropSelection = Rect(
                                             Offset(minOf(start.x, end.x).coerceIn(0f, size.width.toFloat()), minOf(start.y, end.y).coerceIn(0f, size.height.toFloat())),
-                                            Offset(maxOf(start.x, end.x).coerceIn(0f, size.width), maxOf(start.y, end.y).coerceIn(0f, size.height))
+                                            Offset(maxOf(start.x, end.x).coerceIn(0f, size.width.toFloat()), maxOf(start.y, end.y).coerceIn(0f, size.height.toFloat()))
                                         )
                                     }
                                 )
