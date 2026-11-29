@@ -2,6 +2,7 @@
 #include <vulkan/vulkan.h>
 
 #include <dlfcn.h>
+#include <algorithm>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -281,7 +282,9 @@ Java_br_com_vobconverterpro_AiUpscaleNative_nativeUpscaleRgb(
     const jlong outputHeight = static_cast<jlong>(height) * 4;
     const jlong expectedOutput = outputWidth * outputHeight * 3;
     if (expectedInput != env->GetArrayLength(inputRgb) ||
-        expectedOutput <= 0 || expectedOutput > std::numeric_limits<jsize>::max()) {
+        expectedInput > 64LL * 1024 * 1024 ||
+        expectedOutput <= 0 || expectedOutput > 512LL * 1024 * 1024 ||
+        expectedOutput > std::numeric_limits<jsize>::max()) {
         g_upscaleError = "Tamanho do buffer RGB inválido ou saída 4x excede o limite do Android.";
         return nullptr;
     }
