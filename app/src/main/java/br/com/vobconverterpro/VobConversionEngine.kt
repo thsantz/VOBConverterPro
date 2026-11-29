@@ -224,6 +224,13 @@ object VobConversionEngine {
 
             if (cancelRequested) throw CancellationException("Conversão cancelada pelo usuário.")
             val probeText = FFmpegKit.execute("-hide_banner -i ${quote(input.absolutePath)}").allLogsAsString.orEmpty()
+            if (previewDurationSeconds in 1..300) {
+                val sourceDurationMs = parseDurationMillis(probeText)
+                val requestedStartMs = previewStartSeconds.coerceAtLeast(0).toLong() * 1000L
+                require(sourceDurationMs <= 0L || requestedStartMs < sourceDurationMs) {
+                    "O ponto inicial escolhido está além do fim do vídeo. Informe um segundo menor que a duração da fonte."
+                }
+            }
             diagnosticLog.appendLine("=== FFPROBE / FONTE ===").appendLine(probeText.takeLast(12000))
             var mediaInfo = summarizeMedia(probeText)
             val ffmpegVersion = FFmpegKit.execute("-version").allLogsAsString.orEmpty()
