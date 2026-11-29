@@ -246,6 +246,8 @@ object VobConversionEngine {
                 val progressiveHits = sampleLogs.count { detectInterlacing(it).first == false }
                 val sampleCount = sampleLogs.size
                 val strongMajority = if (sampleCount == 1) 1 else kotlin.math.ceil(sampleCount * 0.8).toInt()
+                // For mixed material, require at least two positive segments to reduce reactions to one noisy sample.
+                val mixedInterlaceThreshold = if (sampleCount == 1) 1 else maxOf(2, kotlin.math.ceil(sampleCount * 0.2).toInt())
                 val sampleReport = sampleLogs.mapIndexed { index, sample ->
                     val cadence = if (ntscLike && detectTelecine(sample).first) "campos repetidos (possível telecine)"
                         else when (detectInterlacing(sample).first) {
@@ -266,7 +268,7 @@ object VobConversionEngine {
                         filters.add("bwdif=mode=send_field:parity=auto:deint=all")
                         mediaInfo += " • Entrelaçamento consistente em ${interlaceHits}/${sampleCount} amostras; bwdif com saída em campo aplicado"
                     }
-                    interlaceHits > 0 && telecineHits < strongMajority -> {
+                    interlaceHits >= mixedInterlaceThreshold && telecineHits < strongMajority -> {
                         // Mixed titles can contain clean progressive scenes and combed interlaced scenes.
                         // Deinterlace only frames marked interlaced, preserving progressive frames and source FPS.
                         filters.add("bwdif=mode=send_frame:parity=auto:deint=interlaced")
