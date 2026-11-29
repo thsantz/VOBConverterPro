@@ -28,7 +28,7 @@ object VobConversionEngine {
                             val count = source.read(buffer)
                             if (count < 0) break
                             val requiredFree = count.toLong() + 128L * 1024L * 1024L
-                            check(input.parentFile?.usableSpace ?: 0L >= requiredFree) {
+                            check((input.parentFile?.usableSpace ?: 0L) >= requiredFree) {
                                 "Espaço insuficiente no armazenamento para preparar as partes VOB. Libere espaço e tente novamente."
                             }
                             target.write(buffer, 0, count)
