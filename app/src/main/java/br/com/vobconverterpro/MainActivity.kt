@@ -515,7 +515,7 @@ private fun VobConverterApp() {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("PERFIL DE RESTAURAÇÃO", style = MaterialTheme.typography.labelLarge)
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(selected = aiModelProfile == "GENERAL", onClick = { aiModelProfile = "GENERAL"; upscaleFactor = "4x" }, enabled = !loadingAiModel && !aiModelLoaded)
+                            RadioButton(selected = aiModelProfile == "GENERAL", onClick = { aiModelProfile = "GENERAL" }, enabled = !loadingAiModel && !aiModelLoaded)
                             Column(Modifier.weight(1f)) {
                                 Text("Filmes e cenas reais")
                                 Text("Real-ESRGAN x4plus", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
@@ -530,7 +530,7 @@ private fun VobConverterApp() {
                         }
                         Text("FATOR DE AMPLIAÇÃO", style = MaterialTheme.typography.labelLarge)
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            (if (aiModelProfile == "ANIME") listOf("2x", "3x", "4x") else listOf("4x")).forEach { factor ->
+                            listOf("2x", "3x", "4x").forEach { factor ->
                                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                                     RadioButton(selected = upscaleFactor == factor, onClick = { upscaleFactor = factor }, enabled = !loadingAiModel && !aiModelLoaded)
                                     Text(factor)
@@ -539,9 +539,9 @@ private fun VobConverterApp() {
                         }
                         Text(
                             if (aiModelProfile == "ANIME")
-                                "AnimeVideo-v3 é otimizado para animação e aceita saída 2x, 3x ou 4x."
+                                "AnimeVideo-v3 é otimizado para animação. Você pode escolher saída 2x, 3x ou 4x."
                             else
-                                "O x4plus usa inferência 4x; o vídeo final será limitado a no máximo 1080p.",
+                                "Real-ESRGAN para filmes e cenas reais: escolha saída 2x, 3x ou 4x. A escala é aplicada pelo motor NCNN; a resolução final continua limitada a 1080p.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.secondary
                         )
