@@ -6,6 +6,7 @@ import com.arthenica.ffmpegkit.FFmpegKit
 import com.arthenica.ffmpegkit.FFmpegSession
 import com.arthenica.ffmpegkit.ReturnCode
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
@@ -13,8 +14,10 @@ data class ConversionResult(val success: Boolean, val outputFile: File?, val mes
 
 object VobConversionEngine {
     @Volatile private var activeSession: FFmpegSession? = null
+    @Volatile private var cancelRequested: Boolean = false
 
     fun cancelCurrent() {
+        cancelRequested = true
         activeSession?.cancel()
     }
 
@@ -25,6 +28,7 @@ object VobConversionEngine {
         mode: String,
         onProgress: (processedMs: Long, totalMs: Long) -> Unit = { _, _ -> }
     ): ConversionResult {
+        cancelRequested = false
         val stamp = System.currentTimeMillis()
         val input = File(context.cacheDir, "source_$stamp.vob")
         val output = File(context.cacheDir, "converted_$stamp.mp4")
@@ -40,6 +44,7 @@ object VobConversionEngine {
                         val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
                         var copied = 0L
                         while (true) {
+                            if (cancelRequested) throw CancellationException("Conversão cancelada pelo usuário.")
                             val count = source.read(buffer)
                             if (count < 0) break
                             val requiredFree = count.toLong() + 128L * 1024L * 1024L
@@ -58,6 +63,7 @@ object VobConversionEngine {
                 "Falha ao preparar os arquivos VOB: cópia incompleta."
             }
 
+            if (cancelRequested) throw CancellationException("Conversão cancelada pelo usuário.")
             val probeText = FFmpegKit.execute("-hide_banner -i ${quote(input.absolutePath)}").allLogsAsString.orEmpty()
             val mediaInfo = summarizeMedia(probeText)
             val encoderList = FFmpegKit.execute("-hide_banner -encoders").allLogsAsString.orEmpty()
@@ -114,6 +120,10 @@ object VobConversionEngine {
             ConversionResult(false, null,
                 "Todos os encoders H.264 disponíveis falharam. Verifique suporte do aparelho e espaço livre. $lastError",
                 mediaInfo)
+        } catch (error: CancellationException) {
+            input.delete()
+            output.delete()
+            ConversionResult(false, null, "Conversão cancelada pelo usuário.")
         } catch (error: Exception) {
             input.delete()
             output.delete()
