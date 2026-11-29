@@ -106,18 +106,7 @@ object VobConversionEngine {
         val tff = match.groupValues[1].toIntOrNull() ?: 0
         val bff = match.groupValues[2].toIntOrNull() ?: 0
         val progressive = match.groupValues[3].toIntOrNull() ?: 0
-        val interlaced = tff + bff
-        val classified = interlaced + progressive
-        if (classified < 12) return null to "amostra insuficiente; mantido sem filtro"
-        val ratio = interlaced.toDouble() / classified.toDouble()
-        return when {
-            ratio >= 0.12 && interlaced > progressive ->
-                true to "entrelaçamento detectado (TFF $tff / BFF $bff); bwdif automático aplicado"
-            ratio <= 0.03 ->
-                false to "predominantemente progressivo; nenhum filtro aplicado"
-            else ->
-                null to "conteúdo misto ou incerto; mantido sem filtro"
-        }
+        return CadenceDiagnostics.classifyInterlacing(tff, bff, progressive, 0)
     }
 
     /**
