@@ -76,6 +76,7 @@ private fun VobConverterApp() {
     var loadingAiModel by remember { mutableStateOf(false) }
     var aiModelLoaded by remember { mutableStateOf(false) }
     var testingAiInference by remember { mutableStateOf(false) }
+    var modelDownloadProgress by remember { mutableFloatStateOf(0f) }
     var status by remember { mutableStateOf("Adicione um arquivo VOB para começar.") }
     var diagnosticReport by remember { mutableStateOf("") }
     var mediaInfo by remember { mutableStateOf("") }
@@ -476,13 +477,13 @@ private fun VobConverterApp() {
                 }
                 Text("Use a conversão em fontes DVD BT.601. Ela altera a matriz de cor, não cria HDR; se a fonte já for BT.709, mantenha a matriz original.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                 HorizontalDivider()
-                Text("UPSCALE", style = MaterialTheme.typography.titleMedium)
+                Text("UPSCALE POR IA", style = MaterialTheme.typography.titleMedium)
                 Card {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text("Upscale por IA (em desenvolvimento)", style = MaterialTheme.typography.titleSmall)
-                                Text("O núcleo de IA está sendo integrado. Para testar, use um par NCNN .param/.bin extraído da pasta models do pacote oficial Real-ESRGAN-ncnn-vulkan. Os dois arquivos precisam ter o mesmo nome-base.",
+                                Text("Real-ESRGAN x4plus", style = MaterialTheme.typography.titleSmall)
+                                Text("Modelo recomendado para filmes, pessoas e cenas reais. O aplicativo baixa, instala e prepara tudo automaticamente; você não precisa procurar arquivos .param ou .bin.",
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                             }
                             Switch(checked = aiUpscale, onCheckedChange = { aiUpscale = it })
@@ -498,81 +499,57 @@ private fun VobConverterApp() {
                             enabled = !checkingVulkan && !converting,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(if (checkingVulkan) "VERIFICANDO GPU..." else "VERIFICAR COMPATIBILIDADE VULKAN")
+                            Text(if (checkingVulkan) "VERIFICANDO GPU..." else "VERIFICAR COMPATIBILIDADE DO APARELHO")
                         }
                         Text(vulkanStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                         OutlinedButton(
-                            onClick = { modelParamPicker.launch(arrayOf("*/*")) },
-                            enabled = !loadingAiModel && !converting,
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("SELECIONAR MODELO .PARAM") }
-                        Text(modelParamName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                        OutlinedButton(
-                            onClick = { modelBinPicker.launch(arrayOf("*/*")) },
-                            enabled = !loadingAiModel && !converting,
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("SELECIONAR PESOS .BIN") }
-                        Text(modelBinName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                        OutlinedButton(
                             onClick = {
-                                val paramUri = modelParamUri
-                                val binUri = modelBinUri
-                                if (paramUri == null || binUri == null) {
-                                    ncnnStatus = "Selecione primeiro os dois arquivos do mesmo modelo: .param e .bin."
-                                } else if (!modelParamName.endsWith(".param", ignoreCase = true) ||
-                                           !modelBinName.endsWith(".bin", ignoreCase = true)) {
-                                    ncnnStatus = "Extensões incorretas: selecione um arquivo .param e o .bin correspondente do mesmo modelo NCNN."
-                                } else if (!modelParamName.substringBeforeLast('.').equals(
-                                        modelBinName.substringBeforeLast('.'), ignoreCase = true)) {
-                                    ncnnStatus = "Os nomes-base dos arquivos não coincidem. Escolha o .param e o .bin do mesmo modelo."
-                                } else {
-                                    loadingAiModel = true
-                                    aiModelLoaded = false
-                                    ncnnStatus = "Copiando e carregando modelo na GPU..."
-                                    scope.launch {
-                                        val result = withContext(Dispatchers.IO) {
-                                            runCatching {
-                                                fun copyModel(uri: Uri, targetName: String): File {
-                                                    val directory = File(context.cacheDir, "realesrgan-model")
-                                                    if (!directory.exists() && !directory.mkdirs()) {
-                                                        error("Não foi possível criar a pasta temporária do modelo.")
-                                                    }
-                                                    val target = File(directory, targetName)
-                                                    context.contentResolver.openInputStream(uri)?.use { input ->
-                                                        target.outputStream().use { output ->
-                                                            val buffer = ByteArray(1024 * 1024)
-                                                            var total = 0L
-                                                            while (true) {
-                                                                val count = input.read(buffer)
-                                                                if (count < 0) break
-                                                                total += count
-                                                                require(total <= 512L * 1024 * 1024) { "Arquivo de modelo excede 512 MB." }
-                                                                output.write(buffer, 0, count)
-                                                            }
-                                                        }
-                                                    } ?: error("Não foi possível abrir o arquivo selecionado.")
-                                                    require(target.length() > 0L) { "O arquivo de modelo está vazio." }
-                                                    return target
-                                                }
-                                                val paramFile = copyModel(paramUri, "selected-model.param")
-                                                val binFile = copyModel(binUri, "selected-model.bin")
-                                                AiUpscaleNative.initializeModel(paramFile.absolutePath, binFile.absolutePath, 128)
-                                            }.getOrElse { "Falha ao preparar o modelo: ${it.localizedMessage ?: it.javaClass.simpleName}" }
+                                loadingAiModel = true
+                                aiModelLoaded = false
+                                ncnnStatus = "Baixando o modelo oficial Real-ESRGAN..."
+                                modelDownloadProgress = 0f
+                                scope.launch {
+                                    val result = withContext(Dispatchers.IO) {
+                                        runCatching {
+                                            val files = AiModelManager.installGeneralModel(context) { downloaded, total ->
+                                                val progress = if (total > 0L) downloaded.toFloat() / total.toFloat() else 0f
+                                                scope.launch { modelDownloadProgress = progress.coerceIn(0f, 1f) }
+                                            }
+                                            val loadMessage = AiUpscaleNative.initializeModel(
+                                                files.param.absolutePath, files.weights.absolutePath, 128
+                                            )
+                                            files to loadMessage
                                         }
-                                        ncnnStatus = result
-                                        aiModelLoaded = result.contains("carregado com sucesso", ignoreCase = true)
-                                        loadingAiModel = false
                                     }
+                                    result.onSuccess { (files, message) ->
+                                        ncnnStatus = message
+                                        aiModelLoaded = message.contains("carregado com sucesso", ignoreCase = true)
+                                        if (aiModelLoaded) ncnnStatus += "\\nModelo instalado: ${files.param.name}"
+                                    }.onFailure {
+                                        ncnnStatus = "Não foi possível instalar/carregar o modelo: ${it.localizedMessage ?: it.javaClass.simpleName}"
+                                    }
+                                    loadingAiModel = false
                                 }
                             },
-                            enabled = !loadingAiModel && !converting && modelParamUri != null && modelBinUri != null,
+                            enabled = !loadingAiModel && !converting,
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text(if (loadingAiModel) "CARREGANDO MODELO..." else "CARREGAR MODELO NA GPU") }
+                        ) {
+                            Text(if (loadingAiModel) "BAIXANDO E PREPARANDO..." else "BAIXAR E INSTALAR MODELO AUTOMATICAMENTE")
+                        }
+                        if (loadingAiModel) {
+                            LinearProgressIndicator(
+                                progress = { modelDownloadProgress },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Text("O download é feito uma vez e o modelo fica salvo no armazenamento privado do aplicativo.",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                        }
                         if (aiModelLoaded) {
+                            Text("Modelo pronto para teste neste aparelho.", color = MaterialTheme.colorScheme.secondary)
                             OutlinedButton(
                                 onClick = {
                                     testingAiInference = true
-                                    ncnnStatus = "Executando inferência real em um frame RGB sintético 64×64..."
+                                    ncnnStatus = "Executando inferência real em um frame de teste..."
                                     scope.launch {
                                         val result = withContext(Dispatchers.IO) {
                                             val frame = ByteArray(64 * 64 * 3)
@@ -585,9 +562,7 @@ private fun VobConverterApp() {
                                             val output = AiUpscaleNative.upscaleRgbFrame(frame, 64, 64)
                                             if (output?.size == 256 * 256 * 3) {
                                                 "Inferência concluída: frame 64×64 gerou saída RGB 256×256 (4x)."
-                                            } else {
-                                                AiUpscaleNative.lastUpscaleError()
-                                            }
+                                            } else AiUpscaleNative.lastUpscaleError()
                                         }
                                         ncnnStatus = result
                                         testingAiInference = false
@@ -595,7 +570,7 @@ private fun VobConverterApp() {
                                 },
                                 enabled = !testingAiInference && !loadingAiModel && !converting,
                                 modifier = Modifier.fillMaxWidth()
-                            ) { Text(if (testingAiInference) "TESTANDO INFERÊNCIA..." else "TESTAR INFERÊNCIA REAL 4X") }
+                            ) { Text(if (testingAiInference) "TESTANDO IA..." else "TESTAR MODELO") }
                         }
                         OutlinedButton(
                             onClick = {
@@ -607,21 +582,10 @@ private fun VobConverterApp() {
                             },
                             enabled = !checkingNcnn && !converting,
                             modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(if (checkingNcnn) "VERIFICANDO NCNN..." else "VERIFICAR RUNTIME NCNN")
-                        }
+                        ) { Text(if (checkingNcnn) "VERIFICANDO NCNN..." else "DIAGNÓSTICO DO MOTOR DE IA") }
                         Text(ncnnStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                         if (aiUpscale) {
-                            Text("Fator pretendido: " + upscaleFactor)
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                listOf("2x", "4x").forEach { factor ->
-                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                        RadioButton(selected = upscaleFactor == factor, onClick = { upscaleFactor = factor })
-                                        Text(factor)
-                                    }
-                                }
-                            }
-                            Text("O upscale por IA ainda não está conectado; a conversão será bloqueada enquanto essa opção estiver marcada.",
+                            Text("Saída do modelo: 4x. O processamento de vídeo ainda está em integração; por enquanto, a conversão será bloqueada se esta opção estiver marcada.",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                         }
                     }
