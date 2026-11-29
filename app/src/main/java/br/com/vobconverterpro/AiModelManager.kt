@@ -18,6 +18,7 @@ data class InstalledAiModel(val param: File, val weights: File)
  */
 object AiModelManager {
     private const val MODEL_BASE = "realesrgan-x4plus"
+    private const val ANIME_MODEL_BASE = "realesr-animevideov3"
     private const val RELEASE_URL =
         "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-windows.zip"
     private const val MAX_ARCHIVE_BYTES = 64L * 1024 * 1024
@@ -26,10 +27,21 @@ object AiModelManager {
     fun installGeneralModel(
         context: Context,
         onProgress: (downloaded: Long, total: Long) -> Unit
+    ): InstalledAiModel = installModel(context, MODEL_BASE, onProgress)
+
+    fun installAnimeVideoModel(
+        context: Context,
+        onProgress: (downloaded: Long, total: Long) -> Unit
+    ): InstalledAiModel = installModel(context, ANIME_MODEL_BASE, onProgress)
+
+    private fun installModel(
+        context: Context,
+        modelBase: String,
+        onProgress: (downloaded: Long, total: Long) -> Unit
     ): InstalledAiModel {
-        val directory = File(context.filesDir, "ai-models/$MODEL_BASE")
-        val param = File(directory, "$MODEL_BASE.param")
-        val weights = File(directory, "$MODEL_BASE.bin")
+        val directory = File(context.filesDir, "ai-models/$modelBase")
+        val param = File(directory, "$modelBase.param")
+        val weights = File(directory, "$modelBase.bin")
         if (isValidPair(param, weights)) return InstalledAiModel(param, weights)
 
         if (!directory.exists() && !directory.mkdirs()) {
@@ -71,9 +83,9 @@ object AiModelManager {
         }
 
         try {
-            val found = FileInputStream(archive).use { extractModelPair(it, directory) }
+            val found = FileInputStream(archive).use { extractModelPair(it, directory, modelBase) }
             check(found) {
-                "O pacote oficial não contém o par NCNN ${MODEL_BASE}.param/.bin esperado."
+                "O pacote oficial não contém o par NCNN ${modelBase}.param/.bin esperado."
             }
             check(isValidPair(param, weights)) { "Os arquivos do modelo foram baixados, mas a validação falhou." }
         } finally {
@@ -88,7 +100,7 @@ object AiModelManager {
         return header.contains("7767517")
     }
 
-    private fun extractModelPair(source: InputStream, destination: File, depth: Int = 0): Boolean {
+    private fun extractModelPair(source: InputStream, destination: File, modelBase: String, depth: Int = 0): Boolean {
         require(depth <= 2) { "Pacote ZIP aninhado além do limite permitido." }
         var foundParam = false
         var foundWeights = false
@@ -98,7 +110,7 @@ object AiModelManager {
                 if (!entry.isDirectory) {
                     val name = entry.name.substringAfterLast('/').substringAfterLast('\\')
                     val lower = name.lowercase()
-                    if (lower == "$MODEL_BASE.param" || lower == "$MODEL_BASE.bin") {
+                    if (lower == "$modelBase.param" || lower == "$modelBase.bin") {
                         val limit = if (lower.endsWith(".param")) 4L * 1024 * 1024 else MAX_MODEL_BYTES
                         val bytes = readLimited(zip, limit)
                         val target = File(destination, "$name.tmp")
@@ -108,9 +120,9 @@ object AiModelManager {
                         if (lower.endsWith(".param")) foundParam = true else foundWeights = true
                     } else if (lower.endsWith(".zip") && depth < 2) {
                         val nested = readLimited(zip, MAX_ARCHIVE_BYTES)
-                        if (extractModelPair(ByteArrayInputStream(nested), destination, depth + 1)) {
-                            foundParam = File(destination, "$MODEL_BASE.param").isFile
-                            foundWeights = File(destination, "$MODEL_BASE.bin").isFile
+                        if (extractModelPair(ByteArrayInputStream(nested), destination, modelBase, depth + 1)) {
+                            foundParam = File(destination, "$modelBase.param").isFile
+                            foundWeights = File(destination, "$modelBase.bin").isFile
                         }
                     }
                 }
