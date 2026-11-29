@@ -108,8 +108,12 @@ object AiVideoUpscaleEngine {
             require(availableEncoders.isNotEmpty()) {
                 "Nenhum encoder H.264 compatível foi encontrado nesta versão do FFmpeg."
             }
-            val encoder = listOf("h264_mediacodec", "libx264", "libopenh264")
-                .firstOrNull { it in availableEncoders } ?: availableEncoders.first()
+            // Keep one encoder for every segment so concat -c copy never mixes
+            // incompatible H.264 stream configurations. The first real segment
+            // acts as a hardware/software encoder preflight, with safe fallback.
+            val encoderCandidates = listOf("h264_mediacodec", "libx264", "libopenh264")
+                .filter { it in availableEncoders }
+            var encoder = encoderCandidates.first()
 
             val estimatedFrames = targetFrames
             var processedFrames = 0
@@ -200,16 +204,31 @@ object AiVideoUpscaleEngine {
                 }
 
                 val segment = File(segments, "segment_%06d.mp4".format(Locale.US, segmentIndex))
-                val encode = FFmpegKit.execute(
-                    "-y -hide_banner -framerate $fps -start_number 1 -i " +
-                        quote(File(enhanced, "frame_%08d.png").absolutePath) +
-                        " -frames:v ${frames.size} -an -c:v $encoder -b:v ${videoBitrateKbps}k" +
-                        " -pix_fmt yuv420p " + quote(segment.absolutePath)
-                )
-                checkCancelled()
-                check(ReturnCode.isSuccess(encode.returnCode) && segment.isFile && segment.length() > 0L) {
-                    "Falha ao codificar lote " + (segmentIndex + 1) + " com $encoder: " +
-                        encode.allLogsAsString.orEmpty().takeLast(1800)
+                // Try alternatives only while encoding the first real batch. Once
+                // selected, the same encoder is locked for every later segment.
+                val candidatesForThisBatch = if (segmentIndex == 0) encoderCandidates else listOf(encoder)
+                var encoded = false
+                var encoderErrors = mutableListOf<String>()
+                for (candidate in candidatesForThisBatch) {
+                    checkCancelled()
+                    segment.delete()
+                    val attempt = FFmpegKit.execute(
+                        "-y -hide_banner -framerate $fps -start_number 1 -i " +
+                            quote(File(enhanced, "frame_%08d.png").absolutePath) +
+                            " -frames:v ${frames.size} -an -c:v $candidate -b:v ${videoBitrateKbps}k" +
+                            " -pix_fmt yuv420p " + quote(segment.absolutePath)
+                    )
+                    checkCancelled()
+                    if (ReturnCode.isSuccess(attempt.returnCode) && segment.isFile && segment.length() > 0L) {
+                        encoder = candidate
+                        encoded = true
+                        break
+                    }
+                    encoderErrors.add("$candidate: " + attempt.allLogsAsString.orEmpty().takeLast(900))
+                }
+                check(encoded) {
+                    "Falha ao codificar lote " + (segmentIndex + 1) + ". Tentativas: " +
+                        encoderErrors.joinToString(" | ").takeLast(2200)
                 }
 
                 concatEntries.add("file '" + segment.absolutePath.replace("'", "'\\''") + "'")
