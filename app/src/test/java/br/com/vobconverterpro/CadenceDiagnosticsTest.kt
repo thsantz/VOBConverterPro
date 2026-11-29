@@ -46,7 +46,7 @@ class CadenceDiagnosticsTest {
     @Test
     fun reportsFrameClassificationByWindow() {
         val log = (List(45) { "progressive" } + List(45) { "tff" })
-            .joinToString("\\n") { "lavfi.idet.single.current_frame=" + it }
+            .joinToString("\n") { "lavfi.idet.single.current_frame=" + it }
         val result = CadenceDiagnostics.summarizeFrameClassification(log)
         assertTrue(result.contains("1ª 0% entrelaçados"))
         assertTrue(result.contains("2ª 100% entrelaçados"))
