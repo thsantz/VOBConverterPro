@@ -36,7 +36,7 @@ class MainActivity : ComponentActivity() {
 private fun VobConverterApp() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var source by remember { mutableStateOf<Uri?>(null) }
+    var sources by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var sourceName by remember { mutableStateOf("Nenhum arquivo selecionado") }
     var bitrate by remember { mutableStateOf("6000") }
     var customBitrate by remember { mutableStateOf("6000") }
@@ -48,22 +48,22 @@ private fun VobConverterApp() {
     var converting by remember { mutableStateOf(false) }
     var pendingOutput by remember { mutableStateOf<File?>(null) }
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(
-                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-            }
-            source = uri
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) {
+            uris.forEach { uri -> runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } }
+            sources = uris
             mediaInfo = ""
-            sourceName = runCatching {
-                context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                    ?.use { cursor ->
-                        if (cursor.moveToFirst()) cursor.getString(0) else null
-                    }
-            }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "VOB selecionado"
-            status = "Arquivo selecionado. Configure a conversão."
+            val names = uris.mapIndexed { index, uri ->
+                runCatching {
+                    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                        ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+                }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "VOB ${index + 1}"
+            }
+            sourceName = names.joinToString(" / ")
+            status = if (uris.size == 1) "Arquivo selecionado. Configure a conversão."
+                else "${uris.size} partes selecionadas. A ordem de seleção será mantida."
         }
     }
     val savePicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("video/mp4")) { destination ->
@@ -121,7 +121,7 @@ private fun VobConverterApp() {
                         Text("ARQUIVO DE ORIGEM", style = MaterialTheme.typography.labelLarge)
                         Text(sourceName, style = MaterialTheme.typography.bodyLarge)
                         Button(onClick = { picker.launch(arrayOf("video/*", "application/octet-stream", "*/*")) }, modifier = Modifier.fillMaxWidth()) {
-                            Text("Selecionar arquivo VOB")
+                            Text("Selecionar um ou vários VOBs")
                         }
                     }
                 }
@@ -188,16 +188,16 @@ private fun VobConverterApp() {
                 Button(
                     onClick = {
                         val kbps = if (bitrate == "custom") customBitrate.toIntOrNull() else bitrate.toIntOrNull()
-                        val inputUri = source
+                        val inputUris = sources
                         when {
-                            inputUri == null -> status = "Selecione um arquivo primeiro."
+                            inputUris.isEmpty() -> status = "Selecione pelo menos um arquivo."
                             kbps == null || kbps !in 500..50000 -> status = "Informe um bitrate entre 500 e 50000 kbps."
                             aiUpscale -> status = "O upscale por IA ainda não está disponível. Desative essa opção para converter."
                             else -> scope.launch {
                                 converting = true
                                 status = "Preparando arquivo e iniciando FFmpeg..."
                                 val result = withContext(Dispatchers.IO) {
-                                    VobConversionEngine.convert(context, inputUri, kbps, fpsMode.name)
+                                    VobConversionEngine.convert(context, inputUris, kbps, fpsMode.name)
                                 }
                                 converting = false
                                 mediaInfo = result.mediaInfo
@@ -211,7 +211,7 @@ private fun VobConverterApp() {
                             }
                         }
                     },
-                    enabled = source != null && !converting,
+                    enabled = sources.isNotEmpty() && !converting,
                     modifier = Modifier.fillMaxWidth().height(54.dp)
                 ) {
                     if (converting) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
