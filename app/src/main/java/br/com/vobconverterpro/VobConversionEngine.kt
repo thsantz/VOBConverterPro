@@ -247,7 +247,7 @@ object VobConversionEngine {
                         mediaInfo += " • Padrão de campos repetidos compatível com telecine em ${telecineHits}/${sampleCount} amostras; IVTC automático aplicado"
                     }
                     interlaceHits >= strongMajority && telecineHits < strongMajority -> {
-                        filters.add("bwdif=mode=send_field:parity=auto:deint=all")
+                        filters.add("bwdif=mode=send_frame:parity=auto:deint=all")
                         mediaInfo += " • Entrelaçamento consistente em ${interlaceHits}/${sampleCount} amostras; bwdif com saída em campo aplicado"
                     }
                     interlaceHits >= mixedInterlaceThreshold && telecineHits < strongMajority -> {
@@ -267,7 +267,14 @@ object VobConversionEngine {
             // Restore cadence / remove interlacing before crop and color conversion.
             when (mode) {
                 "IVTC" -> filters.add("fieldmatch=order=auto:combmatch=full,decimate")
-                "DEINTERLACE" -> filters.add("bwdif=mode=send_field:parity=auto:deint=all")
+                // Keep the source frame rate; send_field would double 29.97i to 59.94p.
+                "DEINTERLACE" -> filters.add("bwdif=mode=send_frame:parity=auto:deint=all")
+            }
+            // Automatic NTSC DVD conversion targets the cinematic 24000/1001 rate.
+            // IVTC already restores this cadence; other NTSC paths are conformed here.
+            if (mode == "AUTO_DETECT" && ntscLike && !filters.any { it.contains("decimate") }) {
+                filters.add("fps=24000/1001")
+                mediaInfo += " • FPS de saída ajustado para 23,976 (24000/1001); em fontes NTSC nativas de 29,97 FPS isso reduz quadros, não recupera telecine."
             }
             if (!crop.isNullOrBlank() && Regex("""^\d+:\d+:\d+:\d+$""").matches(crop)) {
                 filters.add("crop=$crop")
