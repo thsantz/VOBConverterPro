@@ -10,7 +10,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
-data class ConversionResult(val success: Boolean, val outputFile: File?, val message: String, val mediaInfo: String = "")
+data class ConversionResult(val success: Boolean, val outputFile: File?, val message: String, val mediaInfo: String = "", val diagnostics: String = "")
 data class AudioTrack(val streamIndex: Int, val language: String, val codec: String, val details: String) {
     val label: String get() = "Faixa $streamIndex • $language • $codec • $details"
 }
@@ -215,20 +215,23 @@ object VobConversionEngine {
         val stamp = System.currentTimeMillis()
         val input = File(context.cacheDir, "source_$stamp.vob")
         val output = File(context.cacheDir, "converted_$stamp.mp4")
+        val diagnosticLog = StringBuilder()
         return try {
             // VOB parts from one DVD title set are MPEG program streams; append in the chosen order.
             prepareInput(context, inputUris, input) { cancelRequested }
 
             if (cancelRequested) throw CancellationException("Conversão cancelada pelo usuário.")
             val probeText = FFmpegKit.execute("-hide_banner -i ${quote(input.absolutePath)}").allLogsAsString.orEmpty()
+            diagnosticLog.appendLine("=== FFPROBE / FONTE ===").appendLine(probeText.takeLast(12000))
             var mediaInfo = summarizeMedia(probeText)
             val encoderList = FFmpegKit.execute("-hide_banner -encoders").allLogsAsString.orEmpty()
             val encoderPattern = Regex("""(?m)^\s*V[A-Z.]{5}\s+(h264_mediacodec|libopenh264|libx264)\b""")
             val availableEncoders = encoderPattern.findAll(encoderList).map { it.groupValues[1] }.distinct().toList()
+            diagnosticLog.appendLine("=== ENCODERS H.264 DISPONÍVEIS ===").appendLine(availableEncoders.joinToString().ifBlank { "nenhum" })
             if (availableEncoders.isEmpty()) {
                 input.delete()
                 return ConversionResult(false, null,
-                    "Esta versão do FFmpeg não anunciou um encoder H.264 compatível.", mediaInfo)
+                    "Esta versão do FFmpeg não anunciou um encoder H.264 compatível.", mediaInfo, diagnosticLog.toString())
             }
 
             val videoLine = probeText.lineSequence().firstOrNull { it.contains("Video:") }.orEmpty()
@@ -378,6 +381,8 @@ object VobConversionEngine {
                     "-c:a aac", "-b:a ${audioBitrateKbps}k", "-map_metadata 0", "-movflags +faststart",
                     quote(output.absolutePath)
                 ).filter { it.isNotBlank() }.joinToString(" ")
+                diagnosticLog.appendLine("\\n=== TENTATIVA COM $encoder ===")
+                    .appendLine("Comando: " + command.replace(input.absolutePath, "<ARQUIVO_VOB_TEMPORARIO>").replace(output.absolutePath, "<MP4_TEMPORARIO>"))
                 val totalDurationMs = parseDurationMillis(probeText)
                 val session = executeAsync(command, totalDurationMs, onProgress)
                 if (ReturnCode.isSuccess(session.returnCode) && output.exists() && output.length() > 0L) {
@@ -403,13 +408,14 @@ object VobConversionEngine {
                     output.delete()
                     return ConversionResult(false, null, "Conversão cancelada pelo usuário.", mediaInfo)
                 }
-                lastError = session.allLogsAsString.orEmpty().takeLast(1200)
+                lastError = session.allLogsAsString.orEmpty().takeLast(12000)
+                diagnosticLog.appendLine("Código de retorno: ${session.returnCode}").appendLine(lastError)
             }
             input.delete()
             output.delete()
             ConversionResult(false, null,
                 "Todos os encoders H.264 disponíveis falharam. Verifique suporte do aparelho e espaço livre. $lastError",
-                mediaInfo)
+                mediaInfo, diagnosticLog.toString().takeLast(30000))
         } catch (error: CancellationException) {
             input.delete()
             output.delete()
@@ -418,7 +424,8 @@ object VobConversionEngine {
             input.delete()
             output.delete()
             ConversionResult(false, null,
-                "Falha ao converter: " + (error.localizedMessage ?: error.javaClass.simpleName))
+                "Falha ao converter: " + (error.localizedMessage ?: error.javaClass.simpleName),
+                diagnostics = diagnosticLog.appendLine("\\n=== EXCEÇÃO ===").appendLine(error.stackTraceToString().takeLast(8000)).toString().takeLast(30000))
         }
     }
 
