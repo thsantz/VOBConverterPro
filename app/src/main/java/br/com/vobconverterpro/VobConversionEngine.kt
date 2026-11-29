@@ -106,7 +106,7 @@ object VobConversionEngine {
         val tff = match.groupValues[1].toIntOrNull() ?: 0
         val bff = match.groupValues[2].toIntOrNull() ?: 0
         val progressive = match.groupValues[3].toIntOrNull() ?: 0
-        return CadenceDiagnostics.classifyInterlacing(tff, bff, progressive, 0)
+        return CadenceDiagnostics.classifyInterlacing(tff, bff, progressive, undetermined)
     }
 
     /**
