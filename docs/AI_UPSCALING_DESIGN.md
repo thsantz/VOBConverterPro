@@ -103,3 +103,11 @@ A primeira integração será Vulkan/ARM64. Não será anunciado fallback CPU at
 - [ ] Conversão sem IA continua funcionando em aparelhos sem Vulkan.
 
 Até todos os critérios relevantes passarem, a opção da interface deve continuar identificada como "em desenvolvimento" e bloquear a conversão quando selecionada.
+
+## Integração inicial do NCNN no módulo Android (29/11/2026)
+
+O CI agora extrai o pacote oficial NCNN Android Vulkan com SHA-256 fixado e coloca somente a pasta ARM64 no diretório temporário de terceiros do módulo CMake (app/src/main/cpp/third_party/ncnn/arm64-v8a). Esse conteúdo não é versionado no Git; é baixado e verificado durante a compilação.
+
+O CMake procura o pacote de configuração fornecido pelo próprio SDK e vincula o target NCNN ao módulo JNI quando a ABI é ARM64 e o SDK está presente. Outras ABIs continuam compilando o diagnóstico Vulkan sem declarar suporte NCNN. A ponte JNI expõe uma consulta separada de GPUs enumeradas pelo NCNN (ncnn::get_gpu_count()).
+
+Essa consulta é apenas uma prova de vínculo e enumeração do runtime NCNN. Não carrega pesos, não executa Real-ESRGAN e não comprova que um modelo possa inferir com sucesso. O próximo gate é validar o link ARM64 no CI; depois, implementar uma sessão NCNN com modelo e teste de quadro real.
