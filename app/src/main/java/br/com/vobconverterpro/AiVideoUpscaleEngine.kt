@@ -31,6 +31,9 @@ object AiVideoUpscaleEngine {
         scale: Int,
         videoBitrateKbps: Int,
         audioBitrateKbps: Int = 192,
+        previewDurationSeconds: Int = 0,
+        previewStartSeconds: Int = 0,
+        audioStreamIndex: Int? = null,
         onProgress: (Int, Int) -> Unit = { _, _ -> }
     ): ConversionResult {
         cancelled = false
@@ -83,6 +86,15 @@ object AiVideoUpscaleEngine {
             require(fpsValue > 0.0 && durationMs > 0L) {
                 "Não foi possível identificar FPS e duração da origem."
             }
+            val startMs = if (previewDurationSeconds in 1..300) {
+                previewStartSeconds.coerceAtLeast(0).toLong() * 1000L
+            } else 0L
+            require(startMs < durationMs) { "O ponto inicial da prévia está além do fim do vídeo." }
+            val effectiveDurationMs = if (previewDurationSeconds in 1..300) {
+                minOf(previewDurationSeconds * 1000L, durationMs - startMs)
+            } else durationMs - startMs
+            val targetFrames = kotlin.math.ceil(effectiveDurationMs / 1000.0 * fpsValue)
+                .toInt().coerceAtLeast(1)
 
             val encoderList = FFmpegKit.execute("-hide_banner -encoders").allLogsAsString.orEmpty()
             val availableEncoders = Regex("""(?m)^\s*V[A-Z.]{5}\s+(h264_mediacodec|libopenh264|libx264)\b""")
@@ -93,12 +105,12 @@ object AiVideoUpscaleEngine {
             val encoder = listOf("h264_mediacodec", "libx264", "libopenh264")
                 .firstOrNull { it in availableEncoders } ?: availableEncoders.first()
 
-            val estimatedFrames = (durationMs / 1000.0 * fpsValue).toInt().coerceAtLeast(1)
+            val estimatedFrames = targetFrames
             var processedFrames = 0
             var segmentIndex = 0
             val concatEntries = mutableListOf<String>()
 
-            while (true) {
+            while (processedFrames < targetFrames) {
                 checkCancelled()
                 decoded.listFiles()?.forEach { it.delete() }
                 enhanced.listFiles()?.forEach { it.delete() }
@@ -106,13 +118,12 @@ object AiVideoUpscaleEngine {
                     "Espaço livre insuficiente para continuar o upscale. Libere armazenamento e tente novamente."
                 }
 
-                val startSeconds = processedFrames / fpsValue
-                val seek = if (processedFrames > 0) {
-                    "-ss " + String.format(Locale.US, "%.6f", startSeconds) + " "
-                } else ""
+                val startSeconds = startMs / 1000.0 + processedFrames / fpsValue
+                val seek = "-ss " + String.format(Locale.US, "%.6f", startSeconds) + " "
+                val framesToExtract = minOf(CHUNK_FRAMES, targetFrames - processedFrames)
                 val extract = FFmpegKit.execute(
                     "-y -hide_banner $seek-i " + quote(input.absolutePath) +
-                        " -map 0:v:0 -frames:v $CHUNK_FRAMES -vsync 0 -start_number 1 " +
+                        " -map 0:v:0 -frames:v $framesToExtract -vsync 0 -start_number 1 " +
                         quote(File(decoded, "frame_%08d.png").absolutePath)
                 )
                 check(ReturnCode.isSuccess(extract.returnCode)) {
@@ -199,7 +210,12 @@ object AiVideoUpscaleEngine {
                 onProgress(processedFrames, estimatedFrames)
                 decoded.listFiles()?.forEach { it.delete() }
                 enhanced.listFiles()?.forEach { it.delete() }
-                if (frames.size < CHUNK_FRAMES) break
+                if (frames.size < framesToExtract) {
+                    check(processedFrames >= targetFrames - 1) {
+                        "A extração terminou antes do número esperado de quadros."
+                    }
+                    break
+                }
             }
 
             require(processedFrames > 0 && concatEntries.isNotEmpty()) { "Nenhum quadro foi processado pela IA." }
@@ -214,9 +230,13 @@ object AiVideoUpscaleEngine {
                 "Falha ao unir os lotes: " + concat.allLogsAsString.orEmpty().takeLast(1800)
             }
 
+            val audioMap = if (audioStreamIndex == null) "-map 1:a:0?" else "-map 1:$audioStreamIndex?"
             val mux = FFmpegKit.execute(
-                "-y -hide_banner -i " + quote(joined.absolutePath) + " -i " + quote(input.absolutePath) +
-                    " -map 0:v:0 -map 1:a? -c:v copy -c:a aac -b:a ${audioBitrateKbps}k" +
+                "-y -hide_banner -i " + quote(joined.absolutePath) +
+                    " -ss " + String.format(Locale.US, "%.3f", startMs / 1000.0) +
+                    " -i " + quote(input.absolutePath) +
+                    " -t " + String.format(Locale.US, "%.3f", effectiveDurationMs / 1000.0) +
+                    " -map 0:v:0 " + audioMap + " -c:v copy -c:a aac -b:a ${audioBitrateKbps}k" +
                     " -map_metadata 1 -movflags +faststart -shortest " + quote(output.absolutePath)
             )
             check(ReturnCode.isSuccess(mux.returnCode) && output.isFile && output.length() > 0L) {
@@ -230,14 +250,16 @@ object AiVideoUpscaleEngine {
             check(finalProbe.contains("Audio:") == probe.contains("Audio:")) {
                 "Validação final falhou: presença de áudio diferente da origem."
             }
-            check(parseDuration(finalProbe) >= durationMs * 90L / 100L) {
-                "Validação final falhou: duração inferior a 90% da origem."
+            check(parseDuration(finalProbe) >= effectiveDurationMs * 90L / 100L) {
+                "Validação final falhou: duração inferior a 90% do trecho solicitado."
             }
 
             cleanup()
             return ConversionResult(
                 true, output,
-                "Upscale Real-ESRGAN concluído: $processedFrames quadros em ${scale}x; encoder $encoder; áudio AAC incluído.",
+                if (previewDurationSeconds in 1..300)
+                    "Prévia IA de até $previewDurationSeconds segundos concluída: $processedFrames quadros em ${scale}x."
+                else "Upscale Real-ESRGAN concluído: $processedFrames quadros em ${scale}x; encoder $encoder; áudio AAC incluído.",
                 "FPS: $fps • Quadros: $processedFrames • Lotes: $segmentIndex • Encoder: $encoder • Escala: ${scale}x"
             )
         } catch (cancel: CancellationException) {
