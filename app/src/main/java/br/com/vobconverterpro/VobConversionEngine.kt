@@ -241,7 +241,9 @@ object VobConversionEngine {
         val cropDetails = crop?.let {
             val parts = it.split(':').mapNotNull(String::toIntOrNull)
             if (parts.size == 4) {
-                val ratio = parts[0].toDouble() / parts[1].toDouble()
+                val sarParts = sar?.split(':')?.mapNotNull(String::toDoubleOrNull)
+                val pixelAspect = if (sarParts?.size == 2 && sarParts[1] != 0.0) sarParts[0] / sarParts[1] else 1.0
+                val ratio = parts[0].toDouble() * pixelAspect / parts[1].toDouble()
                 val label = when {
                     kotlin.math.abs(ratio - 16.0 / 9.0) < 0.025 -> "16:9"
                     kotlin.math.abs(ratio - 4.0 / 3.0) < 0.025 -> "4:3"
