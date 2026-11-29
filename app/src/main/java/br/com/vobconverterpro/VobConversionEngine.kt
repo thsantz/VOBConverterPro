@@ -98,7 +98,7 @@ object VobConversionEngine {
      */
     private fun summarizeRepeatedFieldSequence(log: String): String {
         val sequence = Regex(
-            """lavfi\\.idet\\.repeated\\.current_frame=(neither|top|bottom)""",
+            """lavfi\.idet\.repeated\.current_frame=(neither|top|bottom)""",
             RegexOption.IGNORE_CASE
         ).findAll(log).map { it.groupValues[1].lowercase(java.util.Locale.ROOT) }.toList()
         if (sequence.size < 20) return "sequência por quadro indisponível ou curta"
