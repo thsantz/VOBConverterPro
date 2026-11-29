@@ -255,7 +255,7 @@ object VobConversionEngine {
                         }
                     val fieldStats = parseIdetFieldStats(sample)
                     "${index + 1}: ${(sampleFractions[index] * 100).toInt()}% = $cadence$fieldStats"
-                }.joinToString(" | ")
+                }.joinToString("\n")
                 mediaInfo += " • Relatório de análise (${sampleCount} trecho(s)): $sampleReport"
                 when {
                     ntscLike && telecineHits >= strongMajority -> {
