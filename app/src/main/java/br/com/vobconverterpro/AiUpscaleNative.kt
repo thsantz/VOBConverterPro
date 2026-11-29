@@ -5,6 +5,7 @@ package br.com.vobconverterpro
  * A successful probe is not an AI inference test.
  */
 object AiUpscaleNative {
+    @Volatile private var activeScale: Int = 4
     private val libraryLoaded: Boolean = runCatching {
         System.loadLibrary("ai_upscale_native")
     }.isSuccess
@@ -29,10 +30,13 @@ object AiUpscaleNative {
      * Initializes the native Real-ESRGAN session from NCNN .param/.bin files.
      * The caller must keep the model files available for the duration of the session.
      */
-    fun initializeModel(paramPath: String, modelPath: String, tileSize: Int = 128): String {
+    fun initializeModel(paramPath: String, modelPath: String, tileSize: Int = 128, scale: Int = 4): String {
         if (!libraryLoaded) return "Módulo nativo indisponível nesta instalação."
-        return runCatching { nativeInit(paramPath, modelPath, tileSize) }
+        if (scale !in 2..4) return "Fator de escala inválido. Use 2x, 3x ou 4x."
+        val message = runCatching { nativeInit(paramPath, modelPath, tileSize, scale) }
             .getOrElse { "Falha ao inicializar Real-ESRGAN: ${it.localizedMessage ?: it.javaClass.simpleName}" }
+        if (message.contains("carregado com sucesso", ignoreCase = true)) activeScale = scale
+        return message
     }
 
     /**
@@ -43,6 +47,8 @@ object AiUpscaleNative {
         if (!libraryLoaded) return null
         return runCatching { nativeUpscaleRgb(rgb, width, height) }.getOrNull()
     }
+
+    fun currentScale(): Int = activeScale
 
     fun lastUpscaleError(): String {
         if (!libraryLoaded) return "Módulo nativo indisponível."
@@ -55,7 +61,7 @@ object AiUpscaleNative {
 
     private external fun nativeProbeVulkan(): String
     private external fun nativeProbeNcnn(): String
-    private external fun nativeInit(paramPath: String, modelPath: String, tileSize: Int): String
+    private external fun nativeInit(paramPath: String, modelPath: String, tileSize: Int, scale: Int): String
     private external fun nativeUpscaleRgb(inputRgb: ByteArray, width: Int, height: Int): ByteArray?
     private external fun nativeLastError(): String
     private external fun nativeShutdown()
