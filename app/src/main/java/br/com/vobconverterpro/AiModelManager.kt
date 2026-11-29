@@ -116,7 +116,23 @@ object AiModelManager {
                         val target = File(destination, "$name.tmp")
                         target.writeBytes(bytes)
                         val finalTarget = File(destination, name)
-                        check(target.renameTo(finalTarget)) { "Não foi possível finalizar a instalação de $name." }
+                        runCatching {
+                            java.nio.file.Files.move(
+                                target.toPath(),
+                                finalTarget.toPath(),
+                                java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                                java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                            )
+                        }.getOrElse {
+                            java.nio.file.Files.move(
+                                target.toPath(),
+                                finalTarget.toPath(),
+                                java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                            )
+                        }
+                        check(finalTarget.isFile && finalTarget.length() == bytes.size.toLong()) {
+                            "Não foi possível finalizar a instalação de $name."
+                        }
                         if (lower.endsWith(".param")) foundParam = true else foundWeights = true
                     } else if (lower.endsWith(".zip") && depth < 2) {
                         val nested = readLimited(zip, MAX_ARCHIVE_BYTES)
