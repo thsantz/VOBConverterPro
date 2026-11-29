@@ -209,17 +209,25 @@ object AiVideoUpscaleEngine {
 
                 frames.forEachIndexed { localIndex, frame ->
                     checkCancelled()
+                    // Inspect PNG dimensions without allocating its full Bitmap. The memory
+                    // guard must run before decodeFile(), otherwise a large frame can OOM
+                    // before the preflight has a chance to reject it.
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeFile(frame.absolutePath, bounds)
+                    val width = bounds.outWidth
+                    val height = bounds.outHeight
+                    require(width > 0 && height > 0) {
+                        "Não foi possível ler as dimensões do quadro " +
+                            (processedFrames + localIndex + 1) + "."
+                    }
+                    val runtime = Runtime.getRuntime()
+                    val usedHeapBytes = runtime.totalMemory() - runtime.freeMemory()
+                    val availableHeapBytes = (runtime.maxMemory() - usedHeapBytes).coerceAtLeast(0L)
+                    AiUpscaleLimits.validate(width, height, scale, availableHeapBytes)?.let { error(it) }
+
                     val bitmap = BitmapFactory.decodeFile(frame.absolutePath)
                         ?: error("Falha ao decodificar quadro " + (processedFrames + localIndex + 1) + ".")
                     try {
-                        val runtime = Runtime.getRuntime()
-                        val usedHeapBytes = runtime.totalMemory() - runtime.freeMemory()
-                        val availableHeapBytes = (runtime.maxMemory() - usedHeapBytes).coerceAtLeast(0L)
-                        AiUpscaleLimits.validate(
-                            bitmap.width, bitmap.height, scale, availableHeapBytes
-                        )?.let { error(it) }
-                        val width = bitmap.width
-                        val height = bitmap.height
                         val pixelCount = width * height
                         // Convert one scanline at a time. A full-frame IntArray here
                         // duplicated the decoded Bitmap and could trigger OOM on 4x DVD.
