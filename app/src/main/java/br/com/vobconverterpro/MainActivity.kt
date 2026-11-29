@@ -2,8 +2,14 @@ package br.com.vobconverterpro
 
 import android.net.Uri
 import android.content.Intent
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.app.ActivityManager
+import android.content.Context
 import android.provider.OpenableColumns
 import android.os.Bundle
+import android.os.Build
+import android.os.StatFs
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
@@ -60,6 +66,7 @@ private fun VobConverterApp() {
     var aiUpscale by remember { mutableStateOf(false) }
     var upscaleFactor by remember { mutableStateOf("2x") }
     var status by remember { mutableStateOf("Adicione um arquivo VOB para começar.") }
+    var diagnosticReport by remember { mutableStateOf("") }
     var mediaInfo by remember { mutableStateOf("") }
     var converting by remember { mutableStateOf(false) }
     var processedMs by remember { mutableStateOf(0L) }
@@ -480,6 +487,7 @@ private fun VobConverterApp() {
                             aiUpscale -> status = "O upscale por IA ainda não está disponível. Desative essa opção para converter."
                             else -> scope.launch {
                                 converting = true
+                                diagnosticReport = ""
                                 processedMs = 0L
                                 totalMs = 0L
                                 status = "Preparando arquivo e iniciando FFmpeg..."
@@ -503,6 +511,26 @@ private fun VobConverterApp() {
                                 }
                                 converting = false
                                 mediaInfo = result.mediaInfo
+                                diagnosticReport = if (!result.success) {
+                                    buildConversionDiagnosticReport(
+                                        context = context,
+                                        errorMessage = result.message,
+                                        ffmpegDetails = result.diagnostics,
+                                        sourceName = sourceName,
+                                        settings = listOf(
+                                            "Modo de desentrelaçamento: ${fpsMode.name}",
+                                            "Bitrate vídeo: $kbps kbps ($rateControl)",
+                                            "Bitrate áudio: $audioBitrate kbps",
+                                            "Áudio selecionado: ${selectedAudioIndex ?: "automático"}",
+                                            "Matriz de cor: $colorMode",
+                                            "Modo de corte: $aspectMode",
+                                            "Recorte manual: ${manualCrop ?: "não"}",
+                                            "Formato de saída: $outputAspect",
+                                            "Resolução solicitada: ${outputWidth.ifBlank { "automática" }}×${outputHeight.ifBlank { "automática" }}",
+                                            "Detecção automática de letterbox: $autoCropEnabled"
+                                        ).joinToString("\\n")
+                                    )
+                                } else ""
                                 if (result.success && result.outputFile != null) {
                                     pendingOutput = result.outputFile
                                     status = "Conversão concluída. Escolha onde salvar o MP4."
@@ -539,6 +567,23 @@ private fun VobConverterApp() {
                     }
                 }
                 Text(status, style = MaterialTheme.typography.bodySmall)
+                if (diagnosticReport.isNotBlank()) {
+                    Card {
+                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("DIAGNÓSTICO DA FALHA", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.error)
+                            Text("Copie o relatório e envie aqui. Ele reúne o erro do FFmpeg, parâmetros usados e informações técnicas do aparelho.", style = MaterialTheme.typography.bodySmall)
+                            OutlinedButton(
+                                onClick = {
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                    clipboard?.setPrimaryClip(ClipData.newPlainText("Diagnóstico VOBConverterPro", diagnosticReport))
+                                    status = if (clipboard != null) "Diagnóstico copiado. Cole o conteúdo aqui na conversa." else "Não foi possível acessar a área de transferência."
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("COPIAR DIAGNÓSTICO COMPLETO") }
+                            Text("O relatório não inclui arquivos de vídeo, dados pessoais da conta ou identificadores exclusivos do aparelho.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                        }
+                    }
+                }
                 if (mediaInfo.isNotBlank()) {
                     Card {
                         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -646,4 +691,51 @@ private enum class FpsMode(val title: String, val description: String) {
     PRESERVE("Manter FPS original (sem filtro)", "Preserva a imagem sem aplicar desentrelaçamento automático."),
     IVTC("IVTC – restaurar 23,976 FPS", "Para NTSC telecinado: reconstrói quadros e remove duplicados."),
     DEINTERLACE("Desentrelaçar – manter movimento", "Força bwdif em todos os quadros para fontes entrelaçadas.")
+}
+
+
+private fun buildConversionDiagnosticReport(
+    context: Context,
+    errorMessage: String,
+    ffmpegDetails: String,
+    sourceName: String,
+    settings: String
+): String {
+    val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+    val memory = ActivityManager.MemoryInfo().also { activityManager?.getMemoryInfo(it) }
+    val storage = StatFs(context.filesDir.absolutePath)
+    val appVersion = runCatching {
+        @Suppress("DEPRECATION")
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "não informada"
+    }.getOrDefault("não identificada")
+    fun mb(bytes: Long): String = String.format(java.util.Locale.US, "%.1f MB", bytes / 1024.0 / 1024.0)
+
+    return buildString {
+        appendLine("VOB CONVERTER PRO — RELATÓRIO DE DIAGNÓSTICO")
+        appendLine("Data: ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date())}")
+        appendLine("Versão do app: $appVersion")
+        appendLine()
+        appendLine("=== APARELHO / COMPONENTES ===")
+        appendLine("Fabricante: ${Build.MANUFACTURER}")
+        appendLine("Modelo: ${Build.MODEL}")
+        appendLine("Dispositivo: ${Build.DEVICE}")
+        appendLine("Produto: ${Build.PRODUCT}")
+        appendLine("Placa: ${Build.BOARD}")
+        appendLine("Hardware: ${Build.HARDWARE}")
+        appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+        appendLine("ABIs suportadas: ${Build.SUPPORTED_ABIS.joinToString()}")
+        appendLine("RAM total: ${mb(memory.totalMem)}")
+        appendLine("RAM disponível no momento: ${mb(memory.availMem)}")
+        appendLine("Armazenamento livre no app: ${mb(storage.availableBytes)}")
+        appendLine()
+        appendLine("=== ARQUIVOS E CONFIGURAÇÕES ===")
+        appendLine("Arquivos selecionados: $sourceName")
+        appendLine(settings)
+        appendLine()
+        appendLine("=== MENSAGEM DE ERRO ===")
+        appendLine(errorMessage)
+        appendLine()
+        appendLine("=== LOG TÉCNICO DO FFMPEG ===")
+        appendLine(ffmpegDetails.ifBlank { "O FFmpeg não retornou detalhes adicionais." })
+    }
 }
