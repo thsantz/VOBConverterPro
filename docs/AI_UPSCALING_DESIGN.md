@@ -33,6 +33,18 @@ O pacote precisa incluir os arquivos de parâmetros e pesos NCNN correspondentes
 - ABI inicial: arm64-v8a. Outras ABIs só serão adicionadas depois de validar binários e desempenho.
 - A inicialização deve detectar ausência de Vulkan, driver incompatível ou modelo inválido e retornar erro explicativo sem afetar a conversão normal.
 
+## Estado da implementação (29/11/2026)
+
+- [x] Ponte Kotlin/JNI criada para o módulo nativo.
+- [x] Projeto CMake configurado e incluído no build Android.
+- [x] CI configurado para instalar NDK `27.2.12479018` e CMake `3.22.1`.
+- [x] Primeira rotina nativa consulta o loader Vulkan, cria uma instância e enumera a GPU física, exibindo nome, versão da API e limite de textura.
+- [ ] Aguardar CI do primeiro build nativo e corrigir eventuais incompatibilidades.
+- [ ] Testar a consulta Vulkan em aparelho Android físico.
+- [ ] Integrar o runtime NCNN e a implementação Real-ESRGAN JNI; a rotina atual ainda não executa inferência nem amplia imagens.
+
+A tela de upscale agora tem o botão **Verificar compatibilidade Vulkan**. O resultado serve apenas como diagnóstico preliminar: detectar uma GPU Vulkan não garante que o driver tenha memória/desempenho suficientes nem que o Real-ESRGAN esteja funcional. O seletor de IA continua bloqueando a conversão até a integração real.
+
 ## Pipeline de vídeo planejado
 
 1. Inspecionar resolução, FPS, SAR/DAR, duração e espaço livre.
