@@ -34,6 +34,7 @@ object AiVideoUpscaleEngine {
         scale: Int,
         videoBitrateKbps: Int,
         audioBitrateKbps: Int = 192,
+        rateControlMode: String = "CBR",
         previewDurationSeconds: Int = 0,
         previewStartSeconds: Int = 0,
         audioStreamIndex: Int? = null,
@@ -60,7 +61,7 @@ object AiVideoUpscaleEngine {
 
         try {
             require(uris.isNotEmpty()) { "Selecione os arquivos VOB." }
-            require(scale in 2..4 && videoBitrateKbps in 500..50000 && audioBitrateKbps in 64..448) {
+            require(scale in 2..4 && videoBitrateKbps in 500..40000 && audioBitrateKbps in 64..448) {
                 "Escala ou bitrate inválido."
             }
             check(root.mkdirs() && decoded.mkdirs() && enhanced.mkdirs() && segments.mkdirs()) {
@@ -264,7 +265,12 @@ object AiVideoUpscaleEngine {
                             quote(File(enhanced, "frame_%08d.png").absolutePath) +
                             " -frames:v ${frames.size}" +
                             (if (finalWidth > 0 && finalHeight > 0) " -vf scale=$finalWidth:$finalHeight:flags=lanczos,setsar=1" else "") +
-                            " -an -c:v $candidate -b:v ${videoBitrateKbps}k" +
+                            " -an -c:v $candidate " +
+                            (if (rateControlMode == "CBR") {
+                                "-b:v ${videoBitrateKbps}k -minrate ${videoBitrateKbps}k -maxrate ${videoBitrateKbps}k -bufsize ${videoBitrateKbps * 2}k"
+                            } else {
+                                "-b:v ${videoBitrateKbps}k -maxrate ${videoBitrateKbps * 2}k -bufsize ${videoBitrateKbps * 2}k"
+                            }) +
                             " -pix_fmt yuv420p " + quote(segment.absolutePath)
                     )
                     checkCancelled()
