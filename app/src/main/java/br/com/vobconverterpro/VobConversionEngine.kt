@@ -304,7 +304,13 @@ object VobConversionEngine {
                 val session = executeAsync(command, totalDurationMs, onProgress)
                 if (ReturnCode.isSuccess(session.returnCode) && output.exists() && output.length() > 0L) {
                     val outputProbe = FFmpegKit.execute("-hide_banner -i ${quote(output.absolutePath)}").allLogsAsString.orEmpty()
-                    val validation = validateOutput(outputProbe, parseDurationMillis(probeText), audioStreamIndex != null || probeText.contains("Audio:"))
+                    val expectedFps = if (mode == "AUTO_DETECT" && ntscLike) 24000.0 / 1001.0 else null
+                    val validation = validateOutput(
+                        outputProbe,
+                        parseDurationMillis(probeText),
+                        audioStreamIndex != null || probeText.contains("Audio:"),
+                        expectedFps
+                    )
                     if (validation != null) {
                         lastError = validation
                         output.delete()
@@ -368,13 +374,21 @@ object VobConversionEngine {
      * Do not trust only FFmpeg's exit code: probe the finished container and
      * reject truncated or unexpected outputs before exposing the MP4 to the user.
      */
-    private fun validateOutput(log: String, sourceDurationMs: Long, audioExpected: Boolean): String? {
+    private fun validateOutput(
+        log: String,
+        sourceDurationMs: Long,
+        audioExpected: Boolean,
+        expectedFps: Double? = null
+    ): String? {
         if (!log.contains("Input #0, mov", true) && !log.contains("Input #0, mp4", true)) {
             return "Validação falhou: o arquivo gerado não foi reconhecido como contêiner MP4."
         }
         val videoLine = log.lineSequence().firstOrNull { it.contains("Video:") }.orEmpty()
         if (!videoLine.contains("h264", true) && !videoLine.contains("avc", true)) {
             return "Validação falhou: a faixa de vídeo H.264 não foi encontrada no MP4."
+        }
+        if (expectedFps != null && !CadenceDiagnostics.matchesExpectedFrameRate(log, expectedFps)) {
+            return "Validação falhou: a saída não confirmou a taxa esperada de 23,976 FPS."
         }
         if (audioExpected && !log.contains("Audio:")) {
             return "Validação falhou: o áudio de origem era esperado, mas não foi encontrado no MP4."
