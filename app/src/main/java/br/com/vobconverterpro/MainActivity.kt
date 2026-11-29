@@ -64,7 +64,8 @@ private fun VobConverterApp() {
     var colorModeExpanded by remember { mutableStateOf(false) }
     var fpsMode by remember { mutableStateOf(FpsMode.AUTO_DETECT) }
     var aiUpscale by remember { mutableStateOf(false) }
-    var upscaleFactor by remember { mutableStateOf("2x") }
+    var upscaleFactor by remember { mutableStateOf("4x") }
+    var aiModelProfile by remember { mutableStateOf("GENERAL") }
     var vulkanStatus by remember { mutableStateOf("GPU ainda não verificada.") }
     var checkingVulkan by remember { mutableStateOf(false) }
     var ncnnStatus by remember { mutableStateOf("Runtime NCNN ainda não verificado.") }
@@ -451,10 +452,46 @@ private fun VobConverterApp() {
                 Text("UPSCALE POR IA", style = MaterialTheme.typography.titleMedium)
                 Card {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("PERFIL DE RESTAURAÇÃO", style = MaterialTheme.typography.labelLarge)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = aiModelProfile == "GENERAL", onClick = { aiModelProfile = "GENERAL" }, enabled = !loadingAiModel && !aiModelLoaded)
+                            Column(Modifier.weight(1f)) {
+                                Text("Filmes e cenas reais")
+                                Text("Real-ESRGAN x4plus", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = aiModelProfile == "ANIME", onClick = { aiModelProfile = "ANIME" }, enabled = !loadingAiModel && !aiModelLoaded)
+                            Column(Modifier.weight(1f)) {
+                                Text("Animação e desenhos")
+                                Text("Real-ESRGAN AnimeVideo-v3", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                            }
+                        }
+                        Text("FATOR DE AMPLIAÇÃO", style = MaterialTheme.typography.labelLarge)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            listOf("2x", "3x", "4x").forEach { factor ->
+                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                    RadioButton(selected = upscaleFactor == factor, onClick = { upscaleFactor = factor }, enabled = !loadingAiModel && !aiModelLoaded)
+                                    Text(factor)
+                                }
+                            }
+                        }
+                        Text(
+                            if (aiModelProfile == "ANIME")
+                                "AnimeVideo-v3 é otimizado para animação e aceita saída 2x, 3x ou 4x."
+                            else
+                                "O x4plus é o perfil geral para cenas reais. A escala 2x/3x será liberada somente se o modelo suportar essa saída.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text("Real-ESRGAN x4plus", style = MaterialTheme.typography.titleSmall)
-                                Text("Modelo recomendado para filmes, pessoas e cenas reais. O aplicativo baixa, instala e prepara tudo automaticamente; você não precisa procurar arquivos .param ou .bin.",
+                                Text(if (aiModelProfile == "ANIME") "Real-ESRGAN AnimeVideo-v3" else "Real-ESRGAN x4plus", style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    if (aiModelProfile == "ANIME")
+                                        "Modelo compacto especializado em animação. O download e a instalação são automáticos."
+                                    else
+                                        "Modelo recomendado para filmes, pessoas e cenas reais. O aplicativo baixa, instala e prepara tudo automaticamente; você não precisa procurar arquivos .param ou .bin.",
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                             }
                             Switch(
@@ -492,12 +529,20 @@ private fun VobConverterApp() {
                                 scope.launch {
                                     val result = withContext(Dispatchers.IO) {
                                         runCatching {
-                                            val files = AiModelManager.installGeneralModel(context) { downloaded, total ->
-                                                val progress = if (total > 0L) downloaded.toFloat() / total.toFloat() else 0f
-                                                scope.launch { modelDownloadProgress = progress.coerceIn(0f, 1f) }
+                                            val files = if (aiModelProfile == "ANIME") {
+                                                AiModelManager.installAnimeVideoModel(context) { downloaded, total ->
+                                                    val progress = if (total > 0L) downloaded.toFloat() / total.toFloat() else 0f
+                                                    scope.launch { modelDownloadProgress = progress.coerceIn(0f, 1f) }
+                                                }
+                                            } else {
+                                                AiModelManager.installGeneralModel(context) { downloaded, total ->
+                                                    val progress = if (total > 0L) downloaded.toFloat() / total.toFloat() else 0f
+                                                    scope.launch { modelDownloadProgress = progress.coerceIn(0f, 1f) }
+                                                }
                                             }
+                                            val selectedScale = upscaleFactor.removeSuffix("x").toIntOrNull() ?: 4
                                             val loadMessage = AiUpscaleNative.initializeModel(
-                                                files.param.absolutePath, files.weights.absolutePath, 128
+                                                files.param.absolutePath, files.weights.absolutePath, 128, selectedScale
                                             )
                                             files to loadMessage
                                         }
@@ -568,7 +613,7 @@ private fun VobConverterApp() {
                         ) { Text(if (checkingNcnn) "VERIFICANDO NCNN..." else "DIAGNÓSTICO DO MOTOR DE IA") }
                         Text(ncnnStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                         if (aiUpscale) {
-                            Text("Saída do modelo: 4x. O processamento de vídeo ainda está em integração; por enquanto, a conversão será bloqueada se esta opção estiver marcada.",
+                            Text("Saída selecionada: ${upscaleFactor}. O processamento de vídeo ainda está em integração; por enquanto, a conversão será bloqueada se esta opção estiver marcada.",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                         }
                     }
