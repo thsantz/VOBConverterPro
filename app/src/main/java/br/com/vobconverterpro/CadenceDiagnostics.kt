@@ -5,6 +5,35 @@ import kotlin.math.roundToInt
 
 /** Pure, testable per-frame idet diagnostics; never selects conversion filters. */
 internal object CadenceDiagnostics {
+    /**
+     * Classify an idet sample only when enough frames are classified and
+     * undetermined frames do not dominate the sample.
+     */
+    fun classifyInterlacing(
+        tff: Int,
+        bff: Int,
+        progressive: Int,
+        undetermined: Int
+    ): Pair<Boolean?, String> {
+        val interlaced = tff.coerceAtLeast(0) + bff.coerceAtLeast(0)
+        val progressiveCount = progressive.coerceAtLeast(0)
+        val undeterminedCount = undetermined.coerceAtLeast(0)
+        val classified = interlaced + progressiveCount
+        val total = classified + undeterminedCount
+        if (classified < 20 || total == 0 || classified.toDouble() / total < 0.20) {
+            return null to "classificação insuficiente ou dominada por quadros indeterminados; mantido sem filtro"
+        }
+        val ratio = interlaced.toDouble() / classified.toDouble()
+        return when {
+            ratio >= 0.12 && interlaced > progressiveCount ->
+                true to "entrelaçamento detectado (TFF $tff / BFF $bff); bwdif automático aplicado"
+            ratio <= 0.03 ->
+                false to "predominantemente progressivo; nenhum filtro aplicado"
+            else ->
+                null to "conteúdo misto ou incerto; mantido sem filtro"
+        }
+    }
+
     private val framePattern = Regex(
         """lavfi\.idet\.repeated\.current_frame=(neither|top|bottom)""",
         RegexOption.IGNORE_CASE
