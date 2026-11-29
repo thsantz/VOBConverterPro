@@ -55,13 +55,25 @@ object VobConversionEngine {
                 )
             }
 
+            val videoLine = probeText.lineSequence().firstOrNull { it.contains("Video:") }.orEmpty()
+            val sourceIsNtscLike = videoLine.contains("720x480") &&
+                (videoLine.contains("29.97") || videoLine.contains("30000/1001"))
+            if (mode == "IVTC" && !sourceIsNtscLike) {
+                input.delete()
+                return ConversionResult(
+                    false, null,
+                    "IVTC automático não iniciado: a fonte não foi identificada claramente como NTSC 720x480 a aproximadamente 29,97 FPS. Use 'Manter FPS' ou confirme a origem do vídeo.",
+                    mediaInfo
+                )
+            }
+
             val filter = when (mode) {
                 "IVTC" -> "-vf fieldmatch=order=auto:combmatch=full,decimate"
                 // send_field outputs one frame per field, retaining the source motion cadence.
                 "DEINTERLACE" -> "-vf bwdif=mode=send_field:parity=auto:deint=all"
                 else -> ""
             }
-            val fps = if (mode == "IVTC") "-r 24000/1001" else ""
+            // fieldmatch+decimate establishes the cadence; do not force -r on unrelated inputs.
             var lastError = ""
 
             for (encoder in availableEncoders) {
@@ -74,7 +86,7 @@ object VobConversionEngine {
                     "-maxrate ${videoBitrateKbps}k",
                     "-bufsize ${videoBitrateKbps * 2}k",
                     "-pix_fmt yuv420p",
-                    filter, fps,
+                    filter,
                     "-c:a aac", "-b:a 192k",
                     "-map_metadata 0",
                     "-movflags +faststart",
