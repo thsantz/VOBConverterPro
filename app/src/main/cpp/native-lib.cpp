@@ -23,6 +23,7 @@ namespace {
 std::mutex g_upscaleMutex;
 std::unique_ptr<RealESRGAN> g_realesrgan;
 bool g_gpuInstanceCreated = false;
+int g_upscaleScale = 4;
 std::string g_upscaleError = "Modelo Real-ESRGAN ainda não inicializado.";
 
 void releaseUpscaleSession() {
@@ -83,10 +84,14 @@ Java_br_com_vobconverterpro_AiUpscaleNative_nativeProbeNcnn(JNIEnv* env, jobject
 #if defined(VOB_REALESRGAN_CORE_COMPILED)
 extern "C" JNIEXPORT jstring JNICALL
 Java_br_com_vobconverterpro_AiUpscaleNative_nativeInit(
-    JNIEnv* env, jobject /* thiz */, jstring paramPath, jstring modelPath, jint tileSize) {
+    JNIEnv* env, jobject /* thiz */, jstring paramPath, jstring modelPath, jint tileSize, jint requestedScale) {
     std::lock_guard<std::mutex> lock(g_upscaleMutex);
     releaseUpscaleSession();
 
+    if (requestedScale != 2 && requestedScale != 3 && requestedScale != 4) {
+        g_upscaleError = "Fator de escala inválido. Use 2x, 3x ou 4x.";
+        return env->NewStringUTF(g_upscaleError.c_str());
+    }
     if (!paramPath || !modelPath) {
         g_upscaleError = "Caminhos dos arquivos do modelo não foram informados.";
         return env->NewStringUTF(g_upscaleError.c_str());
@@ -131,7 +136,8 @@ Java_br_com_vobconverterpro_AiUpscaleNative_nativeInit(
         releaseUpscaleSession();
         return env->NewStringUTF(g_upscaleError.c_str());
     }
-    g_realesrgan->scale = 4;
+    g_realesrgan->scale = requestedScale;
+    g_upscaleScale = requestedScale;
     g_realesrgan->tilesize = std::max(32, std::min(static_cast<int>(tileSize), 512));
     g_realesrgan->prepadding = 10;
 
@@ -145,7 +151,8 @@ Java_br_com_vobconverterpro_AiUpscaleNative_nativeInit(
 
     g_upscaleError.clear();
     return env->NewStringUTF(
-        ("Real-ESRGAN carregado com sucesso. GPU NCNN 0; saída 4x; tile " +
+        ("Real-ESRGAN carregado com sucesso. GPU NCNN 0; saída " +
+         std::to_string(g_upscaleScale) + "x; tile " +
          std::to_string(g_realesrgan->tilesize) + " px.").c_str());
 }
 
@@ -163,14 +170,14 @@ Java_br_com_vobconverterpro_AiUpscaleNative_nativeUpscaleRgb(
     }
 
     const jlong expectedInput = static_cast<jlong>(width) * height * 3;
-    const jlong outputWidth = static_cast<jlong>(width) * 4;
-    const jlong outputHeight = static_cast<jlong>(height) * 4;
+    const jlong outputWidth = static_cast<jlong>(width) * g_upscaleScale;
+    const jlong outputHeight = static_cast<jlong>(height) * g_upscaleScale;
     const jlong expectedOutput = outputWidth * outputHeight * 3;
     if (expectedInput != env->GetArrayLength(inputRgb) ||
         expectedInput > 64LL * 1024 * 1024 ||
         expectedOutput <= 0 || expectedOutput > 512LL * 1024 * 1024 ||
         expectedOutput > std::numeric_limits<jsize>::max()) {
-        g_upscaleError = "Tamanho do buffer RGB inválido ou saída 4x excede o limite do Android.";
+        g_upscaleError = "Tamanho do buffer RGB inválido ou saída excede o limite do Android.";
         return nullptr;
     }
 
