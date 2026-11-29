@@ -38,7 +38,7 @@ object VobConversionEngine {
                 val seek = if (seekSeconds > 0.0) "-ss ${String.format(java.util.Locale.US, "%.3f", seekSeconds)} " else ""
                 cropSamples.add(
                     FFmpegKit.execute(
-                        "-hide_banner ${seek}-i ${quote(input.absolutePath)} -vf cropdetect=limit=0.08:round=2:reset=0 -frames:v 120 -an -f null -"
+                        "-hide_banner ${seek}-i ${quote(input.absolutePath)} -vf cropdetect=limit=0.03:round=2:reset=0 -frames:v 240 -an -f null -"
                     ).allLogsAsString.orEmpty()
                 )
             }
@@ -171,6 +171,7 @@ object VobConversionEngine {
         crop: String? = null,
         rateControlMode: String = "VBR",
         colorMode: String = "BT709_FROM_BT601",
+        aspectMode: String = "AUTO",
         onProgress: (processedMs: Long, totalMs: Long) -> Unit = { _, _ -> }
     ): ConversionResult {
         cancelRequested = false
@@ -270,8 +271,23 @@ object VobConversionEngine {
                 // Keep the source frame rate; send_field would double 29.97i to 59.94p.
                 "DEINTERLACE" -> filters.add("bwdif=mode=send_frame:parity=auto:deint=all")
             }
-            if (!crop.isNullOrBlank() && Regex("""^\d+:\d+:\d+:\d+$""").matches(crop)) {
-                filters.add("crop=$crop")
+            when (aspectMode) {
+                "CROP_16_9", "OUTPUT_848_480" -> {
+                    // Center-crop 25% of frame height for 4:3 letterboxed DVDs.
+                    filters.add("crop=iw:trunc(ih*0.75/2)*2:(iw-ow)/2:(ih-oh)/2")
+                    if (aspectMode == "OUTPUT_848_480") {
+                        // 848x477 is 16:9; pad to 848x480 without stretching.
+                        filters.add("scale=848:477:flags=lanczos")
+                        filters.add("pad=848:480:0:1")
+                        filters.add("setsar=1")
+                    }
+                    mediaInfo += if (aspectMode == "OUTPUT_848_480")
+                        " • Corte central 16:9 e saída widescreen 848×480"
+                    else " • Corte central para área 16:9"
+                }
+                else -> if (!crop.isNullOrBlank() && Regex("""^\d+:\d+:\d+:\d+$""").matches(crop)) {
+                    filters.add("crop=$crop")
+                }
             }
             // DVD sources normally use BT.601 matrix coefficients. Convert matrix only.
             if (colorMode == "BT709_FROM_BT601") {
