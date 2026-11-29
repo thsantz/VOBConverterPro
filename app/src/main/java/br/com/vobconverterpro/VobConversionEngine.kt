@@ -58,6 +58,19 @@ object VobConversionEngine {
         }
     }
 
+    suspend fun createProcessedPreviewFrame(context: Context, processedVideo: File): File {
+        require(processedVideo.exists() && processedVideo.length() > 0L) {
+            "O vídeo processado da prévia não está mais disponível."
+        }
+        val frame = File(context.cacheDir, "processed_compare_${System.currentTimeMillis()}.jpg")
+        val command = "-y -hide_banner -ss 0 -i ${quote(processedVideo.absolutePath)} -frames:v 1 -q:v 2 ${quote(frame.absolutePath)}"
+        val session = FFmpegKit.execute(command)
+        check(ReturnCode.isSuccess(session.returnCode) && frame.exists() && frame.length() > 0L) {
+            "Não foi possível capturar o quadro processado para comparação."
+        }
+        return frame
+    }
+
     suspend fun inspectMedia(context: Context, inputUris: List<Uri>): MediaInspection {
         val input = File(context.cacheDir, "inspect_${System.currentTimeMillis()}.vob")
         return try {
