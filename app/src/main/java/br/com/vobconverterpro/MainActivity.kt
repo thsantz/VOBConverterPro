@@ -198,7 +198,7 @@ private fun VobConverterApp() {
                     else Text("INICIAR CONVERSÃO")
                 }
                 Text(status, style = MaterialTheme.typography.bodySmall)
-                Text("Conversão local • MP4 • H.264 via MediaCodec • AAC", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                Text("Conversão local • MP4 • H.264 com encoder compatível • AAC", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
             }
         }
     }
