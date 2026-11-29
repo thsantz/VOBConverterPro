@@ -44,6 +44,7 @@ private fun VobConverterApp() {
     var aiUpscale by remember { mutableStateOf(false) }
     var upscaleFactor by remember { mutableStateOf("2x") }
     var status by remember { mutableStateOf("Adicione um arquivo VOB para começar.") }
+    var mediaInfo by remember { mutableStateOf("") }
     var converting by remember { mutableStateOf(false) }
     var pendingOutput by remember { mutableStateOf<File?>(null) }
 
@@ -191,6 +192,7 @@ private fun VobConverterApp() {
                                     VobConversionEngine.convert(context, inputUri, kbps, fpsMode.name)
                                 }
                                 converting = false
+                                mediaInfo = result.mediaInfo
                                 if (result.success && result.outputFile != null) {
                                     pendingOutput = result.outputFile
                                     status = "Conversão concluída. Escolha onde salvar o MP4."
@@ -208,6 +210,14 @@ private fun VobConverterApp() {
                     else Text("INICIAR CONVERSÃO")
                 }
                 Text(status, style = MaterialTheme.typography.bodySmall)
+                if (mediaInfo.isNotBlank()) {
+                    Card {
+                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("ANÁLISE DA FONTE", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+                            Text(mediaInfo, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
                 Text("Conversão local • MP4 • H.264 com encoder compatível • AAC", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
             }
         }
