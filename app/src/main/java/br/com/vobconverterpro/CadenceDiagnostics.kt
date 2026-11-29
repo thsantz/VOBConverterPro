@@ -34,6 +34,50 @@ internal object CadenceDiagnostics {
         }
     }
 
+    /**
+     * Summarizes idet field classification from several temporal samples.
+     * This is an indicator of possible combing, not a pixel-perfect comb detector.
+     */
+    fun summarizeFieldInspection(sampleLogs: List<String>): String {
+        if (sampleLogs.isEmpty()) return "Análise de entrelaçamento indisponível."
+        val multiPattern = Regex(
+            """Multi frame detection:\\s*TFF:\\s*(\\d+)\\s+BFF:\\s*(\\d+)\\s+Progressive:\\s*(\\d+)\\s+Undetermined:\\s*(\\d+)""",
+            RegexOption.IGNORE_CASE
+        )
+        val singlePattern = Regex(
+            """Single frame detection:\\s*TFF:\\s*(\\d+)\\s+BFF:\\s*(\\d+)\\s+Progressive:\\s*(\\d+)\\s+Undetermined:\\s*(\\d+)""",
+            RegexOption.IGNORE_CASE
+        )
+        val reports = sampleLogs.mapIndexedNotNull { index, log ->
+            val match = multiPattern.findAll(log).lastOrNull() ?: singlePattern.findAll(log).lastOrNull()
+                ?: return@mapIndexedNotNull null
+            val tff = match.groupValues[1].toIntOrNull() ?: 0
+            val bff = match.groupValues[2].toIntOrNull() ?: 0
+            val progressive = match.groupValues[3].toIntOrNull() ?: 0
+            val undetermined = match.groupValues[4].toIntOrNull() ?: 0
+            val interlaced = tff + bff
+            val classified = interlaced + progressive
+            val total = classified + undetermined
+            val ratio = if (classified > 0) interlaced.toDouble() / classified else 0.0
+            val diagnosis = when {
+                classified < 20 || total == 0 || classified.toDouble() / total < 0.20 ->
+                    "classificação insuficiente"
+                ratio >= 0.12 && interlaced > progressive ->
+                    "sinais de entrelaçamento (possível combing)"
+                ratio <= 0.03 -> "predominantemente progressivo"
+                else -> "conteúdo misto ou inconclusivo"
+            }
+            val percentage = if (classified > 0) (ratio * 100).roundToInt() else 0
+            val repeated = summarizeRepeatedFieldSequence(log)
+            "Trecho ${index + 1}: $diagnosis • ${percentage}% TFF/BFF entre quadros classificados (TFF $tff, BFF $bff, progressivos $progressive, indeterminados $undetermined) • $repeated"
+        }
+        return if (reports.isEmpty()) {
+            "Análise idet inconclusiva: o FFmpeg não retornou estatísticas de campos suficientes."
+        } else {
+            "Análise de entrelaçamento / possível combing: " + reports.joinToString(" | ")
+        }
+    }
+
     private val framePattern = Regex(
         """lavfi\.idet\.repeated\.current_frame=(neither|top|bottom)""",
         RegexOption.IGNORE_CASE
