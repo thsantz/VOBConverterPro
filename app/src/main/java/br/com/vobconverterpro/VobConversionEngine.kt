@@ -128,16 +128,23 @@ object VobConversionEngine {
         val repeated = Regex(
             """Repeated Fields:\s*Neither:\s*(\d+)\s+Top:\s*(\d+)\s+Bottom:\s*(\d+)""",
             RegexOption.IGNORE_CASE
-        ).findAll(log).lastOrNull() ?: return false to "cadência 3:2 não confirmada"
+        ).findAll(log).lastOrNull()
+            ?: return false to "estatística de campos repetidos indisponível"
         val neither = repeated.groupValues[1].toIntOrNull() ?: 0
         val top = repeated.groupValues[2].toIntOrNull() ?: 0
         val bottom = repeated.groupValues[3].toIntOrNull() ?: 0
         val total = neither + top + bottom
-        val repeatedRatio = (top + bottom).toDouble() / total.coerceAtLeast(1).toDouble()
-        return if (total >= 40 && repeatedRatio >= 0.14) {
-            true to "padrão de campos repetidos compatível com telecine 3:2 (${(repeatedRatio * 100).toInt()}%)"
+        if (total < 40) {
+            return false to "amostra curta para avaliar cadência (\$total campos classificados)"
+        }
+        val repeatedCount = top + bottom
+        val repeatedRatio = repeatedCount.toDouble() / total.toDouble()
+        val percentage = (repeatedRatio * 100).toInt()
+        val counts = "campos repetidos \$repeatedCount/\$total (\$percentage%; Top \$top, Bottom \$bottom)"
+        return if (repeatedRatio >= 0.14) {
+            true to "\$counts; padrão compatível com telecine 3:2, não confirmação definitiva"
         } else {
-            false to "cadência 3:2 não confirmada"
+            false to "\$counts; abaixo do limiar heurístico de 14%"
         }
     }
 
@@ -249,12 +256,15 @@ object VobConversionEngine {
                 // For mixed material, require at least two positive segments to reduce reactions to one noisy sample.
                 val mixedInterlaceThreshold = if (sampleCount == 1) 1 else maxOf(2, kotlin.math.ceil(sampleCount * 0.2).toInt())
                 val sampleReport = sampleLogs.mapIndexed { index, sample ->
-                    val cadence = if (ntscLike && detectTelecine(sample).first) "campos repetidos (possível telecine)"
-                        else when (detectInterlacing(sample).first) {
-                            true -> "entrelaçado"
-                            false -> "progressivo"
-                            null -> "inconclusivo"
-                        }
+                    val interlace = detectInterlacing(sample)
+                    val telecine = if (ntscLike) detectTelecine(sample) else false to ""
+                    val cadence = when {
+                        ntscLike && telecine.first -> "possível telecine — ${telecine.second}"
+                        ntscLike -> "telecine não confirmado — ${telecine.second}; ${interlace.second}"
+                        interlace.first == true -> "entrelaçado"
+                        interlace.first == false -> "progressivo"
+                        else -> "inconclusivo"
+                    }
                     val fieldStats = parseIdetFieldStats(sample)
                     "${index + 1}: ${(sampleFractions[index] * 100).toInt()}% = $cadence$fieldStats"
                 }.joinToString("\n")
