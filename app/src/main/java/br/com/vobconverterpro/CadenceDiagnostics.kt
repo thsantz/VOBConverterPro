@@ -22,23 +22,25 @@ internal object CadenceDiagnostics {
         if (sequence.size < 20) return "classificação quadro a quadro indisponível ou curta"
         val safeWindowSize = windowSize.coerceAtLeast(20)
         val windows = sequence.chunked(safeWindowSize).filter { it.size >= 20 }
-        val details = windows.mapIndexed { index, frames ->
+        val windowRatios = windows.mapIndexed { index, frames ->
             val classified = frames.count { it == "tff" || it == "bff" || it == "progressive" }
             val interlaced = frames.count { it == "tff" || it == "bff" }
-            val ratio = if (classified == 0) 0.0 else interlaced.toDouble() / classified
-            val pct = (ratio * 100).roundToInt()
-            (index + 1).toString() + "ª " + pct + "% entrelaçados"
+            val ratio = if (classified == 0) null else interlaced.toDouble() / classified
+            WindowClassification(index + 1, ratio)
+        }
+        val details = windowRatios.map { window ->
+            val percentage = window.interlacedRatio?.let { (it * 100).roundToInt().toString() + "% entrelaçados" }
+                ?: "sem classificação suficiente"
+            window.index.toString() + "ª " + percentage
         }
         val interlacedTotal = sequence.count { it == "tff" || it == "bff" }
         val progressiveTotal = sequence.count { it == "progressive" }
         val undeterminedTotal = sequence.count { it == "undetermined" }
-        val variation = if (windows.size >= 2) {
-            val ratios = windows.map { frames ->
-                val count = frames.count { it == "tff" || it == "bff" || it == "progressive" }
-                if (count == 0) 0.0 else frames.count { it == "tff" || it == "bff" }.toDouble() / count
-            }
-            if (ratios.maxOrNull()!! - ratios.minOrNull()!! >= 0.20) " • variação relevante entre janelas" else ""
-        } else ""
+        // Ignore windows with no classifiable frames; they must not look like progressive windows.
+        val validRatios = windowRatios.mapNotNull { it.interlacedRatio }
+        val variation = if (validRatios.size >= 2 &&
+            validRatios.maxOrNull()!! - validRatios.minOrNull()!! >= 0.20
+        ) " • variação relevante entre janelas" else ""
         return "classificação por quadro: TFF/BFF $interlacedTotal, progressivos $progressiveTotal, indeterminados $undeterminedTotal" +
             (if (details.isNotEmpty()) " • janelas: " + details.joinToString(", ") else "") + variation
     }
@@ -99,5 +101,5 @@ internal object CadenceDiagnostics {
         } else "sem periodicidade curta consistente"
     }
 
-    private data class WindowStat(val index: Int, val ratio: Double)
+    private data class WindowStat(val index: Int, val ratio: Double)\n    private data class WindowClassification(val index: Int, val interlacedRatio: Double?)
 }
