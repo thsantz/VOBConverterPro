@@ -31,12 +31,14 @@ private fun VobConverterApp() {
     var bitrate by remember { mutableStateOf("6000") }
     var customBitrate by remember { mutableStateOf("6000") }
     var fpsMode by remember { mutableStateOf(FpsMode.PRESERVE) }
+    var aiUpscale by remember { mutableStateOf(false) }
+    var upscaleFactor by remember { mutableStateOf("2x") }
     var status by remember { mutableStateOf("Adicione um arquivo VOB para começar.") }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             source = uri
             sourceName = uri.lastPathSegment?.substringAfterLast('/') ?: "VOB selecionado"
-            status = "Arquivo selecionado. O motor de conversão será conectado na próxima etapa."
+            status = "Arquivo selecionado. Configure a conversão."
         }
     }
     MaterialTheme(colorScheme = darkColorScheme(
@@ -82,6 +84,33 @@ private fun VobConverterApp() {
                         label = { Text("Bitrate personalizado (kbps)") }, modifier = Modifier.fillMaxWidth())
                 }
                 HorizontalDivider()
+                Text("UPSCALE", style = MaterialTheme.typography.titleMedium)
+                Card {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Upscale básico por IA", style = MaterialTheme.typography.titleSmall)
+                                Text("Opção para reconstrução de detalhes e redução de ruído usando modelo leve, com processamento local.",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                            }
+                            Switch(checked = aiUpscale, onCheckedChange = { aiUpscale = it })
+                        }
+                        if (aiUpscale) {
+                            Text("Fator de ampliação")
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                listOf("2x", "4x").forEach { factor ->
+                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                        RadioButton(selected = upscaleFactor == factor, onClick = { upscaleFactor = factor })
+                                        Text(factor)
+                                    }
+                                }
+                            }
+                            Text("2x é recomendado para DVDs. A resolução e a proporção de pixels serão tratadas sem esticar a imagem.",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                        }
+                    }
+                }
+                HorizontalDivider()
                 Text("RESTAURAÇÃO DE FPS / ENTRELAÇAMENTO", style = MaterialTheme.typography.titleMedium)
                 FpsMode.entries.forEach { option ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -97,13 +126,13 @@ private fun VobConverterApp() {
                     status = when {
                         source == null -> "Selecione um arquivo primeiro."
                         kbps == null || kbps !in 500..50000 -> "Informe um bitrate entre 500 e 50000 kbps."
-                        else -> "Configuração validada. A integração do motor FFmpeg é a próxima etapa."
+                        else -> "Opções validadas. FFmpeg e o modelo de IA ainda precisam ser integrados para processar o vídeo."
                     }
                 }, enabled = source != null, modifier = Modifier.fillMaxWidth().height(54.dp)) {
                     Text("INICIAR CONVERSÃO")
                 }
                 Text(status, style = MaterialTheme.typography.bodySmall)
-                Text("Processamento local • MP4 • H.264 • AAC", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                Text("Processamento local planejado • MP4 • H.264 • AAC", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
             }
         }
     }
