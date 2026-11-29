@@ -283,10 +283,18 @@ object VobConversionEngine {
                 val totalDurationMs = parseDurationMillis(probeText)
                 val session = executeAsync(command, totalDurationMs, onProgress)
                 if (ReturnCode.isSuccess(session.returnCode) && output.exists() && output.length() > 0L) {
+                    val outputProbe = FFmpegKit.execute("-hide_banner -i ${quote(output.absolutePath)}").allLogsAsString.orEmpty()
+                    val validation = validateOutput(outputProbe, parseDurationMillis(probeText), audioStreamIndex != null || probeText.contains("Audio:"))
+                    if (validation != null) {
+                        lastError = validation
+                        output.delete()
+                        continue
+                    }
                     input.delete()
                     return ConversionResult(true, output,
-                        "Conversão concluída usando $encoder. ${inputUris.size} arquivo(s) processado(s).",
-                        mediaInfo)
+                        "Conversão concluída e validada usando $encoder. ${inputUris.size} arquivo(s) processado(s).",
+                        mediaInfo + " • Verificação final: MP4 com vídeo H.264" +
+                            if (outputProbe.contains("Audio:")) " e áudio presente." else "; sem faixa de áudio.")
                 }
                 if (ReturnCode.isCancel(session.returnCode)) {
                     input.delete()
@@ -334,6 +342,31 @@ object VobConversionEngine {
             if (activeSession?.sessionId == session.sessionId) activeSession = null
         }
         if (!continuation.isActive) session.cancel()
+    }
+
+    /**
+     * Do not trust only FFmpeg's exit code: probe the finished container and
+     * reject truncated or unexpected outputs before exposing the MP4 to the user.
+     */
+    private fun validateOutput(log: String, sourceDurationMs: Long, audioExpected: Boolean): String? {
+        if (!log.contains("Input #0, mov", true) && !log.contains("Input #0, mp4", true)) {
+            return "Validação falhou: o arquivo gerado não foi reconhecido como contêiner MP4."
+        }
+        val videoLine = log.lineSequence().firstOrNull { it.contains("Video:") }.orEmpty()
+        if (!videoLine.contains("h264", true) && !videoLine.contains("avc", true)) {
+            return "Validação falhou: a faixa de vídeo H.264 não foi encontrada no MP4."
+        }
+        if (audioExpected && !log.contains("Audio:")) {
+            return "Validação falhou: o áudio de origem era esperado, mas não foi encontrado no MP4."
+        }
+        val outputDurationMs = parseDurationMillis(log)
+        if (outputDurationMs <= 0L) {
+            return "Validação falhou: não foi possível confirmar a duração do MP4."
+        }
+        if (sourceDurationMs > 0L && outputDurationMs < sourceDurationMs * 0.90) {
+            return "Validação falhou: o MP4 parece incompleto (duração de saída menor que 90% da origem)."
+        }
+        return null
     }
 
     private fun parseDurationMillis(log: String): Long {
