@@ -201,15 +201,19 @@ object AiVideoUpscaleEngine {
                         val width = bitmap.width
                         val height = bitmap.height
                         val pixelCount = width * height
-                        val argb = IntArray(pixelCount)
-                        bitmap.getPixels(argb, 0, width, 0, 0, width, height)
+                        // Convert one scanline at a time. A full-frame IntArray here
+                        // duplicated the decoded Bitmap and could trigger OOM on 4x DVD.
                         val rgb = ByteArray(pixelCount * 3)
-                        for (p in 0 until pixelCount) {
-                            val color = argb[p]
-                            val offset = p * 3
-                            rgb[offset] = ((color shr 16) and 255).toByte()
-                            rgb[offset + 1] = ((color shr 8) and 255).toByte()
-                            rgb[offset + 2] = (color and 255).toByte()
+                        val sourceRow = IntArray(width)
+                        for (y in 0 until height) {
+                            bitmap.getPixels(sourceRow, 0, width, 0, y, width, 1)
+                            for (x in 0 until width) {
+                                val color = sourceRow[x]
+                                val offset = (y * width + x) * 3
+                                rgb[offset] = ((color shr 16) and 255).toByte()
+                                rgb[offset + 1] = ((color shr 8) and 255).toByte()
+                                rgb[offset + 2] = (color and 255).toByte()
+                            }
                         }
                         val result = AiUpscaleNative.upscaleRgbFrame(rgb, width, height)
                             ?: error("Inferência IA falhou no quadro " + (processedFrames + localIndex + 1) +
@@ -225,17 +229,22 @@ object AiVideoUpscaleEngine {
                         }
                         val outW = outWidth.toInt()
                         val outH = outHeight.toInt()
-                        val outArgb = IntArray(outputPixels.toInt())
-                        for (p in outArgb.indices) {
-                            val offset = p * 3
-                            outArgb[p] = (0xff shl 24) or
-                                ((result[offset].toInt() and 255) shl 16) or
-                                ((result[offset + 1].toInt() and 255) shl 8) or
-                                (result[offset + 2].toInt() and 255)
-                        }
+                        // Rebuild the output Bitmap row-by-row instead of allocating
+                        // another output-sized IntArray (4 bytes per output pixel).
                         val outBitmap = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
                         try {
-                            outBitmap.setPixels(outArgb, 0, outW, 0, 0, outW, outH)
+                            val outputRow = IntArray(outW)
+                            for (y in 0 until outH) {
+                                val rowOffset = y * outW * 3
+                                for (x in 0 until outW) {
+                                    val offset = rowOffset + x * 3
+                                    outputRow[x] = (0xff shl 24) or
+                                        ((result[offset].toInt() and 255) shl 16) or
+                                        ((result[offset + 1].toInt() and 255) shl 8) or
+                                        (result[offset + 2].toInt() and 255)
+                                }
+                                outBitmap.setPixels(outputRow, 0, outW, 0, y, outW, 1)
+                            }
                             val destination = File(enhanced, frame.name)
                             destination.outputStream().buffered().use { stream ->
                                 check(outBitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
@@ -350,6 +359,13 @@ object AiVideoUpscaleEngine {
             output.delete()
             cleanup()
             return ConversionResult(false, null, "Upscale por IA cancelado.")
+        } catch (memory: OutOfMemoryError) {
+            output.delete()
+            cleanup()
+            return ConversionResult(
+                false, null,
+                "Memória insuficiente durante o upscale. Reduza a escala, use uma resolução de saída menor ou feche outros aplicativos."
+            )
         } catch (error: Exception) {
             output.delete()
             cleanup()
