@@ -133,9 +133,20 @@ object AiVideoUpscaleEngine {
                 }
             }
             when (fpsMode) {
-                "DEINTERLACE" -> inputFilters.add("bwdif=mode=send_frame:parity=auto:deint=all")
-                "IVTC" -> error("IVTC por IA ainda não está habilitado: este VOB apresenta cadência variável e trechos entrelaçados. Para gerar a prévia com segurança, selecione DEINTERLACE (bwdif), que mantém 29,97 fps.")
-                "AUTO_DETECT" -> error("A detecção automática de cadência ainda não está integrada ao motor de IA. Para gerar a prévia com segurança, selecione DEINTERLACE (bwdif) ou PRESERVE.")
+                "DEINTERLACE" -> {
+                    inputFilters.add("bwdif=mode=send_frame:parity=auto:deint=all")
+                    diagnosticLog.appendLine("Cadência IA: desentrelaçamento completo (bwdif/send_frame).")
+                }
+                "AUTO_DETECT" -> {
+                    // The AI preview does not yet run the multi-segment IVTC classifier.
+                    // Use FFmpeg's interlace flags to deinterlace only flagged frames,
+                    // preserving progressive frames and avoiding a startup rejection
+                    // when AUTO_DETECT is the app's default setting.
+                    inputFilters.add("bwdif=mode=send_frame:parity=auto:deint=interlaced")
+                    diagnosticLog.appendLine("Cadência IA: automático compatível com prévia — bwdif adaptativo somente em quadros sinalizados como entrelaçados; IVTC automático não aplicado.")
+                }
+                "PRESERVE" -> diagnosticLog.appendLine("Cadência IA: FPS original preservado, sem filtro temporal.")
+                "IVTC" -> error("IVTC ainda não está disponível na prévia com IA. Selecione Automático, Desentrelaçar ou Manter FPS original.")
             }
             if (colorMode == "BT709_FROM_BT601") inputFilters.add("scale=iw:ih:in_color_matrix=bt601:out_color_matrix=bt709")
             val extractionFilter = if (inputFilters.isEmpty()) "" else " -vf " + quote(inputFilters.joinToString(","))
