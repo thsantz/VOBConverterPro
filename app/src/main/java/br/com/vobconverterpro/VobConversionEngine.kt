@@ -458,7 +458,7 @@ object VobConversionEngine {
                     "-i", quote(input.absolutePath),
                     "-map 0:v:0", if (audioStreamIndex == null) "-map 0:a:0?" else "-map 0:$audioStreamIndex?", "-c:v $encoder",
                     rateOptions.joinToString(" "), "-pix_fmt yuv420p", colorMetadata, filter,
-                    "-c:a aac", "-b:a ${audioBitrateKbps}k", "-map_metadata 0", "-movflags +faststart",
+                    "-c:a aac", "-b:a ${audioBitrateKbps}k", "-map_metadata 0", if (normalizedFormat == "MKV") "" else "-movflags +faststart",
                     if (previewDurationSeconds in 1..300) "-t $previewDurationSeconds" else "",
                     quote(output.absolutePath)
                 ).filter { it.isNotBlank() }.joinToString(" ")
