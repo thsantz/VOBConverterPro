@@ -15,7 +15,8 @@ import kotlinx.coroutines.CancellationException
  * in short batches so temporary PNG storage stays bounded on Android devices.
  */
 object AiVideoUpscaleEngine {
-    private const val CHUNK_FRAMES = 48
+    // Smaller batches reduce temporary PNG usage on Android tablets, especially at 4x.
+    private const val CHUNK_FRAMES = 12
     private const val MIN_FREE_BYTES = 256L * 1024L * 1024L
     private const val MAX_OUTPUT_PIXELS = AiUpscaleLimits.MAX_OUTPUT_PIXELS
     @Volatile private var cancelled = false
