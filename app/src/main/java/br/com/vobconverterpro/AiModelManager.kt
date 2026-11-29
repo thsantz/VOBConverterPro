@@ -17,7 +17,7 @@ data class InstalledAiModel(val param: File, val weights: File)
 object AiModelManager {
     private const val MODEL_BASE = "realesrgan-x4plus"
     private const val RELEASE_URL =
-        "https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan/releases/download/v0.2.0/realesrgan-ncnn-vulkan-v0.2.0-windows.zip"
+        "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-windows.zip"
     private const val MAX_ARCHIVE_BYTES = 64L * 1024 * 1024
     private const val MAX_MODEL_BYTES = 512L * 1024 * 1024
 
@@ -46,7 +46,7 @@ object AiModelManager {
                 "Servidor oficial respondeu HTTP ${connection.responseCode}."
             }
             val total = connection.contentLengthLong
-            require(total in 1..MAX_ARCHIVE_BYTES) {
+            require(total > 0L && total <= MAX_ARCHIVE_BYTES) {
                 "Tamanho inesperado do pacote do modelo (${total} bytes)."
             }
             connection.inputStream.use { input ->
