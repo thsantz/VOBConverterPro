@@ -181,6 +181,9 @@ object AiVideoUpscaleEngine {
             var processedFrames = 0
             var segmentIndex = 0
             val processingStartedAtMs = System.currentTimeMillis()
+            // Keep a short rolling window so the UI reports current inference
+            // throughput instead of only the lifetime average.
+            val inferenceFrameTimesMs = mutableListOf<Long>()
             var resolvedOutputSize: AiOutputSize? = null
             val concatEntries = mutableListOf<String>()
 
@@ -314,8 +317,17 @@ object AiVideoUpscaleEngine {
                     }
                     frame.delete()
                     val completedFrames = processedFrames + localIndex + 1
-                    val elapsedMs = (System.currentTimeMillis() - processingStartedAtMs).coerceAtLeast(1L)
-                    val effectiveFps = completedFrames * 1000.0 / elapsedMs
+                    val nowMs = System.currentTimeMillis()
+                    inferenceFrameTimesMs.add(nowMs)
+                    val windowStartMs = nowMs - 3000L
+                    inferenceFrameTimesMs.removeAll { it < windowStartMs }
+                    val effectiveFps = if (inferenceFrameTimesMs.size >= 2) {
+                        val windowDurationMs = (nowMs - inferenceFrameTimesMs.first()).coerceAtLeast(1L)
+                        (inferenceFrameTimesMs.size - 1) * 1000.0 / windowDurationMs
+                    } else {
+                        val elapsedMs = (nowMs - processingStartedAtMs).coerceAtLeast(1L)
+                        completedFrames * 1000.0 / elapsedMs
+                    }
                     onProgress(completedFrames, estimatedFrames, effectiveFps)
                 }
 
