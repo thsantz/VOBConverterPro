@@ -12,10 +12,11 @@ target_link_libraries(ai_upscale_native PRIVATE ${dl-lib} ${vulkan-lib} ${androi
 
 # The workflow stages the checksum-pinned NCNN Android Vulkan SDK here.
 set(NCNN_ROOT "${CMAKE_CURRENT_LIST_DIR}/third_party/ncnn/${ANDROID_ABI}")
-find_package(ncnn CONFIG REQUIRED
-    PATHS "${NCNN_ROOT}/lib/cmake/ncnn"
-    NO_DEFAULT_PATH
-)
+set(ncnn_DIR "${NCNN_ROOT}/lib/cmake/ncnn")
+if(NOT EXISTS "${ncnn_DIR}/ncnnConfig.cmake")
+    message(FATAL_ERROR "NCNN CMake package missing: ${ncnn_DIR}/ncnnConfig.cmake")
+endif()
+find_package(ncnn CONFIG REQUIRED NO_DEFAULT_PATH)
 set(NCNN_INCLUDE_DIR "${NCNN_ROOT}/include/ncnn")
 if(NOT EXISTS "${NCNN_INCLUDE_DIR}/gpu.h")
     message(FATAL_ERROR "NCNN headers missing from ${NCNN_INCLUDE_DIR}")
