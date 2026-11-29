@@ -27,7 +27,7 @@ A primeira integração do motor FFmpeg foi enviada ao branch `main`. A interfac
 - Saída MP4 com vídeo H.264 MediaCodec e áudio AAC.
 - Preservar FPS original.
 - IVTC com `fieldmatch,decimate` para NTSC telecinado.
-- Modo automático com FFmpeg `idet`: analisa até sete trechos distribuídos pela duração do vídeo (ou um trecho em arquivos curtos) e registra a classificação e as contagens TFF/BFF/progressivas/indeterminadas do `idet` em cada trecho no relatório técnico. Em NTSC 720×480/29,97, procura campos repetidos compatíveis com telecine e aplica `fieldmatch,decimate` apenas quando a classificação é consistente em pelo menos 80% das amostras; se houver entrelaçamento consistente, aplica `bwdif`; em conteúdo misto, usa `bwdif` adaptativo apenas nos quadros marcados como entrelaçados.
+- Modo automático com FFmpeg `idet`: analisa até sete trechos distribuídos pela duração do vídeo (ou um trecho em arquivos curtos) e registra a classificação e as contagens TFF/BFF/progressivas/indeterminadas do `idet` em cada trecho no relatório técnico. Em NTSC 720×480/29,97, procura campos repetidos compatíveis com telecine e aplica `fieldmatch,decimate` apenas quando a classificação é consistente em pelo menos 80% das amostras; se houver entrelaçamento consistente, aplica `bwdif`; em conteúdo misto, exige evidência em pelo menos dois trechos (quando há múltiplas amostras) e usa `bwdif` adaptativo apenas nos quadros marcados como entrelaçados.
 - Desentrelaçamento manual com `bwdif=mode=send_field` para fontes realmente entrelaçadas, preservando a cadência temporal dos campos.
 - Exportação do MP4 por seletor de destino do Android, com verificação do tamanho copiado.
 - Conversão assíncrona com indicador de progresso baseado nas estatísticas do FFmpeg e botão de cancelamento.
@@ -67,4 +67,4 @@ Após o FFmpeg informar sucesso, o aplicativo abre o MP4 gerado novamente para c
 
 ### Detecção adaptativa de entrelaçamento
 
-O modo automático analisa até sete trechos distribuídos do vídeo e exibe a classificação e as contagens de campos de cada trecho. Em conteúdo misto, pode aplicar `bwdif` apenas aos quadros marcados como entrelaçados (`deint=interlaced`). O IVTC continua reservado a fontes NTSC com cadência compatível com telecine e concordância suficiente entre as amostras.
+O modo automático analisa até sete trechos distribuídos do vídeo e exibe a classificação e as contagens de campos de cada trecho. Em conteúdo misto, exige confirmação em pelo menos dois trechos quando há várias amostras e pode aplicar `bwdif` apenas aos quadros marcados como entrelaçados (`deint=interlaced`). O IVTC continua reservado a fontes NTSC com cadência compatível com telecine e concordância suficiente entre as amostras.
