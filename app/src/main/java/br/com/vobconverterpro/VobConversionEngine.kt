@@ -224,7 +224,10 @@ object VobConversionEngine {
             val probeText = FFmpegKit.execute("-hide_banner -i ${quote(input.absolutePath)}").allLogsAsString.orEmpty()
             diagnosticLog.appendLine("=== FFPROBE / FONTE ===").appendLine(probeText.takeLast(12000))
             var mediaInfo = summarizeMedia(probeText)
+            val ffmpegVersion = FFmpegKit.execute("-version").allLogsAsString.orEmpty()
+            diagnosticLog.appendLine("=== VERSÃO DO FFMPEG ===").appendLine(ffmpegVersion.take(2500))
             val encoderList = FFmpegKit.execute("-hide_banner -encoders").allLogsAsString.orEmpty()
+            diagnosticLog.appendLine("=== LISTA DE ENCODERS (TRECHO) ===").appendLine(encoderList.take(5000))
             val encoderPattern = Regex("""(?m)^\s*V[A-Z.]{5}\s+(h264_mediacodec|libopenh264|libx264)\b""")
             val availableEncoders = encoderPattern.findAll(encoderList).map { it.groupValues[1] }.distinct().toList()
             diagnosticLog.appendLine("=== ENCODERS H.264 DISPONÍVEIS ===").appendLine(availableEncoders.joinToString().ifBlank { "nenhum" })
@@ -260,6 +263,8 @@ object VobConversionEngine {
                         "-hide_banner ${seek}-i ${quote(input.absolutePath)} -vf idet,metadata=mode=print -frames:v 180 -an -f null -"
                     ).allLogsAsString.orEmpty()
                     sampleLogs.add(sampleLog)
+                    diagnosticLog.appendLine("=== DETECÇÃO AUTOMÁTICA — AMOSTRA ${sampleLogs.size} ===")
+                        .appendLine(sampleLog.takeLast(4500))
                 }
                 val telecineHits = if (ntscLike) sampleLogs.count { detectTelecine(it).first } else 0
                 val interlaceHits = sampleLogs.count { detectInterlacing(it).first == true }
@@ -381,7 +386,7 @@ object VobConversionEngine {
                     "-c:a aac", "-b:a ${audioBitrateKbps}k", "-map_metadata 0", "-movflags +faststart",
                     quote(output.absolutePath)
                 ).filter { it.isNotBlank() }.joinToString(" ")
-                diagnosticLog.appendLine("\\n=== TENTATIVA COM $encoder ===")
+                diagnosticLog.appendLine("\n=== TENTATIVA COM $encoder ===")
                     .appendLine("Comando: " + command.replace(input.absolutePath, "<ARQUIVO_VOB_TEMPORARIO>").replace(output.absolutePath, "<MP4_TEMPORARIO>"))
                 val totalDurationMs = parseDurationMillis(probeText)
                 val session = executeAsync(command, totalDurationMs, onProgress)
@@ -394,6 +399,7 @@ object VobConversionEngine {
                     )
                     if (validation != null) {
                         lastError = validation
+                        diagnosticLog.appendLine("=== VALIDAÇÃO DO MP4 FALHOU ===").appendLine(validation).appendLine(outputProbe.takeLast(7000))
                         output.delete()
                         continue
                     }
@@ -425,7 +431,7 @@ object VobConversionEngine {
             output.delete()
             ConversionResult(false, null,
                 "Falha ao converter: " + (error.localizedMessage ?: error.javaClass.simpleName),
-                diagnostics = diagnosticLog.appendLine("\\n=== EXCEÇÃO ===").appendLine(error.stackTraceToString().takeLast(8000)).toString().takeLast(30000))
+                diagnostics = diagnosticLog.appendLine("\n=== EXCEÇÃO ===").appendLine(error.javaClass.name).appendLine(error.stackTraceToString().takeLast(8000)).toString().takeLast(30000))
         }
     }
 
