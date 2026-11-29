@@ -12,15 +12,16 @@ target_link_libraries(ai_upscale_native PRIVATE ${dl-lib} ${vulkan-lib} ${androi
 
 # The workflow stages the checksum-pinned NCNN Android Vulkan SDK here.
 set(NCNN_ROOT "${CMAKE_CURRENT_LIST_DIR}/third_party/ncnn/${ANDROID_ABI}")
+find_package(ncnn CONFIG REQUIRED
+    PATHS "${NCNN_ROOT}/lib/cmake/ncnn"
+    NO_DEFAULT_PATH
+)
 set(NCNN_INCLUDE_DIR "${NCNN_ROOT}/include/ncnn")
-set(NCNN_LIBRARY "${NCNN_ROOT}/lib/libncnn.a")
-message(STATUS "VOBConverterPro NCNN_ROOT=${NCNN_ROOT}")
-message(STATUS "VOBConverterPro NCNN header=${NCNN_INCLUDE_DIR}/gpu.h")
-message(STATUS "VOBConverterPro NCNN archive=${NCNN_LIBRARY}")
-if(NOT EXISTS "${NCNN_INCLUDE_DIR}/gpu.h" OR NOT EXISTS "${NCNN_LIBRARY}")
-    unset(NCNN_INCLUDE_DIR)
-    unset(NCNN_LIBRARY)
+if(NOT EXISTS "${NCNN_INCLUDE_DIR}/gpu.h")
+    message(FATAL_ERROR "NCNN headers missing from ${NCNN_INCLUDE_DIR}")
 endif()
+message(STATUS "VOBConverterPro NCNN_ROOT=${NCNN_ROOT}")
+message(STATUS "VOBConverterPro NCNN imported target: ncnn")
 
 if(NCNN_INCLUDE_DIR AND NCNN_LIBRARY)
     find_program(GLSLANGVALIDATOR_EXECUTABLE glslangValidator REQUIRED)
@@ -60,16 +61,14 @@ if(NCNN_INCLUDE_DIR AND NCNN_LIBRARY)
     target_include_directories(realesrgan_core PRIVATE
         "${REALESRGAN_DIR}"
         "${REALESRGAN_GENERATED_DIR}"
-        "${NCNN_INCLUDE_DIR}"
     )
     target_compile_features(realesrgan_core PRIVATE cxx_std_17)
-    target_link_libraries(realesrgan_core PUBLIC ${NCNN_LIBRARY})
+    target_link_libraries(realesrgan_core PUBLIC ncnn)
 
     target_include_directories(ai_upscale_native PRIVATE
-        "${NCNN_INCLUDE_DIR}"
         "${REALESRGAN_DIR}"
     )
-    target_link_libraries(ai_upscale_native PRIVATE ${NCNN_LIBRARY} realesrgan_core)
+    target_link_libraries(ai_upscale_native PRIVATE ncnn realesrgan_core)
     target_compile_definitions(ai_upscale_native PRIVATE VOB_NCNN_LINKED=1 VOB_REALESRGAN_CORE_COMPILED=1)
     message(STATUS "VOBConverterPro: NCNN and Real-ESRGAN core linked for ${ANDROID_ABI}")
 else()
