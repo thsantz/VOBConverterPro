@@ -6,6 +6,7 @@ plugins {
 android {
     namespace = "br.com.vobconverterpro"
     compileSdk = 35
+    ndkVersion = "27.2.12479018"
     defaultConfig {
         applicationId = "br.com.vobconverterpro"
         minSdk = 26
@@ -21,6 +22,12 @@ android {
         jvmTarget = "17"
     }
     buildFeatures { compose = true }
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
 }
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
