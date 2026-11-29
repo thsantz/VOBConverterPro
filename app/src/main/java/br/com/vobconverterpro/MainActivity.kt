@@ -40,6 +40,10 @@ private fun VobConverterApp() {
     var sourceName by remember { mutableStateOf("Nenhum arquivo selecionado") }
     var bitrate by remember { mutableStateOf("6000") }
     var customBitrate by remember { mutableStateOf("6000") }
+    var rateControl by remember { mutableStateOf("VBR") }
+    var rateControlExpanded by remember { mutableStateOf(false) }
+    var colorMode by remember { mutableStateOf("BT709_FROM_BT601") }
+    var colorModeExpanded by remember { mutableStateOf(false) }
     var fpsMode by remember { mutableStateOf(FpsMode.AUTO_DETECT) }
     var aiUpscale by remember { mutableStateOf(false) }
     var upscaleFactor by remember { mutableStateOf("2x") }
@@ -254,6 +258,28 @@ private fun VobConverterApp() {
                     OutlinedTextField(value = customBitrate, onValueChange = { customBitrate = it.filter(Char::isDigit) },
                         label = { Text("Bitrate personalizado (kbps)") }, modifier = Modifier.fillMaxWidth())
                 }
+                Text("CONTROLE DE TAXA", style = MaterialTheme.typography.titleMedium)
+                ExposedDropdownMenuBox(expanded = rateControlExpanded, onExpandedChange = { rateControlExpanded = it }) {
+                    OutlinedTextField(value = if (rateControl == "CBR") "CBR – Bitrate constante" else "VBR – Bitrate variável",
+                        onValueChange = {}, readOnly = true, label = { Text("Modo de bitrate") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(rateControlExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth())
+                    ExposedDropdownMenu(expanded = rateControlExpanded, onDismissRequest = { rateControlExpanded = false }) {
+                        DropdownMenuItem(text = { Text("VBR – Bitrate variável") }, onClick = { rateControl = "VBR"; rateControlExpanded = false })
+                        DropdownMenuItem(text = { Text("CBR – Bitrate constante") }, onClick = { rateControl = "CBR"; rateControlExpanded = false })
+                    }
+                }
+                Text(if (rateControl == "CBR") "CBR mantém uma taxa-alvo mais estável; o encoder do aparelho pode variar um pouco." else "VBR distribui os bits conforme a complexidade da imagem.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                Text("MATRIZ DE COR", style = MaterialTheme.typography.titleMedium)
+                ExposedDropdownMenuBox(expanded = colorModeExpanded, onExpandedChange = { colorModeExpanded = it }) {
+                    OutlinedTextField(value = if (colorMode == "BT709_FROM_BT601") "Converter BT.601 → BT.709" else "Manter matriz original",
+                        onValueChange = {}, readOnly = true, label = { Text("Conversão de cor") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(colorModeExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth())
+                    ExposedDropdownMenu(expanded = colorModeExpanded, onDismissRequest = { colorModeExpanded = false }) {
+                        DropdownMenuItem(text = { Text("Converter BT.601 → BT.709") }, onClick = { colorMode = "BT709_FROM_BT601"; colorModeExpanded = false })
+                        DropdownMenuItem(text = { Text("Manter matriz original") }, onClick = { colorMode = "KEEP"; colorModeExpanded = false })
+                    }
+                }
+                Text("Use a conversão em fontes DVD BT.601. Ela altera a matriz de cor, não cria HDR; se a fonte já for BT.709, mantenha a matriz original.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                 HorizontalDivider()
                 Text("UPSCALE", style = MaterialTheme.typography.titleMedium)
                 Card {
@@ -308,7 +334,8 @@ private fun VobConverterApp() {
                                 val result = withContext(Dispatchers.IO) {
                                     VobConversionEngine.convert(
                                         context, inputUris, kbps, fpsMode.name, selectedAudioIndex,
-                                        audioBitrate, if (autoCropEnabled) detectedCrop else null
+                                        audioBitrate, if (autoCropEnabled) detectedCrop else null,
+                                        rateControl, colorMode
                                     ) { processed, total ->
                                         scope.launch {
                                             processedMs = processed
