@@ -25,7 +25,9 @@ internal object CadenceDiagnostics {
         val windowRatios = windows.mapIndexed { index, frames ->
             val classified = frames.count { it == "tff" || it == "bff" || it == "progressive" }
             val interlaced = frames.count { it == "tff" || it == "bff" }
-            val ratio = if (classified == 0) null else interlaced.toDouble() / classified
+            // A tiny classified minority must not turn a mostly-undetermined window
+            // into an apparently decisive 0% or 100% result.
+            val ratio = if (classified < 20) null else interlaced.toDouble() / classified
             WindowClassification(index + 1, ratio)
         }
         val details = windowRatios.map { window ->
