@@ -41,7 +41,7 @@ object VobConversionEngine {
     }
 
     private fun detectStableCrop(log: String): String? {
-        val candidates = Regex("""crop=(\\d+:\\d+:\\d+:\\d+)""")
+        val candidates = Regex("""crop=(\d+:\d+:\d+:\d+)""")
             .findAll(log).map { it.groupValues[1] }.toList()
         if (candidates.isEmpty()) return null
         val selected = candidates.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key ?: return null
@@ -135,7 +135,7 @@ object VobConversionEngine {
                     mediaInfo)
             }
             val filters = mutableListOf<String>()
-            if (!crop.isNullOrBlank() && Regex("""^\\d+:\\d+:\\d+:\\d+$""").matches(crop)) {
+            if (!crop.isNullOrBlank() && Regex("""^\d+:\d+:\d+:\d+$""").matches(crop)) {
                 filters.add("crop=$crop")
             }
             when (mode) {
