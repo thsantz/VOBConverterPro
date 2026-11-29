@@ -700,6 +700,14 @@ private fun VobConverterApp() {
                                                 previewDurationSeconds = 15,
                                                 previewStartSeconds = startSecond,
                                                 audioStreamIndex = selectedAudioIndex,
+                                                manualCrop = manualCrop,
+                                                detectedCrop = if (autoCropEnabled && aspectMode == "AUTO") detectedCrop else null,
+                                                aspectMode = aspectMode,
+                                                colorMode = colorMode,
+                                                fpsMode = fpsMode.name,
+                                                outputWidth = outputWidth.toIntOrNull() ?: 0,
+                                                outputHeight = outputHeight.toIntOrNull() ?: 0,
+                                                outputAspect = outputAspect,
                                                 onProgress = { processed, total ->
                                                     scope.launch {
                                                         processedMs = processed.toLong()
