@@ -677,7 +677,51 @@ private fun VobConverterApp() {
                         when {
                             inputUris.isEmpty() -> status = "Selecione pelo menos um arquivo."
                             kbps == null || kbps !in 500..50000 -> status = "Informe um bitrate entre 500 e 50000 kbps."
-                            aiUpscale -> status = "Desative o upscale por IA para gerar a prévia; o processamento de vídeo por IA ainda está em integração."
+                            aiUpscale -> {
+                                if (!aiModelLoaded) {
+                                    status = "Carregue e teste o modelo de IA antes de gerar a prévia."
+                                } else {
+                                    scope.launch {
+                                        previewingVideo = true
+                                        processedMs = 0L
+                                        totalMs = 1L
+                                        val startSecond = (previewStartInput.toIntOrNull() ?: 0).coerceIn(0, 86400)
+                                        val scale = upscaleFactor.removeSuffix("x").toIntOrNull() ?: 4
+                                        status = "Preparando prévia de 15 segundos com Real-ESRGAN..."
+                                        val result = withContext(Dispatchers.IO) {
+                                            AiVideoUpscaleEngine.convert(
+                                                context = context,
+                                                uris = inputUris,
+                                                scale = scale,
+                                                videoBitrateKbps = kbps,
+                                                audioBitrateKbps = audioBitrate,
+                                                previewDurationSeconds = 15,
+                                                previewStartSeconds = startSecond,
+                                                audioStreamIndex = selectedAudioIndex,
+                                                onProgress = { processed, total ->
+                                                    scope.launch {
+                                                        processedMs = processed.toLong()
+                                                        totalMs = total.toLong().coerceAtLeast(1L)
+                                                        status = "Prévia IA: " +
+                                                            (processed * 100L / total.coerceAtLeast(1)).coerceIn(0L, 100L) +
+                                                            "% • $processed quadros processados"
+                                                    }
+                                                }
+                                            )
+                                        }
+                                        previewingVideo = false
+                                        if (result.success && result.outputFile != null) {
+                                            previewVideoFile?.delete()
+                                            previewVideoFile = result.outputFile
+                                            showVideoPreview = true
+                                            status = result.message
+                                        } else {
+                                            result.outputFile?.delete()
+                                            status = "Não foi possível gerar a prévia com IA: " + result.message
+                                        }
+                                    }
+                                }
+                            }
                             else -> scope.launch {
                                 previewingVideo = true
                                 processedMs = 0L
@@ -732,7 +776,7 @@ private fun VobConverterApp() {
                         when {
                             inputUris.isEmpty() -> status = "Selecione pelo menos um arquivo."
                             kbps == null || kbps !in 500..50000 -> status = "Informe um bitrate entre 500 e 50000 kbps."
-                            aiUpscale -> status = "O upscale por IA ainda não está disponível. Desative essa opção para converter."
+                            aiUpscale -> status = "A prévia de 15 segundos com IA já pode ser testada. A conversão completa com IA continua bloqueada até validarmos áudio, filtros, cadência e duração em lotes longos."
                             else -> scope.launch {
                                 converting = true
                                 diagnosticReport = ""
