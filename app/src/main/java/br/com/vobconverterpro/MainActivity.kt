@@ -636,7 +636,7 @@ private fun VobConverterApp() {
                                 modifier = Modifier.fillMaxWidth()
                             )
                             Text(
-                                "Download do modelo: ${(modelDownloadProgress * 100).toInt()}% • o AnimeVideo-v3 baixa somente os pesos necessários e fica salvo no aparelho.",
+                                "Download do modelo ${if (aiModelProfile == "ANIME") "AnimeVideo-v3 (aprox. 1,2 MB)" else "Real-ESRGAN x4plus (aprox. 33 MB)"}: ${(modelDownloadProgress * 100).toInt()}% • os arquivos ficam salvos no aparelho.",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary
                             )
                         }
