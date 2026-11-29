@@ -92,6 +92,45 @@ object VobConversionEngine {
         return " [TFF $tff / BFF $bff / prog. $progressive / indet. $undetermined]"
     }
 
+    /**
+     * Read idet's per-frame metadata emitted by metadata=mode=print.
+     * This is diagnostic only: periodicity is not proof of a film cadence.
+     */
+    private fun summarizeRepeatedFieldSequence(log: String): String {
+        val sequence = Regex(
+            """lavfi\\.idet\\.repeated\\.current_frame=(neither|top|bottom)""",
+            RegexOption.IGNORE_CASE
+        ).findAll(log).map { it.groupValues[1].lowercase(java.util.Locale.ROOT) }.toList()
+        if (sequence.size < 20) return "sequência por quadro indisponível ou curta"
+
+        val neither = sequence.count { it == "neither" }
+        val top = sequence.count { it == "top" }
+        val bottom = sequence.count { it == "bottom" }
+        val repeated = top + bottom
+        var bestPeriod = 0
+        var bestScore = 0.0
+        for (period in 2..10) {
+            if (sequence.size <= period * 2) continue
+            var matches = 0
+            var comparisons = 0
+            for (index in period until sequence.size) {
+                comparisons++
+                if (sequence[index] == sequence[index - period]) matches++
+            }
+            val score = matches.toDouble() / comparisons.coerceAtLeast(1)
+            if (score > bestScore) {
+                bestScore = score
+                bestPeriod = period
+            }
+        }
+        val periodicity = if (bestPeriod > 0 && bestScore >= 0.75) {
+            "periodicidade aproximada de ${bestPeriod} quadros (${(bestScore * 100).toInt()}% de repetição)"
+        } else {
+            "sem periodicidade curta consistente"
+        }
+        return "sequência por quadro: ${repeated}/${sequence.size} repetidos (Top ${top}, Bottom ${bottom}, nenhum ${neither}); $periodicity"
+    }
+
     private fun detectInterlacing(log: String): Pair<Boolean?, String> {
         val multi = Regex(
             """Multi frame detection:\s*TFF:\s*(\d+)\s+BFF:\s*(\d+)\s+Progressive:\s*(\d+)\s+Undetermined:\s*(\d+)""",
@@ -244,7 +283,7 @@ object VobConversionEngine {
                     val seekSeconds = durationMs * fraction / 1000.0
                     val seek = if (seekSeconds > 0.0) "-ss ${String.format(java.util.Locale.US, "%.3f", seekSeconds)} " else ""
                     val sampleLog = FFmpegKit.execute(
-                        "-hide_banner ${seek}-i ${quote(input.absolutePath)} -vf idet -frames:v 180 -an -f null -"
+                        "-hide_banner ${seek}-i ${quote(input.absolutePath)} -vf idet,metadata=mode=print -frames:v 180 -an -f null -"
                     ).allLogsAsString.orEmpty()
                     sampleLogs.add(sampleLog)
                 }
@@ -266,7 +305,8 @@ object VobConversionEngine {
                         else -> "inconclusivo"
                     }
                     val fieldStats = parseIdetFieldStats(sample)
-                    "${index + 1}: ${(sampleFractions[index] * 100).toInt()}% = $cadence$fieldStats"
+                    val sequenceStats = summarizeRepeatedFieldSequence(sample)
+                    "${index + 1}: ${(sampleFractions[index] * 100).toInt()}% = $cadence$fieldStats • $sequenceStats"
                 }.joinToString("\n")
                 mediaInfo += " • Relatório de análise (${sampleCount} trecho(s)): $sampleReport"
                 when {
