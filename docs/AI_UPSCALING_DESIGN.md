@@ -89,6 +89,15 @@ Referências técnicas:
 - RealBasicVSR: https://github.com/ckkelvinchan/RealBasicVSR
 - Real-ESRGAN: https://github.com/xinntao/Real-ESRGAN
 
+### Preparação do motor para fatores variáveis (29/11/2026)
+
+A ponte Kotlin/JNI deixou de assumir que toda sessão produz 4x:
+- A inicialização aceita fator 2x, 3x ou 4x e rejeita valores fora desse conjunto.
+- A escala escolhida é aplicada à instância RealESRGAN e aos cálculos dos buffers de saída.
+- O teste sintético calcula a dimensão esperada com base na escala ativa.
+- O instalador atual continua fornecendo apenas o modelo geral x4plus. A existência de uma API 2x/3x não significa que esse modelo tenha pesos ou arquitetura para essas escalas.
+- Cada novo perfil deverá instalar o par NCNN específico da arquitetura e da escala correspondentes; não é permitido reutilizar pesos x4 em uma sessão x2/x3.
+
 ### Regras de segurança e qualidade do catálogo
 
 - Nunca distribuir pesos Topaz, copiar modelos proprietários ou usar nomes Topaz como se fossem modelos equivalentes.
