@@ -6,6 +6,10 @@
 #include <string>
 #include <vector>
 
+#if defined(VOB_NCNN_LINKED)
+#include <gpu.h>
+#endif
+
 namespace {
 
 const char* deviceTypeName(VkPhysicalDeviceType type) {
@@ -161,4 +165,18 @@ extern "C" JNIEXPORT jstring JNICALL
 Java_br_com_vobconverterpro_AiUpscaleNative_nativeProbeVulkan(JNIEnv* env, jobject /* thiz */) {
     const std::string result = probeVulkan();
     return env->NewStringUTF(result.c_str());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_br_com_vobconverterpro_AiUpscaleNative_nativeProbeNcnn(JNIEnv* env, jobject /* thiz */) {
+#if defined(VOB_NCNN_LINKED)
+    const int count = ncnn::get_gpu_count();
+    std::ostringstream out;
+    out << "NCNN Android foi vinculado ao módulo nativo. GPUs reconhecidas pelo NCNN: "
+        << count << ". Esta verificação ainda não carrega modelo nem executa inferência.";
+    return env->NewStringUTF(out.str().c_str());
+#else
+    return env->NewStringUTF(
+        "NCNN não está vinculado para esta ABI. O diagnóstico Vulkan não equivale à execução do NCNN.");
+#endif
 }
