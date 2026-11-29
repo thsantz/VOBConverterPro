@@ -15,7 +15,7 @@ A primeira integração do motor FFmpeg foi enviada ao branch `main`. A interfac
 
 ## Recursos conectados nesta etapa
 
-- Seleção de um ou vários arquivos VOB pelo seletor Android. Quando todos os nomes seguem o padrão `VTS_nn_parte.VOB`, o app ordena automaticamente as partes pelo número, desde que pertençam ao mesmo conjunto. Se detectar conjuntos VTS diferentes, nomes misturados, numeração repetida ou arquivos `_0.VOB` (normalmente menus), mantém a ordem original e exibe um alerta.
+- Seleção de um ou vários arquivos VOB pelo seletor Android. Quando todos os nomes seguem o padrão `VTS_nn_parte.VOB`, o app ordena automaticamente as partes pelo número, desde que pertençam ao mesmo conjunto. Se detectar conjuntos VTS diferentes, nomes misturados, numeração repetida, sequência aparentemente incompleta ou arquivos `_0.VOB` (normalmente menus), mantém a ordem original e exibe um alerta.
 - Inspeção das faixas de áudio detectadas e seleção da faixa desejada antes da conversão; opção automática usa a primeira faixa disponível.
 - Leitura inicial dos metadados da fonte via FFmpeg: duração, codec, resolução, FPS e indicação de ordem dos campos quando informada; os dados são exibidos na tela após a análise.
 - Bitrates de vídeo predefinidos de 2 a 16 Mbps e valor personalizado (500–50000 kbps).
