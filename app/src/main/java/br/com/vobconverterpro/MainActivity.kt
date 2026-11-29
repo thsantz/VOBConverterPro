@@ -1,6 +1,8 @@
 package br.com.vobconverterpro
 
 import android.net.Uri
+import android.content.Intent
+import android.provider.OpenableColumns
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -46,8 +48,18 @@ private fun VobConverterApp() {
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
             source = uri
-            sourceName = uri.lastPathSegment?.substringAfterLast('/') ?: "VOB selecionado"
+            sourceName = runCatching {
+                context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { cursor ->
+                        if (cursor.moveToFirst()) cursor.getString(0) else null
+                    }
+            }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "VOB selecionado"
             status = "Arquivo selecionado. Configure a conversão."
         }
     }
