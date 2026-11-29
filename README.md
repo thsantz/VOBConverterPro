@@ -18,7 +18,10 @@ A primeira integração do motor FFmpeg foi enviada ao branch `main`. A interfac
 - Seleção de um ou vários arquivos VOB pelo seletor Android; as partes selecionadas são concatenadas na ordem escolhida e devem pertencer ao mesmo conjunto/título do DVD.
 - Inspeção das faixas de áudio detectadas e seleção da faixa desejada antes da conversão; opção automática usa a primeira faixa disponível.
 - Leitura inicial dos metadados da fonte via FFmpeg: duração, codec, resolução, FPS e indicação de ordem dos campos quando informada; os dados são exibidos na tela após a análise.
-- Bitrates predefinidos de 2 a 16 Mbps e valor personalizado (500–50000 kbps).
+- Bitrates de vídeo predefinidos de 2 a 16 Mbps e valor personalizado (500–50000 kbps).
+- Bitrate de áudio AAC selecionável: 64, 96, 128, 160, 192, 224, 256, 320, 384 ou 448 kbps.
+- Análise automática de barras pretas com FFmpeg `cropdetect`, sugestão de recorte e opção para aplicar/desativar o corte antes da codificação.
+- Exibição da resolução, SAR/DAR reportados e proporção estimada da área útil após o recorte.
 - Saída MP4 com vídeo H.264 MediaCodec e áudio AAC.
 - Preservar FPS original.
 - IVTC com `fieldmatch,decimate` para NTSC telecinado.
@@ -34,6 +37,8 @@ A primeira integração do motor FFmpeg foi enviada ao branch `main`. A interfac
 - A seleção de áudio usa os índices de stream reportados pelo diagnóstico do FFmpeg. A análise depende do formato dos logs e precisa ser validada com VOBs de diferentes DVDs.
 - As partes VOB são concatenadas na ordem selecionada; não misture títulos/conjuntos diferentes nem selecione fora de ordem. A ordenação automática ainda não foi implementada.
 - Legendas DVD (subpicture/VobSub) ainda não são exportadas. MP4 não oferece suporte universal às legendas bitmap de DVD; será necessário definir uma estratégia de extração/conversão.
+- A detecção de letterbox usa amostragem limitada de quadros com `cropdetect`; cenas escuras, créditos, fades e barras que mudam ao longo do vídeo podem afetar o resultado. O recorte sugerido deve ser conferido visualmente antes de processar um filme inteiro.
+- O aspecto de tela usa DAR/SAR informados pelo FFmpeg quando disponíveis e calcula a proporção da área recortada; alguns DVDs não declaram corretamente seus metadados de proporção.
 - A leitura de metadados é preliminar e depende do texto de diagnóstico do FFmpeg; o app informa quando a resolução é compatível com DVD NTSC (720×480) ou PAL (720×576), além de SAR/DAR quando o FFmpeg os reporta. Isso não substitui a validação completa de telecine nem garante a proporção exibida em todos os VOBs.
 - O modo IVTC agora exige uma fonte identificada como 720×480 com aproximadamente 29,97 FPS e não força mais `-r 24000/1001`: `fieldmatch,decimate` determina a cadência de saída. A detecção ainda é conservadora e pode recusar material NTSC válido se o diagnóstico do FFmpeg não apresentar esses dados.
 - O progresso e o cancelamento estão implementados no código, mas ainda precisam de validação em aparelho Android físico com arquivos VOB reais.
