@@ -296,7 +296,7 @@ object VobConversionEngine {
             val audioEncoder = CodecProfiles.audioEncoder(normalizedAudioCodec)
             require(videoCandidates.isNotEmpty() && audioEncoder != null) { "Codec de vídeo ou áudio não reconhecido." }
             val audioEncoderAvailable = encoderList.lineSequence().any { line ->
-                Regex("""^\\s*[VAS.]{6}\\s+${Regex.escape(audioEncoder)}(?:\\s|$)""").containsMatchIn(line)
+                Regex("""^\s*[VAS.]{6}\s+${Regex.escape(audioEncoder)}(?:\s|$)""").containsMatchIn(line)
             }
             require(audioEncoderAvailable) {
                 "O encoder de áudio $normalizedAudioCodec não está disponível nesta compilação do FFmpeg. Escolha outro codec."
