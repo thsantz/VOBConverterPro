@@ -89,7 +89,20 @@ object VobConversionEngine {
                 )
             }
             val crop = detectStableCrop(cropSamples, log)
-            MediaInspection(parseAudioTracks(log), summarizeMedia(log, crop), crop)
+            val fieldFractions = if (durationMs >= 45_000L) listOf(0.15, 0.50, 0.85) else listOf(0.0)
+            val fieldSamples = fieldFractions.map { fraction ->
+                val seekSeconds = durationMs * fraction / 1000.0
+                val seek = if (seekSeconds > 0.0) "-ss ${String.format(java.util.Locale.US, "%.3f", seekSeconds)} " else ""
+                FFmpegKit.execute(
+                    "-hide_banner ${seek}-i ${quote(input.absolutePath)} -vf idet,metadata=mode=print -frames:v 120 -an -f null -"
+                ).allLogsAsString.orEmpty()
+            }
+            val fieldReport = CadenceDiagnostics.summarizeFieldInspection(fieldSamples)
+            MediaInspection(
+                parseAudioTracks(log),
+                summarizeMedia(log, crop) + " • " + fieldReport,
+                crop
+            )
         } finally {
             input.delete()
         }
