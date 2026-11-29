@@ -12,8 +12,12 @@ target_link_libraries(ai_upscale_native PRIVATE ${dl-lib} ${vulkan-lib} ${androi
 
 # The workflow stages the checksum-pinned NCNN Android Vulkan SDK here.
 set(NCNN_ROOT "${CMAKE_CURRENT_LIST_DIR}/third_party/ncnn/${ANDROID_ABI}")
-find_path(NCNN_INCLUDE_DIR gpu.h PATHS "${NCNN_ROOT}/include/ncnn" NO_DEFAULT_PATH)
-find_library(NCNN_LIBRARY ncnn PATHS "${NCNN_ROOT}/lib" NO_DEFAULT_PATH)
+set(NCNN_INCLUDE_DIR "${NCNN_ROOT}/include/ncnn")
+set(NCNN_LIBRARY "${NCNN_ROOT}/lib/libncnn.a")
+if(NOT EXISTS "${NCNN_INCLUDE_DIR}/gpu.h" OR NOT EXISTS "${NCNN_LIBRARY}")
+    unset(NCNN_INCLUDE_DIR)
+    unset(NCNN_LIBRARY)
+endif()
 
 if(NCNN_INCLUDE_DIR AND NCNN_LIBRARY)
     find_program(GLSLANGVALIDATOR_EXECUTABLE glslangValidator REQUIRED)
