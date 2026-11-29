@@ -80,6 +80,18 @@ object VobConversionEngine {
      * when multi-frame detection has a clear TFF/BFF majority; uncertain sources
      * are left untouched to avoid damaging progressive material.
      */
+    private fun parseIdetFieldStats(log: String): String {
+        val match = Regex(
+            """Multi frame detection:\\s*TFF:\\s*(\\d+)\\s+BFF:\\s*(\\d+)\\s+Progressive:\\s*(\\d+)\\s+Undetermined:\\s*(\\d+)""",
+            RegexOption.IGNORE_CASE
+        ).findAll(log).lastOrNull() ?: return ""
+        val tff = match.groupValues[1].toIntOrNull() ?: return ""
+        val bff = match.groupValues[2].toIntOrNull() ?: return ""
+        val progressive = match.groupValues[3].toIntOrNull() ?: return ""
+        val undetermined = match.groupValues[4].toIntOrNull() ?: return ""
+        return " [TFF $tff / BFF $bff / prog. $progressive / indet. $undetermined]"
+    }
+
     private fun detectInterlacing(log: String): Pair<Boolean?, String> {
         val multi = Regex(
             """Multi frame detection:\s*TFF:\s*(\d+)\s+BFF:\s*(\d+)\s+Progressive:\s*(\d+)\s+Undetermined:\s*(\d+)""",
@@ -215,7 +227,7 @@ object VobConversionEngine {
             }
             val filters = mutableListOf<String>()
             if (mode == "AUTO_DETECT") {
-                // Sample five separated portions so a single opening scene does not
+                // Sample up to seven separated portions so one scene does not
                 // determine the cadence policy for an entire DVD title.
                 val durationMs = parseDurationMillis(probeText)
                 val sampleFractions = if (durationMs >= 45_000L) listOf(0.07, 0.21, 0.35, 0.50, 0.65, 0.79, 0.93) else listOf(0.0)
@@ -235,19 +247,20 @@ object VobConversionEngine {
                 val sampleCount = sampleLogs.size
                 val strongMajority = if (sampleCount == 1) 1 else kotlin.math.ceil(sampleCount * 0.8).toInt()
                 val sampleReport = sampleLogs.mapIndexed { index, sample ->
-                    val cadence = if (ntscLike && detectTelecine(sample).first) "telecine/campos repetidos"
+                    val cadence = if (ntscLike && detectTelecine(sample).first) "campos repetidos (possível telecine)"
                         else when (detectInterlacing(sample).first) {
                             true -> "entrelaçado"
                             false -> "progressivo"
                             null -> "inconclusivo"
                         }
-                    "${index + 1}: ${(sampleFractions[index] * 100).toInt()}% = $cadence"
+                    val fieldStats = parseIdetFieldStats(sample)
+                    "${index + 1}: ${(sampleFractions[index] * 100).toInt()}% = $cadence$fieldStats"
                 }.joinToString(" | ")
                 mediaInfo += " • Relatório de análise (${sampleCount} trecho(s)): $sampleReport"
                 when {
                     ntscLike && telecineHits >= strongMajority -> {
                         filters.add("fieldmatch=order=auto:combmatch=full,decimate")
-                        mediaInfo += " • Cadência repetida compatível com telecine em ${telecineHits}/${sampleCount} amostras; IVTC automático aplicado"
+                        mediaInfo += " • Padrão de campos repetidos compatível com telecine em ${telecineHits}/${sampleCount} amostras; IVTC automático aplicado"
                     }
                     interlaceHits >= strongMajority && telecineHits < strongMajority -> {
                         filters.add("bwdif=mode=send_field:parity=auto:deint=all")
