@@ -38,7 +38,7 @@ jobs:
           test -d "$sdk_root/arm64-v8a/include/ncnn"
           test -f "$sdk_root/arm64-v8a/lib/libncnn.a"
           echo "Verified ARM64 NCNN headers and static library:"
-          find "$sdk_root/arm64-v8a" -maxdepth 4 -type f | sort | head -n 160
+          find "$sdk_root/arm64-v8a" -maxdepth 4 -type f | sort | sed -n '1,160p'
           echo "NCNN SDK verified and extracted for inspection. It is not linked to the app yet."
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
