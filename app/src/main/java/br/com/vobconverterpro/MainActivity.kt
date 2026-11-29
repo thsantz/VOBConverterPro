@@ -82,6 +82,7 @@ private fun VobConverterApp() {
     var mediaInfo by remember { mutableStateOf("") }
     var converting by remember { mutableStateOf(false) }
     var previewingVideo by remember { mutableStateOf(false) }
+    var previewStartInput by remember { mutableStateOf("0") }
     var previewVideoFile by remember { mutableStateOf<File?>(null) }
     var showVideoPreview by remember { mutableStateOf(false) }
     var previewVideoView by remember { mutableStateOf<VideoView?>(null) }
@@ -651,6 +652,14 @@ private fun VobConverterApp() {
                         }
                     }
                 }
+                OutlinedTextField(
+                    value = previewStartInput,
+                    onValueChange = { value -> if (value.isEmpty() || value.all { it.isDigit() }) previewStartInput = value },
+                    label = { Text("Começar prévia no segundo") },
+                    supportingText = { Text("Ex.: 0 começa no início; 120 começa aos 2 minutos. A conversão completa sempre começa do início.") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
                 OutlinedButton(
                     onClick = {
                         val kbps = if (bitrate == "custom") customBitrate.toIntOrNull() else bitrate.toIntOrNull()
@@ -677,7 +686,8 @@ private fun VobConverterApp() {
                                                 status = "Gerando prévia: " + (processed * 100L / total.coerceAtLeast(1L)).coerceIn(0L, 100L) + "%"
                                             }
                                         },
-                                        previewDurationSeconds = 15
+                                        previewDurationSeconds = 15,
+                                        previewStartSeconds = (previewStartInput.toIntOrNull() ?: 0).coerceIn(0, 86400)
                                     )
                                 }
                                 previewingVideo = false
