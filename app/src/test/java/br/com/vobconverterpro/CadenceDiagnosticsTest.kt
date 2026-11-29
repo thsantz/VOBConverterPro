@@ -64,6 +64,23 @@ class CadenceDiagnosticsTest {
     }
 
     @Test
+    fun fieldInspectionIncludesRealVideoPositionForEachSample() {
+        val logs = listOf(
+            "Multi frame detection: TFF: 80 BFF: 0 Progressive: 20 Undetermined: 0",
+            "Multi frame detection: TFF: 0 BFF: 0 Progressive: 100 Undetermined: 0",
+            "Multi frame detection: TFF: 20 BFF: 20 Progressive: 60 Undetermined: 0"
+        )
+        val report = CadenceDiagnostics.summarizeFieldInspection(
+            logs,
+            listOf(12.0, 3725.0, 7320.0)
+        )
+        assertTrue(report.contains("posição 00:12"))
+        assertTrue(report.contains("posição 01:02:05"))
+        assertTrue(report.contains("posição 02:02:00"))
+        assertTrue(report.contains("Trecho 3"))
+    }
+
+    @Test
     fun shortSequenceIsMarkedUnavailable() {
         val result = CadenceDiagnostics.summarizeRepeatedFieldSequence(
             logFor(List(12) { "neither" })

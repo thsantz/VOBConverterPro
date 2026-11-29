@@ -97,7 +97,8 @@ object VobConversionEngine {
                     "-hide_banner ${seek}-i ${quote(input.absolutePath)} -vf idet,metadata=mode=print -frames:v 120 -an -f null -"
                 ).allLogsAsString.orEmpty()
             }
-            val fieldReport = CadenceDiagnostics.summarizeFieldInspection(fieldSamples)
+            val fieldSampleTimes = fieldFractions.map { durationMs * it / 1000.0 }
+            val fieldReport = CadenceDiagnostics.summarizeFieldInspection(fieldSamples, fieldSampleTimes)
             MediaInspection(
                 parseAudioTracks(log),
                 summarizeMedia(log, crop) + " • " + fieldReport,

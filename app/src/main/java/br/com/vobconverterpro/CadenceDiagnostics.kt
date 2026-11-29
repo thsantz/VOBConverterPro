@@ -38,7 +38,7 @@ internal object CadenceDiagnostics {
      * Summarizes idet field classification from several temporal samples.
      * This is an indicator of possible combing, not a pixel-perfect comb detector.
      */
-    fun summarizeFieldInspection(sampleLogs: List<String>): String {
+    fun summarizeFieldInspection(sampleLogs: List<String>, sampleTimesSeconds: List<Double> = emptyList()): String {
         if (sampleLogs.isEmpty()) return "Análise de entrelaçamento indisponível."
         val multiPattern = Regex(
             """Multi frame detection:\s*TFF:\s*(\d+)\s+BFF:\s*(\d+)\s+Progressive:\s*(\d+)\s+Undetermined:\s*(\d+)""",
@@ -69,12 +69,25 @@ internal object CadenceDiagnostics {
             }
             val percentage = if (classified > 0) (ratio * 100).roundToInt() else 0
             val repeated = summarizeRepeatedFieldSequence(log)
-            "Trecho ${index + 1}: $diagnosis • ${percentage}% TFF/BFF entre quadros classificados (TFF $tff, BFF $bff, progressivos $progressive, indeterminados $undetermined) • $repeated"
+            val timestamp = sampleTimesSeconds.getOrNull(index)?.let { " • posição ${formatInspectionTimestamp(it)}" }.orEmpty()
+            "Trecho ${index + 1}$timestamp: $diagnosis • ${percentage}% TFF/BFF entre quadros classificados (TFF $tff, BFF $bff, progressivos $progressive, indeterminados $undetermined) • $repeated"
         }
         return if (reports.isEmpty()) {
             "Análise idet inconclusiva: o FFmpeg não retornou estatísticas de campos suficientes."
         } else {
             "Análise de campos de vídeo: " + reports.joinToString(" | ")
+        }
+    }
+
+    private fun formatInspectionTimestamp(seconds: Double): String {
+        val safeSeconds = seconds.coerceAtLeast(0.0).toLong()
+        val hours = safeSeconds / 3600
+        val minutes = (safeSeconds % 3600) / 60
+        val remainingSeconds = safeSeconds % 60
+        return if (hours > 0) {
+            String.format(Locale.ROOT, "%02d:%02d:%02d", hours, minutes, remainingSeconds)
+        } else {
+            String.format(Locale.ROOT, "%02d:%02d", minutes, remainingSeconds)
         }
     }
 
