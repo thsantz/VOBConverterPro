@@ -1,0 +1,57 @@
+package br.com.vobconverterpro
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class AiUpscaleLimitsTest {
+    @Test
+    fun acceptsDvdResolutionAtFourTimes() {
+        assertNull(AiUpscaleLimits.validate(720, 480, 4))
+    }
+
+    @Test
+    fun rejectsOversizedFullHdFourTimesBeforeAllocation() {
+        assertEquals(
+            "Quadro ampliado excede o limite seguro de memória. Reduza a escala ou a resolução.",
+            AiUpscaleLimits.validate(1920, 1080, 4)
+        )
+    }
+
+    @Test
+    fun rejectsInvalidScaleAndDimensions() {
+        assertEquals("Escala IA inválida.", AiUpscaleLimits.validate(720, 480, 1))
+        assertEquals("Resolução do quadro não suportada.", AiUpscaleLimits.validate(0, 480, 4))
+    }
+
+    @Test
+    fun allowsFullHdTwoTimesWithinPixelBudget() {
+        assertNull(AiUpscaleLimits.validate(1920, 1080, 2))
+    }
+
+    @Test
+    fun rejectsFrameWhenAvailableHeapIsTooSmall() {
+        val error = AiUpscaleLimits.validate(720, 480, 4, 64L * 1024L * 1024L)
+        org.junit.Assert.assertNotNull(error)
+        org.junit.Assert.assertTrue(error!!.contains("Memória disponível insuficiente"))
+    }
+
+    @Test
+    fun allowsDvdFourTimesWhenHeapHeadroomIsSufficient() {
+        assertNull(AiUpscaleLimits.validate(720, 480, 4, 256L * 1024L * 1024L))
+    }
+
+    @Test
+    fun estimatedMemoryIncludesAllLiveSourceAndOutputBuffers() {
+        val sourcePixels = 720L * 480L
+        val outputPixels = sourcePixels * 16L
+        val expected = sourcePixels * 10L + outputPixels * 10L + AiUpscaleLimits.MEMORY_RESERVE_BYTES
+        assertEquals(expected, AiUpscaleLimits.estimatedAdditionalBytes(720, 480, 4))
+    }
+
+    @Test
+    fun estimatedMemoryIncludesWorkspaceReserve() {
+        val estimate = AiUpscaleLimits.estimatedAdditionalBytes(720, 480, 4)
+        org.junit.Assert.assertTrue(estimate > AiUpscaleLimits.MEMORY_RESERVE_BYTES)
+    }
+}
