@@ -36,7 +36,7 @@ object VobConversionEngine {
     }
 
     private fun parseAudioTracks(log: String): List<AudioTrack> {
-        val pattern = Regex("""Stream #0:(\\d+)(?:\\[[^]]+\\])?(?:\\(([^)]+)\\))?:\\s*Audio:\\s*([^,\\s]+),\\s*(.*)""")
+        val pattern = Regex("""Stream #0:(\d+)(?:\[[^]]+\])?(?:\(([^)]+)\))?:\s*Audio:\s*([^,\s]+),\s*(.*)""")
         return log.lineSequence().mapNotNull { line ->
             val m = pattern.find(line) ?: return@mapNotNull null
             val index = m.groupValues[1].toIntOrNull() ?: return@mapNotNull null
