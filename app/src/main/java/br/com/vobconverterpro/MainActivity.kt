@@ -519,6 +519,9 @@ private fun VobConverterApp() {
                                 val binUri = modelBinUri
                                 if (paramUri == null || binUri == null) {
                                     ncnnStatus = "Selecione primeiro os dois arquivos do mesmo modelo: .param e .bin."
+                                } else if (!modelParamName.endsWith(".param", ignoreCase = true) ||
+                                           !modelBinName.endsWith(".bin", ignoreCase = true)) {
+                                    ncnnStatus = "Extensões incorretas: selecione um arquivo .param e o .bin correspondente do mesmo modelo NCNN."
                                 } else {
                                     loadingAiModel = true
                                     aiModelLoaded = false
