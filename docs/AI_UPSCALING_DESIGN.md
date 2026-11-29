@@ -111,3 +111,11 @@ O CI agora extrai o pacote oficial NCNN Android Vulkan com SHA-256 fixado e colo
 O CMake procura o pacote de configuração fornecido pelo próprio SDK e vincula o target NCNN ao módulo JNI quando a ABI é ARM64 e o SDK está presente. Outras ABIs continuam compilando o diagnóstico Vulkan sem declarar suporte NCNN. A ponte JNI expõe uma consulta separada de GPUs enumeradas pelo NCNN (ncnn::get_gpu_count()).
 
 Essa consulta é apenas uma prova de vínculo e enumeração do runtime NCNN. Não carrega pesos, não executa Real-ESRGAN e não comprova que um modelo possa inferir com sucesso. O próximo gate é validar o link ARM64 no CI; depois, implementar uma sessão NCNN com modelo e teste de quadro real.
+
+## Núcleo Real-ESRGAN incorporado (29/11/2026)
+
+Foi incorporado ao repositório o núcleo C++ RealESRGAN e os quatro shaders Vulkan do projeto upstream, fixados no commit 37026f49824c5cf84062e7c6a5dd71445dcf610f do repositório xinntao/Real-ESRGAN-ncnn-vulkan (licença MIT). O executável CLI, codecs de imagem e dependências desktop não foram incorporados.
+
+O CMake prepara as 12 variantes SPIR-V esperadas pelo núcleo (4 shaders × padrão/fp16/int8) usando glslangValidator instalado no runner do CI. Os headers gerados são artefatos temporários do build, não arquivos gerados manualmente. O alvo realesrgan_core é compilado e ligado ao módulo JNI quando o SDK NCNN ARM64 está disponível.
+
+Estado funcional: isso comprova apenas preparação/compilação do núcleo, se o CI passar. Ainda não existe uma API JNI que carregue pesos nem que chame RealESRGAN::process; não há inferência disponível no app. A integração futura precisa validar retorno de load_param/load_model, inicialização Vulkan e dimensões/bytes de uma saída 4x. A origem/licença dos arquivos de pesos será verificada antes de distribuí-los com o APK.
