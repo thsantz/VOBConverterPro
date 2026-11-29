@@ -239,9 +239,15 @@ object VobConversionEngine {
                         filters.add("fieldmatch=order=auto:combmatch=full,decimate")
                         mediaInfo += " • Detector multi-trecho: telecine 3:2 consistente em ${telecineHits}/${sampleCount} amostras; IVTC automático aplicado"
                     }
-                    interlaceHits >= strongMajority && telecineHits == 0 -> {
+                    interlaceHits >= strongMajority && telecineHits < strongMajority -> {
                         filters.add("bwdif=mode=send_field:parity=auto:deint=all")
-                        mediaInfo += " • Detector multi-trecho: entrelaçamento consistente em ${interlaceHits}/${sampleCount} amostras; bwdif automático aplicado"
+                        mediaInfo += " • Detector multi-trecho: entrelaçamento consistente em ${interlaceHits}/${sampleCount} amostras; bwdif com saída em campo aplicado"
+                    }
+                    interlaceHits > 0 && telecineHits < strongMajority -> {
+                        // Mixed titles can contain clean progressive scenes and combed interlaced scenes.
+                        // Deinterlace only frames marked interlaced, preserving progressive frames and source FPS.
+                        filters.add("bwdif=mode=send_frame:parity=auto:deint=interlaced")
+                        mediaInfo += " • Detector multi-trecho: conteúdo misto; entrelaçamento em ${interlaceHits}/${sampleCount} amostras. Bwdif adaptativo aplicado somente a quadros marcados como entrelaçados, preservando o FPS."
                     }
                     progressiveHits >= strongMajority && telecineHits == 0 -> {
                         mediaInfo += " • Detector multi-trecho: progressivo em ${progressiveHits}/${sampleCount} amostras; nenhum filtro temporal aplicado"
