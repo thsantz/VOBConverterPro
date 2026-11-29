@@ -22,6 +22,18 @@ jobs:
           packages: platform-tools
       - name: Install Android platform
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+      - name: Download and verify NCNN Android Vulkan SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/ncnn-android-vulkan.zip"
+          curl --fail --location --retry 3 \
+            "https://github.com/Tencent/ncnn/releases/download/20261020/ncnn-20261020-android-vulkan.zip" \
+            --output "$archive"
+          echo "6e0c5f9b397faf32b923de2ef6210af9bf375851869dceff06a8005331981086  $archive" | sha256sum --check
+          echo "NCNN SDK archive layout (first 120 entries):"
+          unzip -Z1 "$archive" | head -n 120
+          echo "Archive verified; layout inspection only. No AI inference is linked yet."
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
