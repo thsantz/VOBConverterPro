@@ -526,10 +526,12 @@ private fun VobConverterApp() {
                                 aiModelLoaded = false
                                 ncnnStatus = "Baixando o modelo oficial Real-ESRGAN..."
                                 modelDownloadProgress = 0f
+                                val selectedProfile = aiModelProfile
+                                val selectedScale = upscaleFactor.removeSuffix("x").toIntOrNull() ?: 4
                                 scope.launch {
                                     val result = withContext(Dispatchers.IO) {
                                         runCatching {
-                                            val files = if (aiModelProfile == "ANIME") {
+                                            val files = if (selectedProfile == "ANIME") {
                                                 AiModelManager.installAnimeVideoModel(context) { downloaded, total ->
                                                     val progress = if (total > 0L) downloaded.toFloat() / total.toFloat() else 0f
                                                     scope.launch { modelDownloadProgress = progress.coerceIn(0f, 1f) }
@@ -540,7 +542,6 @@ private fun VobConverterApp() {
                                                     scope.launch { modelDownloadProgress = progress.coerceIn(0f, 1f) }
                                                 }
                                             }
-                                            val selectedScale = upscaleFactor.removeSuffix("x").toIntOrNull() ?: 4
                                             val loadMessage = AiUpscaleNative.initializeModel(
                                                 files.param.absolutePath, files.weights.absolutePath, 128, selectedScale
                                             )
