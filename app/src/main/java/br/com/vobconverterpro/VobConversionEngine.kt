@@ -14,6 +14,7 @@ data class ConversionResult(val success: Boolean, val outputFile: File?, val mes
 data class AudioTrack(val streamIndex: Int, val language: String, val codec: String, val details: String) {
     val label: String get() = "Faixa $streamIndex • $language • $codec • $details"
 }
+data class MediaInspection(val audioTracks: List<AudioTrack>, val videoInfo: String, val crop: String?)
 
 object VobConversionEngine {
     @Volatile private var activeSession: FFmpegSession? = null
@@ -24,15 +25,31 @@ object VobConversionEngine {
         activeSession?.cancel()
     }
 
-    suspend fun inspectAudioTracks(context: Context, inputUris: List<Uri>): List<AudioTrack> {
+    suspend fun inspectMedia(context: Context, inputUris: List<Uri>): MediaInspection {
         val input = File(context.cacheDir, "inspect_${System.currentTimeMillis()}.vob")
         return try {
             prepareInput(context, inputUris, input)
             val log = FFmpegKit.execute("-hide_banner -i ${quote(input.absolutePath)}").allLogsAsString.orEmpty()
-            parseAudioTracks(log)
+            val cropLog = FFmpegKit.execute(
+                "-hide_banner -i ${quote(input.absolutePath)} -vf cropdetect=limit=0.08:round=2:reset=0 -frames:v 180 -an -f null -"
+            ).allLogsAsString.orEmpty()
+            val crop = detectStableCrop(cropLog)
+            MediaInspection(parseAudioTracks(log), summarizeMedia(log, crop), crop)
         } finally {
             input.delete()
         }
+    }
+
+    private fun detectStableCrop(log: String): String? {
+        val candidates = Regex("""crop=(\\d+:\\d+:\\d+:\\d+)""")
+            .findAll(log).map { it.groupValues[1] }.toList()
+        if (candidates.isEmpty()) return null
+        val selected = candidates.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key ?: return null
+        val values = selected.split(':').mapNotNull { it.toIntOrNull() }
+        if (values.size != 4) return null
+        val (width, height, x, y) = values
+        if (width < 320 || height < 200 || x < 0 || y < 0) return null
+        return selected
     }
 
     private fun parseAudioTracks(log: String): List<AudioTrack> {
@@ -84,6 +101,8 @@ object VobConversionEngine {
         videoBitrateKbps: Int,
         mode: String,
         audioStreamIndex: Int? = null,
+        audioBitrateKbps: Int = 192,
+        crop: String? = null,
         onProgress: (processedMs: Long, totalMs: Long) -> Unit = { _, _ -> }
     ): ConversionResult {
         cancelRequested = false
@@ -115,11 +134,15 @@ object VobConversionEngine {
                     "IVTC não iniciado: fonte não identificada claramente como NTSC 720x480 a aproximadamente 29,97 FPS.",
                     mediaInfo)
             }
-            val filter = when (mode) {
-                "IVTC" -> "-vf fieldmatch=order=auto:combmatch=full,decimate"
-                "DEINTERLACE" -> "-vf bwdif=mode=send_field:parity=auto:deint=all"
-                else -> ""
+            val filters = mutableListOf<String>()
+            if (!crop.isNullOrBlank() && Regex("""^\\d+:\\d+:\\d+:\\d+$""").matches(crop)) {
+                filters.add("crop=$crop")
             }
+            when (mode) {
+                "IVTC" -> filters.add("fieldmatch=order=auto:combmatch=full,decimate")
+                "DEINTERLACE" -> filters.add("bwdif=mode=send_field:parity=auto:deint=all")
+            }
+            val filter = if (filters.isEmpty()) "" else "-vf " + quote(filters.joinToString(","))
             var lastError = ""
             for (encoder in availableEncoders) {
                 output.delete()
@@ -128,7 +151,7 @@ object VobConversionEngine {
                     "-map 0:v:0", if (audioStreamIndex == null) "-map 0:a:0?" else "-map 0:$audioStreamIndex?", "-c:v $encoder",
                     "-b:v ${videoBitrateKbps}k", "-maxrate ${videoBitrateKbps}k",
                     "-bufsize ${videoBitrateKbps * 2}k", "-pix_fmt yuv420p", filter,
-                    "-c:a aac", "-b:a 192k", "-map_metadata 0", "-movflags +faststart",
+                    "-c:a aac", "-b:a ${audioBitrateKbps}k", "-map_metadata 0", "-movflags +faststart",
                     quote(output.absolutePath)
                 ).filter { it.isNotBlank() }.joinToString(" ")
                 val totalDurationMs = parseDurationMillis(probeText)
@@ -196,7 +219,7 @@ object VobConversionEngine {
         return ((hours * 3600 + minutes * 60 + seconds) * 1000.0).toLong()
     }
 
-    private fun summarizeMedia(log: String): String {
+    private fun summarizeMedia(log: String, crop: String? = null): String {
         val duration = Regex("""Duration:\s*([0-9:.]+)""").find(log)?.groupValues?.get(1)
         val videoLine = log.lineSequence().firstOrNull { it.contains("Video:") }.orEmpty()
         val resolution = Regex("""(\d{3,5}x\d{3,5})""").find(videoLine)?.groupValues?.get(1)
@@ -204,6 +227,23 @@ object VobConversionEngine {
         val codec = Regex("""Video:\s*([^,\s]+)""").find(videoLine)?.groupValues?.get(1)
         val sar = Regex("""SAR\s+(\d+:\d+)""").find(videoLine)?.groupValues?.get(1)
         val dar = Regex("""DAR\s+(\d+:\d+)""").find(videoLine)?.groupValues?.get(1)
+        val sourceDar = dar ?: when {
+            resolution == "720x480" -> "4:3 ou 16:9 (depende do DVD)"
+            resolution == "720x576" -> "4:3 ou 16:9 (depende do DVD)"
+            else -> "não informado"
+        }
+        val cropDetails = crop?.let {
+            val parts = it.split(':').mapNotNull(String::toIntOrNull)
+            if (parts.size == 4) {
+                val ratio = parts[0].toDouble() / parts[1].toDouble()
+                val label = when {
+                    kotlin.math.abs(ratio - 16.0 / 9.0) < 0.025 -> "16:9"
+                    kotlin.math.abs(ratio - 4.0 / 3.0) < 0.025 -> "4:3"
+                    else -> String.format(java.util.Locale.US, "%.3f:1", ratio)
+                }
+                "Recorte automático sugerido: $it • aspecto da área útil: $label"
+            } else null
+        }
         val fieldOrder = when {
             videoLine.contains("top first", true) -> "entrelaçado (campo superior primeiro)"
             videoLine.contains("bottom first", true) -> "entrelaçado (campo inferior primeiro)"
@@ -219,7 +259,7 @@ object VobConversionEngine {
             duration?.let { "Duração: $it" }, codec?.let { "Vídeo: $it" },
             resolution?.let { "Resolução: $it" }, fps?.let { "FPS informado: $it" },
             "Sistema: $standard", sar?.let { "SAR: $it" }, dar?.let { "DAR: $it" },
-            "Campo: $fieldOrder"
+            "Aspecto de origem: $sourceDar", cropDetails, "Campo: $fieldOrder"
         ).joinToString(" • ").ifBlank { "Não foi possível identificar os dados do vídeo." }
     }
 
