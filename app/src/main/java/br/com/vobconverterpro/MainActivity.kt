@@ -454,7 +454,7 @@ private fun VobConverterApp() {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("PERFIL DE RESTAURAÇÃO", style = MaterialTheme.typography.labelLarge)
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(selected = aiModelProfile == "GENERAL", onClick = { aiModelProfile = "GENERAL" }, enabled = !loadingAiModel && !aiModelLoaded)
+                            RadioButton(selected = aiModelProfile == "GENERAL", onClick = { aiModelProfile = "GENERAL"; upscaleFactor = "4x" }, enabled = !loadingAiModel && !aiModelLoaded)
                             Column(Modifier.weight(1f)) {
                                 Text("Filmes e cenas reais")
                                 Text("Real-ESRGAN x4plus", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
@@ -469,7 +469,7 @@ private fun VobConverterApp() {
                         }
                         Text("FATOR DE AMPLIAÇÃO", style = MaterialTheme.typography.labelLarge)
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            listOf("2x", "3x", "4x").forEach { factor ->
+                            (if (aiModelProfile == "ANIME") listOf("2x", "3x", "4x") else listOf("4x")).forEach { factor ->
                                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                                     RadioButton(selected = upscaleFactor == factor, onClick = { upscaleFactor = factor }, enabled = !loadingAiModel && !aiModelLoaded)
                                     Text(factor)
@@ -480,7 +480,7 @@ private fun VobConverterApp() {
                             if (aiModelProfile == "ANIME")
                                 "AnimeVideo-v3 é otimizado para animação e aceita saída 2x, 3x ou 4x."
                             else
-                                "O x4plus é o perfil geral para cenas reais. A escala 2x/3x será liberada somente se o modelo suportar essa saída.",
+                                "O x4plus foi treinado para ampliação 4x; escalas menores exigiriam outro modelo específico.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.secondary
                         )
