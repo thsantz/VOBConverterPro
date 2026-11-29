@@ -74,7 +74,7 @@ private fun VobConverterApp() {
                     context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
                         ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
                 }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "VOB ${index + 1}"
-                Triple(uri, name, Regex("""^VTS_(\\d{2})_(\\d+)\\.VOB$""", RegexOption.IGNORE_CASE).matchEntire(name))
+                Triple(uri, name, Regex("""^VTS_(\d{2})_(\d+)\.VOB$""", RegexOption.IGNORE_CASE).matchEntire(name))
             }
             val recognized = namedUris.filter { it.third != null }
             var orderedUris = uris
