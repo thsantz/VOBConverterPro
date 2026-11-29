@@ -119,7 +119,17 @@ Java_br_com_vobconverterpro_AiUpscaleNative_nativeInit(
         return env->NewStringUTF(g_upscaleError.c_str());
     }
 
-    g_realesrgan = std::make_unique<RealESRGAN>(0, false);
+    try {
+        g_realesrgan = std::make_unique<RealESRGAN>(0, false);
+    } catch (const std::exception& error) {
+        g_upscaleError = std::string("Memória insuficiente ao criar o motor Real-ESRGAN: ") + error.what();
+        releaseUpscaleSession();
+        return env->NewStringUTF(g_upscaleError.c_str());
+    } catch (...) {
+        g_upscaleError = "Falha inesperada ao criar o motor Real-ESRGAN.";
+        releaseUpscaleSession();
+        return env->NewStringUTF(g_upscaleError.c_str());
+    }
     g_realesrgan->scale = 4;
     g_realesrgan->tilesize = std::max(32, std::min(static_cast<int>(tileSize), 512));
     g_realesrgan->prepadding = 10;
@@ -163,7 +173,16 @@ Java_br_com_vobconverterpro_AiUpscaleNative_nativeUpscaleRgb(
         return nullptr;
     }
 
-    std::vector<unsigned char> pixels(static_cast<size_t>(expectedInput));
+    std::vector<unsigned char> pixels;
+    try {
+        pixels.resize(static_cast<size_t>(expectedInput));
+    } catch (const std::exception& error) {
+        g_upscaleError = std::string("Memória insuficiente para copiar o frame: ") + error.what();
+        return nullptr;
+    } catch (...) {
+        g_upscaleError = "Falha inesperada ao reservar memória para o frame.";
+        return nullptr;
+    }
     env->GetByteArrayRegion(inputRgb, 0, static_cast<jsize>(expectedInput),
                             reinterpret_cast<jbyte*>(pixels.data()));
     if (env->ExceptionCheck()) {
@@ -180,10 +199,30 @@ Java_br_com_vobconverterpro_AiUpscaleNative_nativeUpscaleRgb(
         return nullptr;
     }
 
-    const int processResult = g_realesrgan->process(input, output);
+    int processResult = -1;
+    try {
+        processResult = g_realesrgan->process(input, output);
+    } catch (const std::exception& error) {
+        g_upscaleError = std::string("Exceção durante a inferência Real-ESRGAN: ") + error.what();
+        return nullptr;
+    } catch (...) {
+        g_upscaleError = "Falha inesperada durante a inferência Real-ESRGAN.";
+        return nullptr;
+    }
     if (processResult != 0 || output.empty()) {
         g_upscaleError = "A inferência Real-ESRGAN falhou (código " +
             std::to_string(processResult) + ").";
+        return nullptr;
+    }
+    if (output.w != static_cast<int>(outputWidth) ||
+        output.h != static_cast<int>(outputHeight) ||
+        output.elempack != 3 || output.elemsize != static_cast<size_t>(3)) {
+        g_upscaleError = "A inferência retornou formato inesperado: " +
+            std::to_string(output.w) + "x" + std::to_string(output.h) +
+            ", pack " + std::to_string(output.elempack) +
+            ", elemento " + std::to_string(output.elemsize) +
+            ". Esperado RGB24 " + std::to_string(outputWidth) + "x" +
+            std::to_string(outputHeight) + ".";
         return nullptr;
     }
 
