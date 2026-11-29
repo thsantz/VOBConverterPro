@@ -48,6 +48,8 @@ object AiVideoUpscaleEngine {
         outputHeight: Int = 0,
         outputAspect: String = "SOURCE",
         outputFormat: String = "MP4",
+        videoCodec: String = "H264",
+        audioCodec: String = "AAC",
         onProgress: (Int, Int, Double) -> Unit = { _, _, _ -> }
     ): ConversionResult {
         cancelled = false
@@ -69,7 +71,16 @@ object AiVideoUpscaleEngine {
         }
 
         try {
+            val normalizedVideoCodec = videoCodec.uppercase(Locale.ROOT)
+            val normalizedAudioCodec = audioCodec.uppercase(Locale.ROOT)
+            val videoCandidates = CodecProfiles.videoEncoders(normalizedVideoCodec)
+            val audioEncoder = CodecProfiles.audioEncoder(normalizedAudioCodec)
+            require(videoCandidates.isNotEmpty() && audioEncoder != null) { "Codec de vídeo ou áudio não reconhecido." }
+            require(CodecProfiles.isCompatible(normalizedFormat, normalizedVideoCodec, normalizedAudioCodec)) {
+                "$normalizedVideoCodec + $normalizedAudioCodec não é uma combinação recomendada para $normalizedFormat. Escolha MKV para maior compatibilidade."
+            }
             diagnosticLog.appendLine("Motor: Real-ESRGAN / NCNN")
+                .appendLine("Codecs de saída: $normalizedVideoCodec / $normalizedAudioCodec")
                 .appendLine("Inferência Real-ESRGAN: ${MODEL_INFERENCE_SCALE}x • Saída final: ${scale}x • Bitrate: ${videoBitrateKbps} kbps")
                 .appendLine("Prévia: ${previewDurationSeconds}s a partir de ${previewStartSeconds}s")
                 .appendLine("Lote: ${CHUNK_FRAMES} quadros • Limite: ${MAX_OUTPUT_PIXELS} pixels")
@@ -180,16 +191,19 @@ object AiVideoUpscaleEngine {
 
             val encoderList = FFmpegKit.execute("-hide_banner -encoders").allLogsAsString.orEmpty()
             checkCancelled()
-            val availableEncoders = Regex("""(?m)^\s*V[A-Z.]{5}\s+(h264_mediacodec|libopenh264|libx264)\b""")
-                .findAll(encoderList).map { it.groupValues[1] }.distinct().toList()
+            val availableEncoders = videoCandidates.filter { candidate -> encoderList.lineSequence().any { line ->
+                Regex("""^\s*[VAS.]{6}\s+${Regex.escape(candidate)}(?:\s|$)""").containsMatchIn(line)
+            } }
             require(availableEncoders.isNotEmpty()) {
-                "Nenhum encoder H.264 compatível foi encontrado nesta versão do FFmpeg."
+                "Nenhum encoder disponível para $normalizedVideoCodec nesta versão do FFmpeg. Escolha outro codec."
             }
-            // Keep one encoder for every segment so concat -c copy never mixes
-            // incompatible H.264 stream configurations. The first real segment
-            // acts as a hardware/software encoder preflight, with safe fallback.
-            val encoderCandidates = listOf("h264_mediacodec", "libx264", "libopenh264")
-                .filter { it in availableEncoders }
+            val audioAvailable = encoderList.lineSequence().any { line ->
+                Regex("""^\s*[VAS.]{6}\s+${Regex.escape(audioEncoder)}(?:\s|$)""").containsMatchIn(line)
+            }
+            require(audioAvailable) { "Encoder de áudio $normalizedAudioCodec indisponível nesta versão do FFmpeg." }
+            // One encoder is locked for every segment so concat -c copy is safe.
+            val encoderCandidates = if (normalizedVideoCodec == "H264")
+                AvcEncoderSelector.order(availableEncoders, false) else availableEncoders
             var encoder = encoderCandidates.first()
 
             val estimatedFrames = targetFrames
@@ -349,7 +363,7 @@ object AiVideoUpscaleEngine {
                     onProgress(completedFrames, estimatedFrames, effectiveFps)
                 }
 
-                val segment = File(segments, "segment_%06d.mp4".format(Locale.US, segmentIndex))
+                val segment = File(segments, "segment_%06d.mkv".format(Locale.US, segmentIndex))
                 // Try alternatives only while encoding the first real batch. Once
                 // selected, the same encoder is locked for every later segment.
                 val candidatesForThisBatch = if (segmentIndex == 0) encoderCandidates else listOf(encoder)
@@ -405,7 +419,7 @@ object AiVideoUpscaleEngine {
             require(processedFrames > 0 && concatEntries.isNotEmpty()) { "Nenhum quadro foi processado pela IA." }
             checkCancelled()
             concatList.writeText(concatEntries.joinToString("\n") + "\n")
-            val joined = File(root, "joined_video.mp4")
+            val joined = File(root, "joined_video.mkv")
             val concat = FFmpegKit.execute(
                 "-y -hide_banner -f concat -safe 0 -i " + quote(concatList.absolutePath) +
                     " -c copy -an " + quote(joined.absolutePath)
@@ -422,7 +436,8 @@ object AiVideoUpscaleEngine {
                     " -ss " + String.format(Locale.US, "%.3f", startMs / 1000.0) +
                     " -i " + quote(input.absolutePath) +
                     " -t " + String.format(Locale.US, "%.3f", effectiveDurationMs / 1000.0) +
-                    " -map 0:v:0 " + audioMap + " -c:v copy -c:a aac -b:a ${audioBitrateKbps}k" +
+                    " -map 0:v:0 " + audioMap + " -c:v copy -c:a $audioEncoder " +
+                    (if (normalizedAudioCodec == "FLAC") "-compression_level 5" else "-b:a ${audioBitrateKbps}k") +
                     " -map_metadata 1 " + (if (normalizedFormat == "MKV") "" else "-movflags +faststart ") + "-shortest " + quote(output.absolutePath)
             )
             checkCancelled()
@@ -433,11 +448,16 @@ object AiVideoUpscaleEngine {
 
             val finalProbe = FFmpegKit.execute("-hide_banner -i " + quote(output.absolutePath)).allLogsAsString.orEmpty()
             recordStage("VALIDAÇÃO DO ARQUIVO FINAL", finalProbe)
-            check(finalProbe.contains("Video:") && finalProbe.contains("h264", true)) {
-                "Validação final falhou: vídeo H.264 não encontrado."
+            val finalVideoLine = finalProbe.lineSequence().firstOrNull { it.contains("Video:") }.orEmpty()
+            check(finalVideoLine.contains(CodecProfiles.videoProbeToken(normalizedVideoCodec).orEmpty(), true)) {
+                "Validação final falhou: vídeo $normalizedVideoCodec não encontrado."
             }
-            check(finalProbe.contains("Audio:") == probe.contains("Audio:")) {
+            val sourceHasAudio = probe.contains("Audio:")
+            check(finalProbe.contains("Audio:") == sourceHasAudio) {
                 "Validação final falhou: presença de áudio diferente da origem."
+            }
+            if (sourceHasAudio) check(CodecProfiles.audioProbeMatches(finalProbe, normalizedAudioCodec)) {
+                "Validação final falhou: áudio $normalizedAudioCodec não encontrado."
             }
             check(parseDuration(finalProbe) >= effectiveDurationMs * 90L / 100L) {
                 "Validação final falhou: duração inferior a 90% do trecho solicitado."
@@ -448,8 +468,8 @@ object AiVideoUpscaleEngine {
                 true, output,
                 if (previewDurationSeconds in 1..300)
                     "Prévia IA de até $previewDurationSeconds segundos concluída: $processedFrames quadros em ${scale}x."
-                else "Upscale Real-ESRGAN concluído: $processedFrames quadros em ${scale}x; encoder $encoder; áudio AAC incluído.",
-                "FPS: $fps • Quadros: $processedFrames • Lotes: $segmentIndex • Encoder: $encoder • Escala: ${scale}x",
+                else "Upscale Real-ESRGAN concluído: $processedFrames quadros em ${scale}x; encoder $encoder; áudio $normalizedAudioCodec incluído.",
+                "FPS: $fps • Quadros: $processedFrames • Lotes: $segmentIndex • Encoder: $encoder • Áudio: $normalizedAudioCodec • Escala: ${scale}x",
                 diagnosticLog.toString().takeLast(30000)
             )
         } catch (cancel: CancellationException) {

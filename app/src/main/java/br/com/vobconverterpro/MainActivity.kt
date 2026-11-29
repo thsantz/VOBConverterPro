@@ -825,6 +825,8 @@ private fun VobConverterApp() {
                                                                                             outputHeight = outputHeight.toIntOrNull() ?: 0,
                                                                                             outputAspect = outputAspect,
                                                                                             outputFormat = outputFormat,
+                                                                                            videoCodec = videoCodec,
+                                                                                            audioCodec = audioCodec,
                                                                                             onProgress = { processed, total, fps ->
                                                                                                 scope.launch {
                                                                                                     processedMs = processed.toLong()
