@@ -321,7 +321,7 @@ object VobConversionEngine {
                 } else 1.0
                 val ratioText = String.format(java.util.Locale.US, "%.8f", targetRatio)
                 val sarText = String.format(java.util.Locale.US, "%.8f", sar)
-                filters.add("crop=w='if(gt(iw*\${sarText}/ih,\${ratioText}),ih*\${ratioText}/\${sarText},iw)':h='if(gt(iw*\${sarText}/ih,\${ratioText}),ih,iw*\${sarText}/\${ratioText})':x='(iw-ow)/2':y='(ih-oh)/2'")
+                filters.add("crop=w='if(gt(iw*${sarText}/ih,${ratioText}),ih*${ratioText}/${sarText},iw)':h='if(gt(iw*${sarText}/ih,${ratioText}),ih,iw*${sarText}/${ratioText})':x='(iw-ow)/2':y='(ih-oh)/2'")
                 mediaInfo += " • Formato de tela de saída $outputAspect"
             }
             if (outputWidth > 0 || outputHeight > 0) {
@@ -338,7 +338,7 @@ object VobConversionEngine {
                 }
                 filters.add("scale=$outputWidth:$outputHeight:flags=lanczos")
                 filters.add("setsar=1")
-                mediaInfo += " • Resolução de saída \${outputWidth}×\${outputHeight}"
+                mediaInfo += " • Resolução de saída ${outputWidth}×${outputHeight}"
             }
             // DVD sources normally use BT.601 matrix coefficients. Convert matrix only.
             if (colorMode == "BT709_FROM_BT601") {
