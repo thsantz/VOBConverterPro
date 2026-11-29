@@ -253,6 +253,7 @@ int RealESRGAN::process(const ncnn::Mat& inimage, ncnn::Mat& outimage) const
     const int ytiles = (h + TILE_SIZE_Y - 1) / TILE_SIZE_Y;
 
     const size_t in_out_tile_elemsize = opt.use_fp16_storage ? 2u : 4u;
+    int inference_error = 0;
 
     //#pragma omp parallel for num_threads(2)
     for (int yi = 0; yi < ytiles; yi++)
@@ -296,7 +297,8 @@ int RealESRGAN::process(const ncnn::Mat& inimage, ncnn::Mat& outimage) const
 
             if (xtiles > 1)
             {
-                cmd.submit_and_wait();
+                const int upload_result = cmd.submit_and_wait();
+                if (upload_result != 0) { inference_error = upload_result; break; }
                 cmd.reset();
             }
         }
@@ -389,15 +391,20 @@ int RealESRGAN::process(const ncnn::Mat& inimage, ncnn::Mat& outimage) const
                     ex.set_workspace_vkallocator(blob_vkallocator);
                     ex.set_staging_vkallocator(staging_vkallocator);
 
-                    ex.input("data", in_tile_gpu[ti]);
+                    const int input_result = ex.input("data", in_tile_gpu[ti]);
+                    if (input_result != 0) { inference_error = input_result; break; }
 
-                    ex.extract("output", out_tile_gpu[ti], cmd);
-
-                    {
-                        cmd.submit_and_wait();
-                        cmd.reset();
+                    const int extract_result = ex.extract("output", out_tile_gpu[ti], cmd);
+                    if (extract_result != 0 || out_tile_gpu[ti].empty()) {
+                        inference_error = extract_result != 0 ? extract_result : -51;
+                        break;
                     }
+
+                    const int submit_result = cmd.submit_and_wait();
+                    if (submit_result != 0) { inference_error = submit_result; break; }
+                    cmd.reset();
                 }
+                if (inference_error != 0) break;
 
                 ncnn::VkMat out_alpha_tile_gpu;
                 if (channels == 4)
@@ -513,10 +520,16 @@ int RealESRGAN::process(const ncnn::Mat& inimage, ncnn::Mat& outimage) const
                     ex.set_workspace_vkallocator(blob_vkallocator);
                     ex.set_staging_vkallocator(staging_vkallocator);
 
-                    ex.input("data", in_tile_gpu);
+                    const int input_result = ex.input("data", in_tile_gpu);
+                    if (input_result != 0) { inference_error = input_result; break; }
 
-                    ex.extract("output", out_tile_gpu, cmd);
+                    const int extract_result = ex.extract("output", out_tile_gpu, cmd);
+                    if (extract_result != 0 || out_tile_gpu.empty()) {
+                        inference_error = extract_result != 0 ? extract_result : -52;
+                        break;
+                    }
                 }
+                if (inference_error != 0) break;
 
                 ncnn::VkMat out_alpha_tile_gpu;
                 if (channels == 4)
@@ -572,12 +585,14 @@ int RealESRGAN::process(const ncnn::Mat& inimage, ncnn::Mat& outimage) const
 
             if (xtiles > 1)
             {
-                cmd.submit_and_wait();
+                const int tile_submit_result = cmd.submit_and_wait();
+                if (tile_submit_result != 0) { inference_error = tile_submit_result; break; }
                 cmd.reset();
             }
 
             fprintf(stderr, "%.2f%%\n", (float)(yi * xtiles + xi) / (ytiles * xtiles) * 100);
         }
+        if (inference_error != 0) break;
 
         // download
         {
@@ -590,9 +605,10 @@ int RealESRGAN::process(const ncnn::Mat& inimage, ncnn::Mat& outimage) const
 
             cmd.record_clone(out_gpu, out, opt);
 
-            cmd.submit_and_wait();
+            const int download_result = cmd.submit_and_wait();
+            if (download_result != 0) inference_error = download_result;
 
-            if (!(opt.use_fp16_storage && opt.use_int8_storage))
+            if (inference_error == 0 && !(opt.use_fp16_storage && opt.use_int8_storage))
             {
                 if (channels == 3)
                 {
@@ -617,5 +633,5 @@ int RealESRGAN::process(const ncnn::Mat& inimage, ncnn::Mat& outimage) const
     net.vulkan_device()->reclaim_blob_allocator(blob_vkallocator);
     net.vulkan_device()->reclaim_staging_allocator(staging_vkallocator);
 
-    return 0;
+    return inference_error;
 }
