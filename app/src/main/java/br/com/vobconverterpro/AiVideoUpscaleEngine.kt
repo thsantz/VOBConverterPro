@@ -87,9 +87,7 @@ object AiVideoUpscaleEngine {
                 val bitmap = BitmapFactory.decodeFile(frame.absolutePath)
                     ?: error("Falha ao decodificar o quadro " + (index + 1) + ".")
                 try {
-                    require(bitmap.width in 1..8192 && bitmap.height in 1..8192) {
-                        "Resolução de quadro não suportada."
-                    }
+                    AiUpscaleLimits.validate(bitmap.width, bitmap.height, scale)?.let { error(it) }
                     val count = bitmap.width * bitmap.height
                     val argb = IntArray(count)
                     bitmap.getPixels(argb, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
