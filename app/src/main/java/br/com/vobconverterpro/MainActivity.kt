@@ -678,9 +678,11 @@ private fun VobConverterApp() {
                                                     scope.launch { modelDownloadProgress = progress.coerceIn(0f, 1f) }
                                                 }
                                             }
+                                            val memoryClassMb = context.getSystemService(android.app.ActivityManager::class.java)?.memoryClass ?: 256
+                                            val tileSize = AiTileSize.recommend(memoryClassMb)
                                             val loadMessage = AiUpscaleNative.initializeModel(
-                                                files.param.absolutePath, files.weights.absolutePath, 128, AiUpscaleNative.MODEL_INFERENCE_SCALE
-                                            )
+                                                files.param.absolutePath, files.weights.absolutePath, tileSize, AiUpscaleNative.MODEL_INFERENCE_SCALE
+                                            ) + "\nTile automático: ${tileSize}px • heap class: ${memoryClassMb}MB"
                                             files to loadMessage
                                         }
                                     }
