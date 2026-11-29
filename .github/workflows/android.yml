@@ -24,7 +24,7 @@ jobs:
         with:
           packages: platform-tools
       - name: Install Android platform
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;30.0.16248370" "cmake;3.22.1"
       - name: Download and verify NCNN Android Vulkan SDK
         shell: bash
         run: |
