@@ -50,7 +50,7 @@ object VobConversionEngine {
         val (width, height, x, y) = values
         if (width < 320 || height < 200 || x < 0 || y < 0) return null
         val sourceLine = sourceLog.lineSequence().firstOrNull { it.contains("Video:") }.orEmpty()
-        val sourceSize = Regex("""(\\d{3,5})x(\\d{3,5})""").find(sourceLine)
+        val sourceSize = Regex("""(\d{3,5})x(\d{3,5})""").find(sourceLine)
         val sourceWidth = sourceSize?.groupValues?.get(1)?.toIntOrNull()
         val sourceHeight = sourceSize?.groupValues?.get(2)?.toIntOrNull()
         if (sourceWidth != null && sourceHeight != null &&
