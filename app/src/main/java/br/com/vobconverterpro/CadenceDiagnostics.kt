@@ -74,7 +74,7 @@ internal object CadenceDiagnostics {
         return if (reports.isEmpty()) {
             "Análise idet inconclusiva: o FFmpeg não retornou estatísticas de campos suficientes."
         } else {
-            "Análise de entrelaçamento / possível combing: " + reports.joinToString(" | ")
+            "Análise de campos de vídeo: " + reports.joinToString(" | ")
         }
     }
 
