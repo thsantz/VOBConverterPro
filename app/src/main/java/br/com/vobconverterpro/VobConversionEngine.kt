@@ -37,7 +37,7 @@ object VobConversionEngine {
             // remains proportional and is converted back to source-frame coordinates.
             val probe = FFmpegKit.execute("-hide_banner -i ${quote(input.absolutePath)}").allLogsAsString.orEmpty()
             val videoLine = probe.lineSequence().firstOrNull { it.contains("Video:") }.orEmpty()
-            val sarMatch = Regex("""SAR\\s+(\\d+):(\\d+)""").find(videoLine)
+            val sarMatch = Regex("""SAR\s+(\d+):(\d+)""").find(videoLine)
             val sar = if (sarMatch != null) {
                 val numerator = sarMatch.groupValues[1].toDoubleOrNull() ?: 1.0
                 val denominator = sarMatch.groupValues[2].toDoubleOrNull() ?: 1.0
