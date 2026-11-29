@@ -752,39 +752,47 @@ private fun VobConverterApp() {
                                         val startSecond = (previewStartInput.toIntOrNull() ?: 0).coerceIn(0, 86400)
                                         val scale = upscaleFactor.removeSuffix("x").toIntOrNull() ?: 4
                                         status = "Preparando prévia de 15 segundos com Real-ESRGAN..."
-                                        val result = withContext(Dispatchers.IO) {
-                                            AiVideoUpscaleEngine.convert(
-                                                context = context,
-                                                uris = inputUris,
-                                                scale = scale,
-                                                videoBitrateKbps = kbps,
-                                                audioBitrateKbps = audioBitrate,
-                                                rateControlMode = rateControl,
-                                                previewDurationSeconds = 15,
-                                                previewStartSeconds = startSecond,
-                                                audioStreamIndex = selectedAudioIndex,
-                                                manualCrop = manualCrop,
-                                                detectedCrop = if (autoCropEnabled && aspectMode == "AUTO") detectedCrop else null,
-                                                aspectMode = aspectMode,
-                                                colorMode = colorMode,
-                                                fpsMode = fpsMode.name,
-                                                outputWidth = outputWidth.toIntOrNull() ?: 0,
-                                                outputHeight = outputHeight.toIntOrNull() ?: 0,
-                                                outputAspect = outputAspect,
-                                                onProgress = { processed, total, fps ->
-                                                    scope.launch {
-                                                        processedMs = processed.toLong()
-                                                        totalMs = total.toLong().coerceAtLeast(1L)
-                                                        progressFps = fps
-                                                        status = "Prévia IA: " +
-                                                            (processed * 100L / total.coerceAtLeast(1)).coerceIn(0L, 100L) +
-                                                            "% • $processed/$total quadros • %.2f FPS".format(java.util.Locale.US, fps)
-                                                    }
-                                                }
-                                            )
+                                        val result = try {
+                                            withContext(Dispatchers.IO) {
+                                                                                        AiVideoUpscaleEngine.convert(
+                                                                                            context = context,
+                                                                                            uris = inputUris,
+                                                                                            scale = scale,
+                                                                                            videoBitrateKbps = kbps,
+                                                                                            audioBitrateKbps = audioBitrate,
+                                                                                            rateControlMode = rateControl,
+                                                                                            previewDurationSeconds = 15,
+                                                                                            previewStartSeconds = startSecond,
+                                                                                            audioStreamIndex = selectedAudioIndex,
+                                                                                            manualCrop = manualCrop,
+                                                                                            detectedCrop = if (autoCropEnabled && aspectMode == "AUTO") detectedCrop else null,
+                                                                                            aspectMode = aspectMode,
+                                                                                            colorMode = colorMode,
+                                                                                            fpsMode = fpsMode.name,
+                                                                                            outputWidth = outputWidth.toIntOrNull() ?: 0,
+                                                                                            outputHeight = outputHeight.toIntOrNull() ?: 0,
+                                                                                            outputAspect = outputAspect,
+                                                                                            onProgress = { processed, total, fps ->
+                                                                                                scope.launch {
+                                                                                                    processedMs = processed.toLong()
+                                                                                                    totalMs = total.toLong().coerceAtLeast(1L)
+                                                                                                    progressFps = fps
+                                                                                                    status = "Prévia IA: " +
+                                                                                                        (processed * 100L / total.coerceAtLeast(1)).coerceIn(0L, 100L) +
+                                                                                                        "% • $processed/$total quadros • %.2f FPS".format(java.util.Locale.US, fps)
+                                                                                                }
+                                                                                            }
+                                                                                        )
+                                                                                    }
+                                        } catch (cancel: kotlinx.coroutines.CancellationException) {
+                                            throw cancel
+                                        } catch (error: Throwable) {
+                                            val details = "Falha inesperada na prévia: ${error.javaClass.name}\n${error.stackTraceToString().takeLast(12000)}"
+                                            ConversionResult(false, null, error.localizedMessage ?: error.javaClass.simpleName, diagnostics = details)
+                                        } finally {
+                                            previewingVideo = false
+                                            aiPreviewRunning = false
                                         }
-                                        previewingVideo = false
-                                        aiPreviewRunning = false
                                         lastOperationTechnicalLogs = result.diagnostics
                                         mediaInfo = result.mediaInfo
                                         if (result.success && result.outputFile != null) {
@@ -805,25 +813,33 @@ private fun VobConverterApp() {
                                 totalMs = 15_000L
                                 progressFps = 0.0
                                 status = "Gerando prévia de até 15 segundos com as configurações atuais..."
-                                val result = withContext(Dispatchers.IO) {
-                                    VobConversionEngine.convert(
-                                        context, inputUris, kbps, fpsMode.name, selectedAudioIndex,
-                                        audioBitrate, if (autoCropEnabled && aspectMode == "AUTO") detectedCrop else null,
-                                        rateControl, colorMode, aspectMode, manualCrop,
-                                        outputWidth.toIntOrNull() ?: 0, outputHeight.toIntOrNull() ?: 0, outputAspect,
-                                        onProgress = { processed, total, fps ->
-                                            scope.launch {
-                                                processedMs = processed
-                                                totalMs = total
-                                                progressFps = fps
-                                                status = "Gerando prévia: " + (processed * 100L / total.coerceAtLeast(1L)).coerceIn(0L, 100L) + "% • %.2f FPS".format(java.util.Locale.US, fps)
-                                            }
-                                        },
-                                        previewDurationSeconds = 15,
-                                        previewStartSeconds = (previewStartInput.toIntOrNull() ?: 0).coerceIn(0, 86400)
-                                    )
+                                val result = try {
+                                    withContext(Dispatchers.IO) {
+                                                                        VobConversionEngine.convert(
+                                                                            context, inputUris, kbps, fpsMode.name, selectedAudioIndex,
+                                                                            audioBitrate, if (autoCropEnabled && aspectMode == "AUTO") detectedCrop else null,
+                                                                            rateControl, colorMode, aspectMode, manualCrop,
+                                                                            outputWidth.toIntOrNull() ?: 0, outputHeight.toIntOrNull() ?: 0, outputAspect,
+                                                                            onProgress = { processed, total, fps ->
+                                                                                scope.launch {
+                                                                                    processedMs = processed
+                                                                                    totalMs = total
+                                                                                    progressFps = fps
+                                                                                    status = "Gerando prévia: " + (processed * 100L / total.coerceAtLeast(1L)).coerceIn(0L, 100L) + "% • %.2f FPS".format(java.util.Locale.US, fps)
+                                                                                }
+                                                                            },
+                                                                            previewDurationSeconds = 15,
+                                                                            previewStartSeconds = (previewStartInput.toIntOrNull() ?: 0).coerceIn(0, 86400)
+                                                                        )
+                                                                    }
+                                } catch (cancel: kotlinx.coroutines.CancellationException) {
+                                    throw cancel
+                                } catch (error: Throwable) {
+                                    val details = "Falha inesperada na prévia: ${error.javaClass.name}\n${error.stackTraceToString().takeLast(12000)}"
+                                    ConversionResult(false, null, error.localizedMessage ?: error.javaClass.simpleName, diagnostics = details)
+                                } finally {
+                                    previewingVideo = false
                                 }
-                                previewingVideo = false
                                 lastOperationTechnicalLogs = result.diagnostics
                                 mediaInfo = result.mediaInfo
                                 if (result.success && result.outputFile != null) {
