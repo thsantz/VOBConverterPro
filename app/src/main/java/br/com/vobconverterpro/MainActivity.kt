@@ -93,6 +93,11 @@ private fun VobConverterApp() {
                     recognized.map { it.third!!.groupValues[2].toInt() }.distinct().size != recognized.size -> {
                         sequenceNotice = "Atenção: existem partes VOB com numeração repetida. A ordem original foi mantida."
                     }
+                    recognized.map { it.third!!.groupValues[2].toInt() }.sorted().let { parts ->
+                        parts.first() != 1 || parts.zipWithNext().any { pair -> pair.second != pair.first + 1 }
+                    } -> {
+                        sequenceNotice = "Atenção: a sequência VOB parece incompleta (há partes ausentes). A ordem original foi mantida; confira os arquivos selecionados."
+                    }
                     else -> {
                         val ordered = namedUris.sortedBy { it.third!!.groupValues[2].toInt() }
                         orderedUris = ordered.map { it.first }
