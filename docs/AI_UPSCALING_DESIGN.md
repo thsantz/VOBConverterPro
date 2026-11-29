@@ -181,3 +181,13 @@ Foi adicionada uma API JNI de sessão para Android ARM64:
 A tela de upscale permite selecionar o par de arquivos local, copia os arquivos para cache privado (limite de 512 MB por arquivo) e oferece um teste com frame sintético 64×64. O teste só informa sucesso se a inferência retornar exatamente 256×256 RGB. Os arquivos precisam pertencer ao mesmo modelo NCNN; não são empacotados no APK. A API processa um frame isolado, ainda não está ligada à extração/recomposição do vídeo.
 
 Limites de memória no JNI: entrada RGB até 64 MiB e saída até 512 MiB; dimensões máximas de entrada 8192×8192. O fator desta API é fixo em 4x. O uso real em vídeo precisa de limites adaptativos de tile, cancelamento e testes em aparelho físico.
+
+
+## Atualização de implementação e validação (29/11/2026)
+
+- O instalador passou a oferecer dois pacotes NCNN oficiais: `realesrgan-x4plus` para cenas reais e `realesr-animevideov3` para animação. A seleção de perfil é capturada antes do download/carregamento em segundo plano.
+- A substituição dos arquivos extraídos usa movimentação atômica quando suportada e substituição segura como alternativa.
+- O perfil geral x4plus agora expõe somente 4x na interface. O modelo foi treinado para a arquitetura de ampliação x4; não se deve alterar a escala de saída do pós-processamento para simular um modelo 2x/3x. O perfil AnimeVideo-v3 mantém as opções 2x/3x/4x documentadas pelo upstream.
+- CI Android ARM64 concluído com sucesso no run `46279259797`, commit `7261ad45efd1d8727d46d79b3e0c90eb997bd33d`: testes unitários, build debug e upload do APK passaram. Artefato `VOBConverterPro-debug`, 35.346.230 bytes.
+- O commit seguinte `22f090a` restringe o perfil x4plus a 4x e está sob nova execução de CI. O APK do run anterior não inclui essa última alteração.
+- A compilação confirma integração/link do código NCNN e Real-ESRGAN, não confirma execução física da GPU, carregamento correto dos pesos ou qualidade da inferência. Os critérios de teste no Redmi Pad Pro e pipeline de vídeo continuam pendentes.
