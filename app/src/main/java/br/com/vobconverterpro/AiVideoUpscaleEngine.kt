@@ -127,10 +127,11 @@ object AiVideoUpscaleEngine {
             }
             if (colorMode == "BT709_FROM_BT601") inputFilters.add("scale=iw:ih:in_color_matrix=bt601:out_color_matrix=bt709")
             val extractionFilter = if (inputFilters.isEmpty()) "" else " -vf " + quote(inputFilters.joinToString(","))
-            val finalWidth = if (aspectMode == "OUTPUT_848_480") 848 else outputWidth
-            val finalHeight = if (aspectMode == "OUTPUT_848_480") 480 else outputHeight
-            require((finalWidth == 0 && finalHeight == 0) ||
-                (finalWidth in 160..7680 && finalHeight in 120..4320 && finalWidth % 2 == 0 && finalHeight % 2 == 0)) {
+            val requestedFinalWidth = if (aspectMode == "OUTPUT_848_480") 848 else outputWidth
+            val requestedFinalHeight = if (aspectMode == "OUTPUT_848_480") 480 else outputHeight
+            require((requestedFinalWidth == 0 && requestedFinalHeight == 0) ||
+                (requestedFinalWidth in 160..7680 && requestedFinalHeight in 120..4320 &&
+                    requestedFinalWidth % 2 == 0 && requestedFinalHeight % 2 == 0)) {
                 "Resolução final inválida. Use dimensões pares entre 160×120 e 7680×4320."
             }
             val fps = parseFps(videoLine)
@@ -166,6 +167,7 @@ object AiVideoUpscaleEngine {
             val estimatedFrames = targetFrames
             var processedFrames = 0
             var segmentIndex = 0
+            var resolvedOutputSize: AiOutputSize? = null
             val concatEntries = mutableListOf<String>()
 
             while (processedFrames < targetFrames) {
@@ -229,6 +231,11 @@ object AiVideoUpscaleEngine {
                         }
                         val outW = outWidth.toInt()
                         val outH = outHeight.toInt()
+                        if (resolvedOutputSize == null) {
+                            resolvedOutputSize = AiOutputResolution.resolve(
+                                outW, outH, requestedFinalWidth, requestedFinalHeight
+                            )
+                        }
                         // Rebuild the output Bitmap row-by-row instead of allocating
                         // another output-sized IntArray (4 bytes per output pixel).
                         val outBitmap = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
@@ -273,7 +280,10 @@ object AiVideoUpscaleEngine {
                         "-y -hide_banner -framerate $fps -start_number 1 -i " +
                             quote(File(enhanced, "frame_%08d.png").absolutePath) +
                             " -frames:v ${frames.size}" +
-                            (if (finalWidth > 0 && finalHeight > 0) " -vf scale=$finalWidth:$finalHeight:flags=lanczos,setsar=1" else "") +
+                            (resolvedOutputSize?.let { size ->
+                                " -vf scale=${size.width}:${size.height}:force_original_aspect_ratio=decrease:flags=lanczos," +
+                                    "pad=${size.width}:${size.height}:(ow-iw)/2:(oh-ih)/2,setsar=1"
+                            } ?: "") +
                             " -an -c:v $candidate " +
                             (if (rateControlMode == "CBR") {
                                 "-b:v ${videoBitrateKbps}k -minrate ${videoBitrateKbps}k -maxrate ${videoBitrateKbps}k -bufsize ${videoBitrateKbps * 2}k"

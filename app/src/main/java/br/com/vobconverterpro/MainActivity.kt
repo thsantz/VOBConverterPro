@@ -539,9 +539,14 @@ private fun VobConverterApp() {
                             if (aiModelProfile == "ANIME")
                                 "AnimeVideo-v3 é otimizado para animação e aceita saída 2x, 3x ou 4x."
                             else
-                                "O x4plus foi treinado para ampliação 4x; escalas menores exigiriam outro modelo específico.",
+                                "O x4plus usa inferência 4x; o vídeo final será limitado a no máximo 1080p.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.secondary
+                        )
+                        Text(
+                            "Limite temporário da saída IA: até 1920×1080 (16:9) ou 1440×1080 (4:3). Presets de 720p também são aceitos; resoluções maiores serão reduzidas automaticamente, sem esticar a imagem.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
@@ -687,7 +692,7 @@ private fun VobConverterApp() {
                         ) { Text(if (checkingNcnn) "VERIFICANDO NCNN..." else "DIAGNÓSTICO DO MOTOR DE IA") }
                         Text(ncnnStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                         if (aiUpscale) {
-                            Text("Saída selecionada: ${upscaleFactor}. O processamento de vídeo ainda está em integração; por enquanto, a conversão será bloqueada se esta opção estiver marcada.",
+                            Text("Fator interno do modelo: ${upscaleFactor}. A resolução do arquivo final fica limitada a 1080p.",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                         }
                     }
