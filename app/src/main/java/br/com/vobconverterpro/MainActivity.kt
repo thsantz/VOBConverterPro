@@ -62,13 +62,48 @@ private fun VobConverterApp() {
     var detectedCrop by remember { mutableStateOf<String?>(null) }
     var autoCropEnabled by remember { mutableStateOf(true) }
     var videoInspection by remember { mutableStateOf("") }
+    var sequenceNotice by remember { mutableStateOf("") }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) {
             uris.forEach { uri -> runCatching {
                 context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             } }
-            sources = uris
+            val namedUris = uris.mapIndexed { index, uri ->
+                val name = runCatching {
+                    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                        ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+                }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "VOB ${index + 1}"
+                Triple(uri, name, Regex("""^VTS_(\\d{2})_(\\d+)\\.VOB$""", RegexOption.IGNORE_CASE).matchEntire(name))
+            }
+            val recognized = namedUris.filter { it.third != null }
+            var orderedUris = uris
+            sequenceNotice = ""
+            if (uris.size > 1 && recognized.isNotEmpty()) {
+                when {
+                    recognized.size != namedUris.size -> {
+                        sequenceNotice = "Atenção: há nomes VTS misturados com arquivos sem padrão reconhecido. A ordem original foi mantida."
+                    }
+                    recognized.map { it.third!!.groupValues[1].uppercase() }.distinct().size > 1 -> {
+                        sequenceNotice = "Atenção: você selecionou partes de conjuntos VTS diferentes. A ordem original foi mantida; confira se pertencem ao mesmo título do DVD."
+                    }
+                    recognized.any { it.third!!.groupValues[2].toInt() == 0 } -> {
+                        sequenceNotice = "Atenção: o arquivo VTS_XX_0.VOB geralmente contém menus. A ordem original foi mantida para evitar misturá-lo ao filme."
+                    }
+                    recognized.map { it.third!!.groupValues[2].toInt() }.distinct().size != recognized.size -> {
+                        sequenceNotice = "Atenção: existem partes VOB com numeração repetida. A ordem original foi mantida."
+                    }
+                    else -> {
+                        val ordered = namedUris.sortedBy { it.third!!.groupValues[2].toInt() }
+                        orderedUris = ordered.map { it.first }
+                        sequenceNotice = "Partes do mesmo conjunto VTS identificadas e ordenadas automaticamente pelo número."
+                    }
+                }
+            }
+            sources = orderedUris
+            sourceName = namedUris
+                .let { if (orderedUris === uris) it else it.sortedBy { item -> item.third!!.groupValues[2].toInt() } }
+                .joinToString(" / ") { it.second }
             mediaInfo = ""
             audioTracks = emptyList()
             selectedAudioIndex = null
@@ -76,10 +111,10 @@ private fun VobConverterApp() {
             videoInspection = ""
             autoCropEnabled = true
             inspectingAudio = true
-            status = "Analisando faixas de áudio do DVD..."
+            status = if (sequenceNotice.isNotBlank()) "$sequenceNotice Analisando faixas de áudio..." else "Analisando faixas de áudio do DVD..."
             scope.launch {
                 val inspection = withContext(Dispatchers.IO) {
-                    runCatching { VobConversionEngine.inspectMedia(context, uris) }.getOrNull()
+                    runCatching { VobConversionEngine.inspectMedia(context, orderedUris) }.getOrNull()
                 }
                 val tracks = inspection?.audioTracks.orEmpty()
                 audioTracks = tracks
@@ -87,21 +122,12 @@ private fun VobConverterApp() {
                 videoInspection = inspection?.videoInfo.orEmpty()
                 selectedAudioIndex = tracks.firstOrNull()?.streamIndex
                 inspectingAudio = false
-                status = when {
-                    tracks.isEmpty() -> "Arquivos selecionados. Nenhuma faixa de áudio identificada; será usado áudio automático se disponível."
+                val audioStatus = when {
+                    tracks.isEmpty() -> "Nenhuma faixa de áudio identificada; será usado áudio automático se disponível."
                     tracks.size == 1 -> "Uma faixa de áudio identificada."
                     else -> "${tracks.size} faixas de áudio identificadas. Escolha a desejada."
                 }
-            }
-            val names = uris.mapIndexed { index, uri ->
-                runCatching {
-                    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                        ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
-                }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "VOB ${index + 1}"
-            }
-            sourceName = names.joinToString(" / ")
-            if (uris.size > 1) {
-                status = "Partes selecionadas. Analisando áudio; a ordem de seleção será mantida."
+                status = listOf(sequenceNotice, audioStatus).filter { it.isNotBlank() }.joinToString(" ")
             }
         }
     }
