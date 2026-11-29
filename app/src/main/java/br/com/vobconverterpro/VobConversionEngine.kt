@@ -218,7 +218,7 @@ object VobConversionEngine {
                 // Sample five separated portions so a single opening scene does not
                 // determine the cadence policy for an entire DVD title.
                 val durationMs = parseDurationMillis(probeText)
-                val sampleFractions = if (durationMs >= 45_000L) listOf(0.08, 0.28, 0.48, 0.68, 0.88) else listOf(0.0)
+                val sampleFractions = if (durationMs >= 45_000L) listOf(0.07, 0.21, 0.35, 0.50, 0.65, 0.79, 0.93) else listOf(0.0)
                 val sampleLogs = mutableListOf<String>()
                 sampleFractions.forEach { fraction ->
                     if (cancelRequested) throw CancellationException("Análise automática cancelada.")
@@ -234,26 +234,36 @@ object VobConversionEngine {
                 val progressiveHits = sampleLogs.count { detectInterlacing(it).first == false }
                 val sampleCount = sampleLogs.size
                 val strongMajority = if (sampleCount == 1) 1 else kotlin.math.ceil(sampleCount * 0.8).toInt()
+                val sampleReport = sampleLogs.mapIndexed { index, sample ->
+                    val cadence = if (ntscLike && detectTelecine(sample).first) "telecine/campos repetidos"
+                        else when (detectInterlacing(sample).first) {
+                            true -> "entrelaçado"
+                            false -> "progressivo"
+                            null -> "inconclusivo"
+                        }
+                    "${index + 1}: ${(sampleFractions[index] * 100).toInt()}% = $cadence"
+                }.joinToString(" | ")
+                mediaInfo += " • Relatório de análise (${sampleCount} trecho(s)): $sampleReport"
                 when {
                     ntscLike && telecineHits >= strongMajority -> {
                         filters.add("fieldmatch=order=auto:combmatch=full,decimate")
-                        mediaInfo += " • Detector multi-trecho: telecine 3:2 consistente em ${telecineHits}/${sampleCount} amostras; IVTC automático aplicado"
+                        mediaInfo += " • Cadência repetida compatível com telecine em ${telecineHits}/${sampleCount} amostras; IVTC automático aplicado"
                     }
                     interlaceHits >= strongMajority && telecineHits < strongMajority -> {
                         filters.add("bwdif=mode=send_field:parity=auto:deint=all")
-                        mediaInfo += " • Detector multi-trecho: entrelaçamento consistente em ${interlaceHits}/${sampleCount} amostras; bwdif com saída em campo aplicado"
+                        mediaInfo += " • Entrelaçamento consistente em ${interlaceHits}/${sampleCount} amostras; bwdif com saída em campo aplicado"
                     }
                     interlaceHits > 0 && telecineHits < strongMajority -> {
                         // Mixed titles can contain clean progressive scenes and combed interlaced scenes.
                         // Deinterlace only frames marked interlaced, preserving progressive frames and source FPS.
                         filters.add("bwdif=mode=send_frame:parity=auto:deint=interlaced")
-                        mediaInfo += " • Detector multi-trecho: conteúdo misto; entrelaçamento em ${interlaceHits}/${sampleCount} amostras. Bwdif adaptativo aplicado somente a quadros marcados como entrelaçados, preservando o FPS."
+                        mediaInfo += " • Conteúdo misto; entrelaçamento em ${interlaceHits}/${sampleCount} amostras. Bwdif adaptativo aplicado somente a quadros marcados como entrelaçados, preservando o FPS."
                     }
                     progressiveHits >= strongMajority && telecineHits == 0 -> {
-                        mediaInfo += " • Detector multi-trecho: progressivo em ${progressiveHits}/${sampleCount} amostras; nenhum filtro temporal aplicado"
+                        mediaInfo += " • Progressivo em ${progressiveHits}/${sampleCount} amostras; nenhum filtro temporal aplicado"
                     }
                     else -> {
-                        mediaInfo += " • Detector multi-trecho: conteúdo misto ou cadência incerta (telecine ${telecineHits}, entrelaçado ${interlaceHits}, progressivo ${progressiveHits} de ${sampleCount}); nenhum filtro automático aplicado para evitar alteração indevida"
+                        mediaInfo += " • Conteúdo misto ou cadência incerta (telecine ${telecineHits}, entrelaçado ${interlaceHits}, progressivo ${progressiveHits} de ${sampleCount}); nenhum filtro automático aplicado para evitar alteração indevida"
                     }
                 }
             }
