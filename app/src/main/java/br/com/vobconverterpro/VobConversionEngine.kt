@@ -1,6 +1,8 @@
 package br.com.vobconverterpro
 
 import android.content.Context
+import android.media.MediaCodecList
+import android.os.Build
 import android.net.Uri
 import com.arthenica.ffmpegkit.FFmpegKit
 import com.arthenica.ffmpegkit.FFmpegSession
@@ -417,8 +419,21 @@ object VobConversionEngine {
                 filters.add("scale=iw:ih:in_color_matrix=bt601:out_color_matrix=bt709")
             }
             val filter = if (filters.isEmpty()) "" else "-vf " + quote(filters.joinToString(","))
+            val sourceSize = Regex("""(\d{3,5})x(\d{3,5})""").find(videoLine)
+            val encoderWidth = if (finalOutputWidth > 0) finalOutputWidth else sourceSize?.groupValues?.get(1)?.toIntOrNull() ?: 0
+            val encoderHeight = if (finalOutputHeight > 0) finalOutputHeight else sourceSize?.groupValues?.get(2)?.toIntOrNull() ?: 0
+            val encoderFps = Regex("""([0-9]+(?:\.[0-9]+)?)\s+fps""").find(videoLine)
+                ?.groupValues?.get(1)?.toDoubleOrNull() ?: 30.0
+            val hardwareCheck = checkHardwareAvcSupport(
+                encoderWidth, encoderHeight, encoderFps, videoBitrateKbps
+            )
+            val encoderOrder = AvcEncoderSelector.order(availableEncoders, hardwareCheck.first)
+            diagnosticLog.appendLine("=== SELEÇÃO INTELIGENTE DE ENCODER ===")
+                .appendLine("Saída avaliada: ${encoderWidth}x${encoderHeight} @ ${encoderFps} fps • ${videoBitrateKbps} kbps")
+                .appendLine(hardwareCheck.second)
+                .appendLine("Ordem de tentativa: ${encoderOrder.joinToString()}")
             var lastError = ""
-            for (encoder in availableEncoders) {
+            for (encoder in encoderOrder) {
                 output.delete()
                 val rateOptions = if (rateControlMode == "CBR") {
                     listOf("-b:v ${videoBitrateKbps}k", "-minrate ${videoBitrateKbps}k", "-maxrate ${videoBitrateKbps}k", "-bufsize ${videoBitrateKbps * 2}k")
@@ -492,6 +507,49 @@ object VobConversionEngine {
             ConversionResult(false, null,
                 "Falha ao converter: " + (error.localizedMessage ?: error.javaClass.simpleName),
                 diagnostics = diagnosticLog.appendLine("\n=== EXCEÇÃO ===").appendLine(error.javaClass.name).appendLine(error.stackTraceToString().takeLast(8000)).toString().takeLast(30000))
+        }
+    }
+
+    /**
+     * Check Android's real AVC encoder capabilities before preferring MediaCodec.
+     * A failed or unavailable capability query never blocks conversion: software
+     * encoders are tried first and MediaCodec remains as a fallback.
+     */
+    private fun checkHardwareAvcSupport(
+        width: Int,
+        height: Int,
+        fps: Double,
+        bitrateKbps: Int
+    ): Pair<Boolean?, String> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return null to "Hardware AVC: capacidade detalhada indisponível nesta versão do Android."
+        }
+        if (width <= 0 || height <= 0 || fps <= 0.0) {
+            return null to "Hardware AVC: dimensões/FPS não identificados; usando ordem conservadora."
+        }
+        return try {
+            val candidates = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
+                .filter { it.isEncoder && it.isHardwareAccelerated }
+                .mapNotNull { info ->
+                    val type = info.supportedTypes.firstOrNull { it.equals("video/avc", ignoreCase = true) }
+                        ?: return@mapNotNull null
+                    val caps = info.getCapabilitiesForType(type).videoCapabilities
+                        ?: return@mapNotNull null
+                    val sizeAndRate = caps.areSizeAndRateSupported(width, height, fps)
+                    val bitrate = caps.bitrateRange.contains(bitrateKbps * 1000)
+                    Triple(info.name, sizeAndRate, bitrate)
+                }
+            val compatible = candidates.filter { it.second && it.third }
+            val detail = candidates.joinToString("; ") {
+                "${it.first}: resolução/FPS=${if (it.second) "sim" else "não"}, bitrate=${if (it.third) "sim" else "não"}"
+            }.ifBlank { "nenhum encoder AVC de hardware identificado" }
+            if (compatible.isNotEmpty()) {
+                true to "Hardware AVC compatível: ${compatible.joinToString { it.first }}. $detail"
+            } else {
+                false to "Nenhum encoder AVC de hardware confirmou suporte a ${width}x${height} @ ${fps} fps e ${bitrateKbps} kbps. $detail"
+            }
+        } catch (error: Exception) {
+            null to "Não foi possível consultar os recursos MediaCodec: ${error.localizedMessage ?: error.javaClass.simpleName}"
         }
     }
 
