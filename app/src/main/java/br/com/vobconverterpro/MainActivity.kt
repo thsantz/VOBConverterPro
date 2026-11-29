@@ -46,6 +46,8 @@ private fun VobConverterApp() {
     var status by remember { mutableStateOf("Adicione um arquivo VOB para começar.") }
     var mediaInfo by remember { mutableStateOf("") }
     var converting by remember { mutableStateOf(false) }
+    var processedMs by remember { mutableStateOf(0L) }
+    var totalMs by remember { mutableStateOf(0L) }
     var pendingOutput by remember { mutableStateOf<File?>(null) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -195,9 +197,21 @@ private fun VobConverterApp() {
                             aiUpscale -> status = "O upscale por IA ainda não está disponível. Desative essa opção para converter."
                             else -> scope.launch {
                                 converting = true
+                                processedMs = 0L
+                                totalMs = 0L
                                 status = "Preparando arquivo e iniciando FFmpeg..."
                                 val result = withContext(Dispatchers.IO) {
-                                    VobConversionEngine.convert(context, inputUris, kbps, fpsMode.name)
+                                    VobConversionEngine.convert(context, inputUris, kbps, fpsMode.name) { processed, total ->
+                                        scope.launch {
+                                            processedMs = processed
+                                            totalMs = total
+                                            status = if (total > 0L) {
+                                                "Convertendo: " + (processed * 100L / total).coerceIn(0L, 100L) + "% • " + (processed / 1000) + "s de " + (total / 1000) + "s"
+                                            } else {
+                                                "Convertendo • " + (processed / 1000) + "s processados"
+                                            }
+                                        }
+                                    }
                                 }
                                 converting = false
                                 mediaInfo = result.mediaInfo
@@ -216,6 +230,25 @@ private fun VobConverterApp() {
                 ) {
                     if (converting) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                     else Text("INICIAR CONVERSÃO")
+                }
+                if (converting) {
+                    if (totalMs > 0L) {
+                        LinearProgressIndicator(
+                            progress = { (processedMs.toFloat() / totalMs.toFloat()).coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    } else {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            status = "Cancelando conversão..."
+                            VobConversionEngine.cancelCurrent()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("CANCELAR CONVERSÃO")
+                    }
                 }
                 Text(status, style = MaterialTheme.typography.bodySmall)
                 if (mediaInfo.isNotBlank()) {
