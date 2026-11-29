@@ -53,6 +53,11 @@ private fun VobConverterApp() {
     var selectedAudioIndex by remember { mutableStateOf<Int?>(null) }
     var inspectingAudio by remember { mutableStateOf(false) }
     var audioExpanded by remember { mutableStateOf(false) }
+    var audioBitrate by remember { mutableStateOf(192) }
+    var audioBitrateExpanded by remember { mutableStateOf(false) }
+    var detectedCrop by remember { mutableStateOf<String?>(null) }
+    var autoCropEnabled by remember { mutableStateOf(true) }
+    var videoInspection by remember { mutableStateOf("") }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) {
@@ -63,13 +68,19 @@ private fun VobConverterApp() {
             mediaInfo = ""
             audioTracks = emptyList()
             selectedAudioIndex = null
+            detectedCrop = null
+            videoInspection = ""
+            autoCropEnabled = true
             inspectingAudio = true
             status = "Analisando faixas de áudio do DVD..."
             scope.launch {
-                val tracks = withContext(Dispatchers.IO) {
-                    runCatching { VobConversionEngine.inspectAudioTracks(context, uris) }.getOrDefault(emptyList())
+                val inspection = withContext(Dispatchers.IO) {
+                    runCatching { VobConversionEngine.inspectMedia(context, uris) }.getOrNull()
                 }
+                val tracks = inspection?.audioTracks.orEmpty()
                 audioTracks = tracks
+                detectedCrop = inspection?.crop
+                videoInspection = inspection?.videoInfo.orEmpty()
                 selectedAudioIndex = tracks.firstOrNull()?.streamIndex
                 inspectingAudio = false
                 status = when {
@@ -175,6 +186,52 @@ private fun VobConverterApp() {
                         }
                     }
                 }
+                Text("BITRATE DE ÁUDIO", style = MaterialTheme.typography.titleMedium)
+                ExposedDropdownMenuBox(expanded = audioBitrateExpanded, onExpandedChange = { audioBitrateExpanded = it }) {
+                    OutlinedTextField(
+                        value = "$audioBitrate kbps",
+                        onValueChange = {}, readOnly = true, label = { Text("AAC") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(audioBitrateExpanded) },
+                        modifier = Modifier.menuAnchor().fillMaxWidth()
+                    )
+                    ExposedDropdownMenu(expanded = audioBitrateExpanded, onDismissRequest = { audioBitrateExpanded = false }) {
+                        listOf(64, 96, 128, 160, 192, 224, 256, 320, 384, 448).forEach { value ->
+                            DropdownMenuItem(
+                                text = { Text("$value kbps") },
+                                onClick = { audioBitrate = value; audioBitrateExpanded = false }
+                            )
+                        }
+                    }
+                }
+                Text("DETECÇÃO DE LETTERBOX E ASPECTO", style = MaterialTheme.typography.titleMedium)
+                Card {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            when {
+                                inspectingAudio -> "Analisando barras pretas e proporção..."
+                                detectedCrop != null -> "Possível letterbox detectado • recorte: $detectedCrop"
+                                videoInspection.isNotBlank() -> "Nenhum recorte confiável detectado. O vídeo será mantido integralmente."
+                                else -> "Selecione um VOB para analisar o aspecto."
+                            },
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Aplicar recorte automático")
+                                Text("Remove as barras pretas detectadas antes da codificação.",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                            }
+                            Switch(
+                                checked = autoCropEnabled,
+                                onCheckedChange = { autoCropEnabled = it },
+                                enabled = detectedCrop != null
+                            )
+                        }
+                        if (videoInspection.isNotBlank()) {
+                            Text(videoInspection, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                        }
+                    }
+                }
                 Text("QUALIDADE DE VÍDEO", style = MaterialTheme.typography.titleMedium)
                 var expanded by remember { mutableStateOf(false) }
                 ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
@@ -249,7 +306,10 @@ private fun VobConverterApp() {
                                 totalMs = 0L
                                 status = "Preparando arquivo e iniciando FFmpeg..."
                                 val result = withContext(Dispatchers.IO) {
-                                    VobConversionEngine.convert(context, inputUris, kbps, fpsMode.name, selectedAudioIndex) { processed, total ->
+                                    VobConversionEngine.convert(
+                                        context, inputUris, kbps, fpsMode.name, selectedAudioIndex,
+                                        audioBitrate, if (autoCropEnabled) detectedCrop else null
+                                    ) { processed, total ->
                                         scope.launch {
                                             processedMs = processed
                                             totalMs = total
