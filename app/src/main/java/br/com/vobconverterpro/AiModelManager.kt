@@ -4,6 +4,8 @@ import android.content.Context
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileInputStream
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.zip.ZipInputStream
@@ -69,7 +71,7 @@ object AiModelManager {
         }
 
         try {
-            val found = extractModelPair(archive.readBytes(), directory)
+            val found = FileInputStream(archive).use { extractModelPair(it, directory) }
             check(found) {
                 "O pacote oficial não contém o par NCNN ${MODEL_BASE}.param/.bin esperado."
             }
@@ -86,11 +88,11 @@ object AiModelManager {
         return header.contains("7767517")
     }
 
-    private fun extractModelPair(zipBytes: ByteArray, destination: File, depth: Int = 0): Boolean {
+    private fun extractModelPair(source: InputStream, destination: File, depth: Int = 0): Boolean {
         require(depth <= 2) { "Pacote ZIP aninhado além do limite permitido." }
         var foundParam = false
         var foundWeights = false
-        ZipInputStream(ByteArrayInputStream(zipBytes)).use { zip ->
+        ZipInputStream(source).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
                 if (!entry.isDirectory) {
@@ -99,12 +101,14 @@ object AiModelManager {
                     if (lower == "$MODEL_BASE.param" || lower == "$MODEL_BASE.bin") {
                         val limit = if (lower.endsWith(".param")) 4L * 1024 * 1024 else MAX_MODEL_BYTES
                         val bytes = readLimited(zip, limit)
-                        val target = File(destination, name)
+                        val target = File(destination, "$name.tmp")
                         target.writeBytes(bytes)
+                        val finalTarget = File(destination, name)
+                        check(target.renameTo(finalTarget)) { "Não foi possível finalizar a instalação de $name." }
                         if (lower.endsWith(".param")) foundParam = true else foundWeights = true
                     } else if (lower.endsWith(".zip") && depth < 2) {
                         val nested = readLimited(zip, MAX_ARCHIVE_BYTES)
-                        if (extractModelPair(nested, destination, depth + 1)) {
+                        if (extractModelPair(ByteArrayInputStream(nested), destination, depth + 1)) {
                             foundParam = File(destination, "$MODEL_BASE.param").isFile
                             foundWeights = File(destination, "$MODEL_BASE.bin").isFile
                         }
