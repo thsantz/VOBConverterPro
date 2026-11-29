@@ -482,7 +482,7 @@ private fun VobConverterApp() {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text("Upscale por IA (em desenvolvimento)", style = MaterialTheme.typography.titleSmall)
-                                Text("A opção ficará disponível quando um modelo de IA real for integrado. Não será simulada por filtros convencionais.",
+                                Text("O núcleo de IA está sendo integrado. Para testar, use um par NCNN .param/.bin extraído da pasta models do pacote oficial Real-ESRGAN-ncnn-vulkan. Os dois arquivos precisam ter o mesmo nome-base.",
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                             }
                             Switch(checked = aiUpscale, onCheckedChange = { aiUpscale = it })
