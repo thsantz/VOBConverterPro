@@ -539,9 +539,9 @@ private fun VobConverterApp() {
                         }
                         Text(
                             if (aiModelProfile == "ANIME")
-                                "AnimeVideo-v3 é otimizado para animação. Você pode escolher saída 2x, 3x ou 4x."
+                                "AnimeVideo-v3 é otimizado para animação e restaura em 4x. Você escolhe a saída final 2x, 3x ou 4x; 2x/3x usam redução Lanczos."
                             else
-                                "Real-ESRGAN para filmes e cenas reais: escolha saída 2x, 3x ou 4x. A escala é aplicada pelo motor NCNN; a resolução final continua limitada a 1080p.",
+                                "Real-ESRGAN para filmes e cenas reais restaura em 4x. Escolha a saída final 2x, 3x ou 4x; 2x/3x usam redução Lanczos. A saída continua limitada a 1080p.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.secondary
                         )
@@ -610,7 +610,7 @@ private fun VobConverterApp() {
                                                 }
                                             }
                                             val loadMessage = AiUpscaleNative.initializeModel(
-                                                files.param.absolutePath, files.weights.absolutePath, 128, selectedScale
+                                                files.param.absolutePath, files.weights.absolutePath, 128, AiUpscaleNative.MODEL_INFERENCE_SCALE
                                             )
                                             files to loadMessage
                                         }
@@ -618,7 +618,7 @@ private fun VobConverterApp() {
                                     result.onSuccess { (files, message) ->
                                         ncnnStatus = message
                                         aiModelLoaded = message.contains("carregado com sucesso", ignoreCase = true)
-                                        if (aiModelLoaded) ncnnStatus += "\\nModelo instalado: ${files.param.name}"
+                                        if (aiModelLoaded) ncnnStatus += "\\nModelo instalado: ${files.param.name} • inferência 4x; saída final ${upscaleFactor}"
                                     }.onFailure {
                                         ncnnStatus = "Não foi possível instalar/carregar o modelo: ${it.localizedMessage ?: it.javaClass.simpleName}"
                                     }

@@ -19,6 +19,7 @@ object AiVideoUpscaleEngine {
     private const val CHUNK_FRAMES = 12
     private const val MIN_FREE_BYTES = 256L * 1024L * 1024L
     private const val MAX_OUTPUT_PIXELS = AiUpscaleLimits.MAX_OUTPUT_PIXELS
+    private const val MODEL_INFERENCE_SCALE = AiUpscaleNative.MODEL_INFERENCE_SCALE
     @Volatile private var cancelled = false
 
     fun cancel() {
@@ -66,7 +67,7 @@ object AiVideoUpscaleEngine {
 
         try {
             diagnosticLog.appendLine("Motor: Real-ESRGAN / NCNN")
-                .appendLine("Escala: ${scale}x • Bitrate: ${videoBitrateKbps} kbps")
+                .appendLine("Inferência Real-ESRGAN: ${MODEL_INFERENCE_SCALE}x • Saída final: ${scale}x • Bitrate: ${videoBitrateKbps} kbps")
                 .appendLine("Prévia: ${previewDurationSeconds}s a partir de ${previewStartSeconds}s")
                 .appendLine("Lote: ${CHUNK_FRAMES} quadros • Limite: ${MAX_OUTPUT_PIXELS} pixels")
             require(uris.isNotEmpty()) { "Selecione os arquivos VOB." }
@@ -244,7 +245,7 @@ object AiVideoUpscaleEngine {
                     val runtime = Runtime.getRuntime()
                     val usedHeapBytes = runtime.totalMemory() - runtime.freeMemory()
                     val availableHeapBytes = (runtime.maxMemory() - usedHeapBytes).coerceAtLeast(0L)
-                    AiUpscaleLimits.validate(width, height, scale, availableHeapBytes)?.let { error(it) }
+                    AiUpscaleLimits.validate(width, height, MODEL_INFERENCE_SCALE, availableHeapBytes)?.let { error(it) }
 
                     val bitmap = BitmapFactory.decodeFile(frame.absolutePath)
                         ?: error("Falha ao decodificar quadro " + (processedFrames + localIndex + 1) + ".")
@@ -267,12 +268,12 @@ object AiVideoUpscaleEngine {
                         val result = AiUpscaleNative.upscaleRgbFrame(rgb, width, height)
                             ?: run {
                                 val nativeError = AiUpscaleNative.lastUpscaleError()
-                                recordStage("ERRO DE INFERÊNCIA", "Quadro: ${processedFrames + localIndex + 1} • Dimensão: ${width}x$height • Escala: ${scale}x\n$nativeError")
+                                recordStage("ERRO DE INFERÊNCIA", "Quadro: ${processedFrames + localIndex + 1} • Dimensão: ${width}x$height • Inferência: ${MODEL_INFERENCE_SCALE}x • Saída final: ${scale}x\n$nativeError")
                                 error("Inferência IA falhou no quadro " + (processedFrames + localIndex + 1) +
                                     ": " + nativeError)
                             }
-                        val outWidth = width.toLong() * scale
-                        val outHeight = height.toLong() * scale
+                        val outWidth = width.toLong() * MODEL_INFERENCE_SCALE
+                        val outHeight = height.toLong() * MODEL_INFERENCE_SCALE
                         val outputPixels = outWidth * outHeight
                         require(outputPixels in 1..MAX_OUTPUT_PIXELS) {
                             "Quadro ampliado excede o limite seguro de memória."
@@ -284,7 +285,10 @@ object AiVideoUpscaleEngine {
                         val outH = outHeight.toInt()
                         if (resolvedOutputSize == null) {
                             resolvedOutputSize = AiOutputResolution.resolve(
-                                outW, outH, requestedFinalWidth, requestedFinalHeight
+                                (width.toLong() * scale).toInt(),
+                                (height.toLong() * scale).toInt(),
+                                requestedFinalWidth,
+                                requestedFinalHeight
                             )
                         }
                         // Rebuild the output Bitmap row-by-row instead of allocating
