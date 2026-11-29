@@ -44,6 +44,23 @@ class CadenceDiagnosticsTest {
     }
 
     @Test
+    fun fieldInspectionIncludesFrameClassificationChangesInsideEachSample() {
+        val repeated = List(90) { "neither" }
+        val classifications = List(45) { "progressive" } + List(45) { "tff" }
+        val log = buildString {
+            appendLine("Multi frame detection: TFF: 45 BFF: 0 Progressive: 45 Undetermined: 0")
+            repeated.forEach { appendLine("lavfi.idet.repeated.current_frame=$it") }
+            classifications.forEach { appendLine("lavfi.idet.single.current_frame=$it") }
+        }
+        val report = CadenceDiagnostics.summarizeFieldInspection(listOf(log), listOf(95.0))
+        assertTrue(report.contains("posição 01:35"))
+        assertTrue(report.contains("classificação por quadro"))
+        assertTrue(report.contains("1ª 0% entrelaçados"))
+        assertTrue(report.contains("2ª 100% entrelaçados"))
+        assertTrue(report.contains("variação relevante entre janelas"))
+    }
+
+    @Test
     fun fieldInspectionDoesNotCallUndeterminedFramesProgressive() {
         val log = """
             Multi frame detection: TFF: 4 BFF: 2 Progressive: 8 Undetermined: 106

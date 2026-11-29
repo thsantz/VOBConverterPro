@@ -89,7 +89,11 @@ object VobConversionEngine {
                 )
             }
             val crop = detectStableCrop(cropSamples, log)
-            val fieldFractions = if (durationMs >= 45_000L) listOf(0.15, 0.50, 0.85) else listOf(0.0)
+            val fieldFractions = when {
+                durationMs >= 180_000L -> listOf(0.10, 0.30, 0.50, 0.70, 0.90)
+                durationMs >= 45_000L -> listOf(0.15, 0.50, 0.85)
+                else -> listOf(0.0)
+            }
             val fieldSamples = fieldFractions.map { fraction ->
                 val seekSeconds = durationMs * fraction / 1000.0
                 val seek = if (seekSeconds > 0.0) "-ss ${String.format(java.util.Locale.US, "%.3f", seekSeconds)} " else ""

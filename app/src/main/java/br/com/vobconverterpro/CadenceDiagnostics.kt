@@ -69,8 +69,9 @@ internal object CadenceDiagnostics {
             }
             val percentage = if (classified > 0) (ratio * 100).roundToInt() else 0
             val repeated = summarizeRepeatedFieldSequence(log)
+            val frameClassification = summarizeFrameClassification(log)
             val timestamp = sampleTimesSeconds.getOrNull(index)?.let { " • posição ${formatInspectionTimestamp(it)}" }.orEmpty()
-            "Trecho ${index + 1}$timestamp: $diagnosis • ${percentage}% TFF/BFF entre quadros classificados (TFF $tff, BFF $bff, progressivos $progressive, indeterminados $undetermined) • $repeated"
+            "Trecho ${index + 1}$timestamp: $diagnosis • ${percentage}% TFF/BFF entre quadros classificados (TFF $tff, BFF $bff, progressivos $progressive, indeterminados $undetermined) • $repeated • $frameClassification"
         }
         return if (reports.isEmpty()) {
             "Análise idet inconclusiva: o FFmpeg não retornou estatísticas de campos suficientes."
