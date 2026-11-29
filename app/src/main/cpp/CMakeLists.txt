@@ -4,7 +4,7 @@ project(ai_upscale_native LANGUAGES CXX)
 add_library(ai_upscale_native SHARED native-lib.cpp vulkan-probe.cpp)
 target_compile_features(ai_upscale_native PRIVATE cxx_std_17)
 # The JNI bridge catches allocation and inference exceptions; NCNN itself remains built with its upstream flags.
-set_property(TARGET ai_upscale_native APPEND_STRING PROPERTY COMPILE_FLAGS " -fexceptions")
+target_compile_options(ai_upscale_native PRIVATE -fexceptions)
 
 find_library(dl-lib dl)
 find_library(vulkan-lib vulkan)
@@ -19,6 +19,14 @@ if(NOT EXISTS "${ncnn_DIR}/ncnnConfig.cmake")
     message(FATAL_ERROR "NCNN CMake package missing: ${ncnn_DIR}/ncnnConfig.cmake")
 endif()
 find_package(ncnn CONFIG REQUIRED NO_DEFAULT_PATH)
+# The packaged NCNN target propagates -fno-exceptions to consumers. Remove only
+# that inherited flag so the JNI boundary can catch allocation/inference errors.
+get_target_property(NCNN_CONSUMER_OPTIONS ncnn INTERFACE_COMPILE_OPTIONS)
+if(NCNN_CONSUMER_OPTIONS)
+    list(FILTER NCNN_CONSUMER_OPTIONS EXCLUDE REGEX "^-fno-exceptions$")
+    set_target_properties(ncnn PROPERTIES INTERFACE_COMPILE_OPTIONS "${NCNN_CONSUMER_OPTIONS}")
+endif()
+
 set(NCNN_INCLUDE_DIR "${NCNN_ROOT}/include/ncnn")
 if(NOT EXISTS "${NCNN_INCLUDE_DIR}/gpu.h")
     message(FATAL_ERROR "NCNN headers missing from ${NCNN_INCLUDE_DIR}")
