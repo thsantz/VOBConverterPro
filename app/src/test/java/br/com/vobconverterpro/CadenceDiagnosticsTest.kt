@@ -35,6 +35,15 @@ class CadenceDiagnosticsTest {
     }
 
     @Test
+    fun constantSequenceDoesNotProduceFalsePeriodicity() {
+        val result = CadenceDiagnostics.summarizeRepeatedFieldSequence(
+            logFor(List(90) { "neither" })
+        )
+        assertFalse(result.contains("periodicidade aproximada"))
+        assertTrue(result.contains("sem periodicidade curta consistente"))
+    }
+
+    @Test
     fun alternatingSyntheticSequenceReportsShortPeriod() {
         val sequence = List(60) { if (it % 2 == 0) "top" else "bottom" }
         val result = CadenceDiagnostics.summarizeRepeatedFieldSequence(logFor(sequence))
