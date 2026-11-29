@@ -522,6 +522,9 @@ private fun VobConverterApp() {
                                 } else if (!modelParamName.endsWith(".param", ignoreCase = true) ||
                                            !modelBinName.endsWith(".bin", ignoreCase = true)) {
                                     ncnnStatus = "Extensões incorretas: selecione um arquivo .param e o .bin correspondente do mesmo modelo NCNN."
+                                } else if (!modelParamName.substringBeforeLast('.').equals(
+                                        modelBinName.substringBeforeLast('.'), ignoreCase = true)) {
+                                    ncnnStatus = "Os nomes-base dos arquivos não coincidem. Escolha o .param e o .bin do mesmo modelo."
                                 } else {
                                     loadingAiModel = true
                                     aiModelLoaded = false
