@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
@@ -86,6 +87,13 @@ private fun VobConverterApp() {
     var previewVideoFile by remember { mutableStateOf<File?>(null) }
     var showVideoPreview by remember { mutableStateOf(false) }
     var previewVideoView by remember { mutableStateOf<VideoView?>(null) }
+    var showPreviewComparison by remember { mutableStateOf(false) }
+    var comparisonLoading by remember { mutableStateOf(false) }
+    var comparisonOriginal by remember { mutableStateOf<Bitmap?>(null) }
+    var comparisonProcessed by remember { mutableStateOf<Bitmap?>(null) }
+    var comparisonOriginalFile by remember { mutableStateOf<File?>(null) }
+    var comparisonProcessedFile by remember { mutableStateOf<File?>(null) }
+    var comparisonError by remember { mutableStateOf("") }
     var processedMs by remember { mutableStateOf(0L) }
     var totalMs by remember { mutableStateOf(0L) }
     var pendingOutput by remember { mutableStateOf<File?>(null) }
@@ -870,6 +878,56 @@ private fun VobConverterApp() {
                             },
                             update = { }
                         )
+                        OutlinedButton(
+                            onClick = {
+                                val selectedUris = sources
+                                val selectedSecond = (previewStartInput.toIntOrNull() ?: 0).coerceAtLeast(0)
+                                val processedFile = previewVideoFile
+                                if (selectedUris.isNotEmpty() && processedFile != null && !comparisonLoading) {
+                                    previewVideoView?.pause()
+                                    comparisonLoading = true
+                                    comparisonError = ""
+                                    scope.launch {
+                                        val result = withContext(Dispatchers.IO) {
+                                            var originalFile: File? = null
+                                            var processedFrameFile: File? = null
+                                            try {
+                                                originalFile = VobConversionEngine.createPreviewFrame(context, selectedUris, selectedSecond)
+                                                processedFrameFile = VobConversionEngine.createProcessedPreviewFrame(context, processedFile)
+                                                val originalBitmap = decodeComparisonBitmap(originalFile)
+                                                    ?: error("Não foi possível abrir o quadro original.")
+                                                val processedBitmap = decodeComparisonBitmap(processedFrameFile)
+                                                    ?: error("Não foi possível abrir o quadro processado.")
+                                                Triple(originalFile, processedFrameFile, originalBitmap to processedBitmap)
+                                            } catch (error: Exception) {
+                                                originalFile?.delete()
+                                                processedFrameFile?.delete()
+                                                throw error
+                                            }
+                                        }
+                                        comparisonLoading = false
+                                        result.onSuccess { (originalFile, processedFrameFile, bitmaps) ->
+                                            comparisonOriginalFile = originalFile
+                                            comparisonProcessedFile = processedFrameFile
+                                            comparisonOriginal = bitmaps.first
+                                            comparisonProcessed = bitmaps.second
+                                            showPreviewComparison = true
+                                        }.onFailure { error ->
+                                            comparisonError = error.localizedMessage ?: "Falha ao gerar comparação."
+                                            previewVideoView?.start()
+                                        }
+                                    }
+                                }
+                            },
+                            enabled = !comparisonLoading,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            if (comparisonLoading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            else Text("COMPARAR ORIGINAL × PROCESSADO")
+                        }
+                        if (comparisonError.isNotBlank()) {
+                            Text(comparisonError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                 },
                 confirmButton = {
@@ -880,6 +938,65 @@ private fun VobConverterApp() {
                         previewVideoFile?.delete()
                         previewVideoFile = null
                     }) { Text("FECHAR PRÉVIA") }
+                }
+            )
+        }
+        if (showPreviewComparison && comparisonOriginal != null && comparisonProcessed != null) {
+            AlertDialog(
+                onDismissRequest = {
+                    showPreviewComparison = false
+                    comparisonOriginalFile?.delete()
+                    comparisonProcessedFile?.delete()
+                    comparisonOriginalFile = null
+                    comparisonProcessedFile = null
+                    comparisonOriginal?.recycle()
+                    comparisonProcessed?.recycle()
+                    comparisonOriginal = null
+                    comparisonProcessed = null
+                    previewVideoView?.start()
+                },
+                title = { Text("Comparação visual • mesmo trecho") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Quadro original da fonte e primeiro quadro da prévia processada. As imagens são reduzidas para economizar memória.")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("ORIGINAL", style = MaterialTheme.typography.labelMedium)
+                                Image(
+                                    bitmap = comparisonOriginal!!.asImageBitmap(),
+                                    contentDescription = "Quadro original do VOB",
+                                    modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+                                    contentScale = ContentScale.Fit
+                                )
+                            }
+                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("PROCESSADO", style = MaterialTheme.typography.labelMedium)
+                                Image(
+                                    bitmap = comparisonProcessed!!.asImageBitmap(),
+                                    contentDescription = "Quadro processado da prévia MP4",
+                                    modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+                                    contentScale = ContentScale.Fit
+                                )
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showPreviewComparison = false
+                        comparisonOriginalFile?.delete()
+                        comparisonProcessedFile?.delete()
+                        comparisonOriginalFile = null
+                        comparisonProcessedFile = null
+                        comparisonOriginal?.recycle()
+                        comparisonProcessed?.recycle()
+                        comparisonOriginal = null
+                        comparisonProcessed = null
+                        previewVideoView?.start()
+                    }) { Text("VOLTAR À PRÉVIA") }
                 }
             )
         }
@@ -1026,4 +1143,21 @@ private fun buildConversionDiagnosticReport(
         appendLine("=== LOG TÉCNICO DO FFMPEG ===")
         appendLine(ffmpegDetails.ifBlank { "O FFmpeg não retornou detalhes adicionais." })
     }
+}
+
+private fun decodeComparisonBitmap(file: File): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(file.absolutePath, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    var sampleSize = 1
+    while (bounds.outWidth / sampleSize > 900 || bounds.outHeight / sampleSize > 900) {
+        sampleSize *= 2
+    }
+    return BitmapFactory.decodeFile(
+        file.absolutePath,
+        BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = Bitmap.Config.RGB_565
+        }
+    )
 }
