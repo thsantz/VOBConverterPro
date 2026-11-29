@@ -15,7 +15,7 @@ A primeira integração do motor FFmpeg foi enviada ao branch `main`. A interfac
 
 ## Recursos conectados nesta etapa
 
-- Seleção de um ou vários arquivos VOB pelo seletor Android; as partes selecionadas são concatenadas na ordem escolhida e devem pertencer ao mesmo conjunto/título do DVD.
+- Seleção de um ou vários arquivos VOB pelo seletor Android. Quando todos os nomes seguem o padrão `VTS_nn_parte.VOB`, o app ordena automaticamente as partes pelo número, desde que pertençam ao mesmo conjunto. Se detectar conjuntos VTS diferentes, nomes misturados, numeração repetida ou arquivos `_0.VOB` (normalmente menus), mantém a ordem original e exibe um alerta.
 - Inspeção das faixas de áudio detectadas e seleção da faixa desejada antes da conversão; opção automática usa a primeira faixa disponível.
 - Leitura inicial dos metadados da fonte via FFmpeg: duração, codec, resolução, FPS e indicação de ordem dos campos quando informada; os dados são exibidos na tela após a análise.
 - Bitrates de vídeo predefinidos de 2 a 16 Mbps e valor personalizado (500–50000 kbps).
@@ -38,7 +38,7 @@ A primeira integração do motor FFmpeg foi enviada ao branch `main`. A interfac
 - O motor consulta a tabela de encoders do FFmpeg e tenta, em ordem, os encoders H.264 anunciados (`h264_mediacodec`, `libopenh264` e `libx264`). A disponibilidade na compilação não garante que o encoder funcione no aparelho; a validação em dispositivos reais continua pendente.
 - IVTC deve ser usado somente em NTSC telecinado. Não aplicar em PAL 25 fps ou vídeo entrelaçado real.
 - A seleção de áudio usa os índices de stream reportados pelo diagnóstico do FFmpeg. A análise depende do formato dos logs e precisa ser validada com VOBs de diferentes DVDs.
-- As partes VOB são concatenadas na ordem selecionada; não misture títulos/conjuntos diferentes nem selecione fora de ordem. A ordenação automática ainda não foi implementada.
+- A ordenação automática depende dos nomes padrão `VTS_nn_parte.VOB`. Arquivos renomeados ou com nomenclatura diferente mantêm a ordem escolhida no seletor. A detecção de conjuntos diferentes é baseada no nome; confira sempre se as partes pertencem ao mesmo título do DVD.
 - Legendas DVD (subpicture/VobSub) ainda não são exportadas. MP4 não oferece suporte universal às legendas bitmap de DVD; será necessário definir uma estratégia de extração/conversão.
 - A conversão BT.601 → BT.709 deve ser usada em fontes DVD cuja matriz de entrada seja BT.601/SMPTE 170M. Não a aplique em material que já esteja em BT.709; confira a sinalização e a aparência em uma amostra curta.
 - A detecção automática usa cinco amostras temporais distribuídas pelo vídeo (`idet`), com até 180 quadros por trecho. Exige concordância de pelo menos 80% para aplicar IVTC ou desentrelaçamento global; em conteúdo misto ou inconclusivo, não aplica filtro temporal automaticamente para evitar danificar cenas progressivas. A identificação de telecine 3:2 é heurística baseada em campos repetidos e restrita a NTSC 720×480/29,97; ruído, telecine irregular ou cadência variável podem gerar resultado inconclusivo ou classificação incorreta. Confira o resultado visualmente; os modos IVTC e desentrelaçamento manuais continuam disponíveis.
