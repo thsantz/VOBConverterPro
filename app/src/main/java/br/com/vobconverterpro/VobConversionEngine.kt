@@ -390,7 +390,10 @@ object VobConversionEngine {
                 ).filter { it.isNotBlank() }.joinToString(" ")
                 diagnosticLog.appendLine("\n=== TENTATIVA COM $encoder ===")
                     .appendLine("Comando: " + command.replace(input.absolutePath, "<ARQUIVO_VOB_TEMPORARIO>").replace(output.absolutePath, "<MP4_TEMPORARIO>"))
-                val totalDurationMs = parseDurationMillis(probeText)
+                val sourceDurationMs = parseDurationMillis(probeText)
+                val totalDurationMs = if (previewDurationSeconds > 0 && sourceDurationMs > 0L) {
+                    minOf(previewDurationSeconds * 1000L, sourceDurationMs)
+                } else sourceDurationMs
                 val session = executeAsync(command, totalDurationMs, onProgress)
                 if (ReturnCode.isSuccess(session.returnCode) && output.exists() && output.length() > 0L) {
                     val outputProbe = FFmpegKit.execute("-hide_banner -i ${quote(output.absolutePath)}").allLogsAsString.orEmpty()
