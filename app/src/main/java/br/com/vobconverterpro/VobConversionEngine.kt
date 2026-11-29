@@ -210,6 +210,7 @@ object VobConversionEngine {
         outputHeight: Int = 0,
         outputAspect: String = "SOURCE",
         previewDurationSeconds: Int = 0,
+        previewStartSeconds: Int = 0,
         onProgress: (processedMs: Long, totalMs: Long) -> Unit = { _, _ -> }
     ): ConversionResult {
         cancelRequested = false
@@ -385,7 +386,7 @@ object VobConversionEngine {
                     "-map 0:v:0", if (audioStreamIndex == null) "-map 0:a:0?" else "-map 0:$audioStreamIndex?", "-c:v $encoder",
                     rateOptions.joinToString(" "), "-pix_fmt yuv420p", colorMetadata, filter,
                     "-c:a aac", "-b:a ${audioBitrateKbps}k", "-map_metadata 0", "-movflags +faststart",
-                    if (previewDurationSeconds in 1..300) "-t $previewDurationSeconds" else "",
+                    if (previewDurationSeconds in 1..300) "-ss ${previewStartSeconds.coerceAtLeast(0)} -t $previewDurationSeconds" else "",
                     quote(output.absolutePath)
                 ).filter { it.isNotBlank() }.joinToString(" ")
                 diagnosticLog.appendLine("\n=== TENTATIVA COM $encoder ===")
