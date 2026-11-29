@@ -205,13 +205,21 @@ object AiVideoUpscaleEngine {
                 }
                 val frames = decoded.listFiles()?.filter { it.isFile && it.extension.equals("png", true) }
                     ?.sortedBy { it.name }.orEmpty()
-                AiChunkValidation.frameCountError(framesToExtract, frames.size, segmentIndex + 1)?.let { message ->
+                AiChunkValidation.frameCountError(
+                    framesToExtract,
+                    frames.size,
+                    segmentIndex + 1,
+                    allowOneFrameShort = processedFrames + framesToExtract >= targetFrames
+                )?.let { message ->
                     recordStage(
                         "CONTAGEM INCORRETA DE QUADROS NO LOTE ${segmentIndex + 1}",
                         "Esperados: $framesToExtract • Extraídos: ${frames.size}\n$message\n" +
                             extract.allLogsAsString.orEmpty()
                     )
                     error(message)
+                }
+                if (frames.size < framesToExtract) {
+                    diagnosticLog.appendLine("AVISO: lote final com um quadro a menos (${frames.size}/$framesToExtract); diferença limitada ao arredondamento da duração.")
                 }
                 diagnosticLog.appendLine("Lote ${segmentIndex + 1}: ${frames.size}/$framesToExtract quadros extraídos.")
 

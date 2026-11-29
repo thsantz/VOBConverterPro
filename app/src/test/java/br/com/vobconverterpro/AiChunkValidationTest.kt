@@ -24,6 +24,18 @@ class AiChunkValidationTest {
     }
 
     @Test
+    fun allowsOneMissingFrameOnlyWhenFinalBatchToleranceIsExplicit() {
+        assertNull(AiChunkValidation.frameCountError(12, 11, 3, allowOneFrameShort = true))
+        assertNotNull(AiChunkValidation.frameCountError(12, 11, 2))
+        assertNotNull(AiChunkValidation.frameCountError(12, 10, 3, allowOneFrameShort = true))
+    }
+
+    @Test
+    fun rejectsMoreFramesThanRequested() {
+        assertNotNull(AiChunkValidation.frameCountError(12, 13, 1, allowOneFrameShort = true))
+    }
+
+    @Test
     fun rejectsEmptyBatchInsteadOfSilentlyEnding() {
         assertEquals(
             "Lote 1 incompleto: eram esperados 12 quadros, mas foram extraídos 0. A conversão foi interrompida para evitar saltos na sequência.",
