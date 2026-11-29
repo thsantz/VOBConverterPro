@@ -591,7 +591,20 @@ private fun VobConverterApp() {
                                             val scale = AiUpscaleNative.currentScale()
                                             val expectedSide = 64 * scale
                                             if (output?.size == expectedSide * expectedSide * 3) {
-                                                "Inferência concluída: frame 64×64 gerou saída RGB ${expectedSide}×${expectedSide} (${scale}x)."
+                                                var minValue = 255
+                                                var maxValue = 0
+                                                var nonZeroSamples = 0
+                                                for (index in output.indices step 97) {
+                                                    val value = output[index].toInt() and 0xFF
+                                                    minValue = minOf(minValue, value)
+                                                    maxValue = maxOf(maxValue, value)
+                                                    if (value != 0) nonZeroSamples++
+                                                }
+                                                if (maxValue - minValue >= 8 && nonZeroSamples > 8) {
+                                                    "Inferência concluída: frame 64×64 gerou saída RGB ${expectedSide}×${expectedSide} (${scale}x), com variação de pixels verificada."
+                                                } else {
+                                                    "O motor devolveu o tamanho esperado, mas a imagem de teste parece vazia ou uniforme. Verifique o driver Vulkan e os arquivos do modelo."
+                                                }
                                             } else AiUpscaleNative.lastUpscaleError()
                                         }
                                         ncnnStatus = result
