@@ -34,6 +34,36 @@ class CadenceDiagnosticsTest {
         sequence.joinToString("\n") { "lavfi.idet.repeated.current_frame=" + it }
 
     @Test
+    fun fieldInspectionFlagsPotentialCombingWhenInterlacedFramesDominate() {
+        val log = """
+            Multi frame detection: TFF: 80 BFF: 10 Progressive: 10 Undetermined: 20
+        """.trimIndent()
+        val report = CadenceDiagnostics.summarizeFieldInspection(listOf(log))
+        assertTrue(report.contains("possível combing"))
+        assertTrue(report.contains("TFF 80"))
+    }
+
+    @Test
+    fun fieldInspectionDoesNotCallUndeterminedFramesProgressive() {
+        val log = """
+            Multi frame detection: TFF: 4 BFF: 2 Progressive: 8 Undetermined: 106
+        """.trimIndent()
+        val report = CadenceDiagnostics.summarizeFieldInspection(listOf(log))
+        assertTrue(report.contains("classificação insuficiente"))
+        assertFalse(report.contains("predominantemente progressivo"))
+    }
+
+    @Test
+    fun fieldInspectionReportsProgressiveSourceConservatively() {
+        val log = """
+            Multi frame detection: TFF: 0 BFF: 0 Progressive: 100 Undetermined: 10
+        """.trimIndent()
+        val report = CadenceDiagnostics.summarizeFieldInspection(listOf(log))
+        assertTrue(report.contains("predominantemente progressivo"))
+        assertFalse(report.contains("possível combing"))
+    }
+
+    @Test
     fun shortSequenceIsMarkedUnavailable() {
         val result = CadenceDiagnostics.summarizeRepeatedFieldSequence(
             logFor(List(12) { "neither" })
