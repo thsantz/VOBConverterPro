@@ -62,7 +62,7 @@ private fun VobConverterApp() {
     var sourceName by remember { mutableStateOf("Nenhum arquivo selecionado") }
     var bitrate by remember { mutableStateOf("6000") }
     var customBitrate by remember { mutableStateOf("6000") }
-    var rateControl by remember { mutableStateOf("VBR") }
+    var rateControl by remember { mutableStateOf("CBR") }
     var rateControlExpanded by remember { mutableStateOf(false) }
     var colorMode by remember { mutableStateOf("BT709_FROM_BT601") }
     var colorModeExpanded by remember { mutableStateOf(false) }
@@ -120,6 +120,8 @@ private fun VobConverterApp() {
     var cropCanvasWidth by remember { mutableIntStateOf(0) }
     var cropCanvasHeight by remember { mutableIntStateOf(0) }
     var manualCrop by remember { mutableStateOf<String?>(null) }
+    var outputPreset by remember { mutableStateOf("SOURCE") }
+    var outputPresetExpanded by remember { mutableStateOf(false) }
     var outputWidth by remember { mutableStateOf("") }
     var outputHeight by remember { mutableStateOf("") }
     var outputAspect by remember { mutableStateOf("SOURCE") }
@@ -341,6 +343,44 @@ private fun VobConverterApp() {
                     }
                 }
                 Text("FORMATO E RESOLUÇÃO DE SAÍDA", style = MaterialTheme.typography.titleMedium)
+                ExposedDropdownMenuBox(expanded = outputPresetExpanded, onExpandedChange = { outputPresetExpanded = it }) {
+                    OutlinedTextField(
+                        value = when (outputPreset) {
+                            "720P_16_9" -> "720p • 1280×720 • 16:9"
+                            "720P_4_3" -> "720p • 960×720 • 4:3"
+                            "1080P_16_9" -> "1080p • 1920×1080 • 16:9"
+                            "1080P_4_3" -> "1080p • 1440×1080 • 4:3"
+                            "CUSTOM" -> "Personalizada"
+                            else -> "Original da fonte"
+                        },
+                        onValueChange = {}, readOnly = true, label = { Text("Resolução predefinida") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(outputPresetExpanded) },
+                        modifier = Modifier.menuAnchor().fillMaxWidth()
+                    )
+                    ExposedDropdownMenu(expanded = outputPresetExpanded, onDismissRequest = { outputPresetExpanded = false }) {
+                        val presets = listOf(
+                            Triple("SOURCE", "Original da fonte", ""),
+                            Triple("720P_16_9", "720p • 1280×720 • 16:9", "1280x720"),
+                            Triple("720P_4_3", "720p • 960×720 • 4:3", "960x720"),
+                            Triple("1080P_16_9", "1080p • 1920×1080 • 16:9", "1920x1080"),
+                            Triple("1080P_4_3", "1080p • 1440×1080 • 4:3", "1440x1080"),
+                            Triple("CUSTOM", "Personalizada (editar dimensões)", "")
+                        )
+                        presets.forEach { item ->
+                            DropdownMenuItem(text = { Text(item.second) }, onClick = {
+                                outputPreset = item.first
+                                when (item.first) {
+                                    "SOURCE" -> { outputWidth = ""; outputHeight = ""; outputAspect = "SOURCE" }
+                                    "720P_16_9" -> { outputWidth = "1280"; outputHeight = "720"; outputAspect = "16:9" }
+                                    "720P_4_3" -> { outputWidth = "960"; outputHeight = "720"; outputAspect = "4:3" }
+                                    "1080P_16_9" -> { outputWidth = "1920"; outputHeight = "1080"; outputAspect = "16:9" }
+                                    "1080P_4_3" -> { outputWidth = "1440"; outputHeight = "1080"; outputAspect = "4:3" }
+                                }
+                                outputPresetExpanded = false
+                            })
+                        }
+                    }
+                }
                 ExposedDropdownMenuBox(expanded = outputAspectExpanded, onExpandedChange = { outputAspectExpanded = it }) {
                     OutlinedTextField(
                         value = when(outputAspect) {
@@ -358,14 +398,14 @@ private fun VobConverterApp() {
                     ExposedDropdownMenu(expanded = outputAspectExpanded, onDismissRequest = { outputAspectExpanded = false }) {
                         listOf("SOURCE" to "Original da fonte","16:9" to "16:9 widescreen","4:3" to "4:3 clássico",
                             "1:1" to "1:1 quadrado","21:9" to "21:9 ultrawide","CUSTOM" to "Personalizado (proporção da resolução)").forEach { item ->
-                            DropdownMenuItem(text = { Text(item.second) }, onClick = { outputAspect = item.first; outputAspectExpanded = false })
+                            DropdownMenuItem(text = { Text(item.second) }, onClick = { outputAspect = item.first; outputPreset = "CUSTOM"; outputAspectExpanded = false })
                         }
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(value = outputWidth, onValueChange = { outputWidth = it.filter(Char::isDigit).take(4) },
+                    OutlinedTextField(value = outputWidth, onValueChange = { outputWidth = it.filter(Char::isDigit).take(4); outputPreset = "CUSTOM" },
                         label = { Text("Largura (px)") }, modifier = Modifier.weight(1f), singleLine = true)
-                    OutlinedTextField(value = outputHeight, onValueChange = { outputHeight = it.filter(Char::isDigit).take(4) },
+                    OutlinedTextField(value = outputHeight, onValueChange = { outputHeight = it.filter(Char::isDigit).take(4); outputPreset = "CUSTOM" },
                         label = { Text("Altura (px)") }, modifier = Modifier.weight(1f), singleLine = true)
                 }
                 Text("Deixe largura e altura vazias para preservar a resolução resultante da fonte/recorte. Exemplos: 848×480, 1280×720 ou 1920×1080.",
@@ -433,7 +473,7 @@ private fun VobConverterApp() {
                         modifier = Modifier.menuAnchor().fillMaxWidth()
                     )
                     ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                        listOf("2000","4000","6000","8000","10000","12000","16000","custom").forEach { value ->
+                        listOf("2000","4000","6000","8000","10000","12000","16000","20000","24000","28000","32000","36000","40000","custom").forEach { value ->
                             DropdownMenuItem(
                                 text = { Text(if (value == "custom") "Personalizado" else "${value.toInt()/1000} Mbps") },
                                 onClick = { bitrate = value; expanded = false }
@@ -443,7 +483,7 @@ private fun VobConverterApp() {
                 }
                 if (bitrate == "custom") {
                     OutlinedTextField(value = customBitrate, onValueChange = { customBitrate = it.filter(Char::isDigit) },
-                        label = { Text("Bitrate personalizado (kbps)") }, modifier = Modifier.fillMaxWidth())
+                        label = { Text("Bitrate personalizado (kbps, máximo 40000)") }, modifier = Modifier.fillMaxWidth())
                 }
                 Text("CONTROLE DE TAXA", style = MaterialTheme.typography.titleMedium)
                 ExposedDropdownMenuBox(expanded = rateControlExpanded, onExpandedChange = { rateControlExpanded = it }) {
@@ -677,7 +717,7 @@ private fun VobConverterApp() {
                         val inputUris = sources
                         when {
                             inputUris.isEmpty() -> status = "Selecione pelo menos um arquivo."
-                            kbps == null || kbps !in 500..50000 -> status = "Informe um bitrate entre 500 e 50000 kbps."
+                            kbps == null || kbps !in 500..40000 -> status = "Informe um bitrate entre 500 e 40000 kbps (40 Mbps)."
                             aiUpscale -> {
                                 if (!aiModelLoaded) {
                                     status = "Carregue e teste o modelo de IA antes de gerar a prévia."
@@ -697,6 +737,7 @@ private fun VobConverterApp() {
                                                 scale = scale,
                                                 videoBitrateKbps = kbps,
                                                 audioBitrateKbps = audioBitrate,
+                                                rateControlMode = rateControl,
                                                 previewDurationSeconds = 15,
                                                 previewStartSeconds = startSecond,
                                                 audioStreamIndex = selectedAudioIndex,
@@ -786,7 +827,7 @@ private fun VobConverterApp() {
                         val inputUris = sources
                         when {
                             inputUris.isEmpty() -> status = "Selecione pelo menos um arquivo."
-                            kbps == null || kbps !in 500..50000 -> status = "Informe um bitrate entre 500 e 50000 kbps."
+                            kbps == null || kbps !in 500..40000 -> status = "Informe um bitrate entre 500 e 40000 kbps (40 Mbps)."
                             aiUpscale -> status = "A prévia de 15 segundos com IA já pode ser testada. A conversão completa com IA continua bloqueada até validarmos áudio, filtros, cadência e duração em lotes longos."
                             else -> scope.launch {
                                 converting = true
