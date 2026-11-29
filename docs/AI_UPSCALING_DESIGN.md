@@ -119,3 +119,14 @@ Foi incorporado ao repositório o núcleo C++ RealESRGAN e os quatro shaders Vul
 O CMake prepara as 12 variantes SPIR-V esperadas pelo núcleo (4 shaders × padrão/fp16/int8) usando glslangValidator instalado no runner do CI. Os headers gerados são artefatos temporários do build, não arquivos gerados manualmente. O alvo realesrgan_core é compilado e ligado ao módulo JNI quando o SDK NCNN ARM64 está disponível.
 
 Estado funcional: isso comprova apenas preparação/compilação do núcleo, se o CI passar. Ainda não existe uma API JNI que carregue pesos nem que chame RealESRGAN::process; não há inferência disponível no app. A integração futura precisa validar retorno de load_param/load_model, inicialização Vulkan e dimensões/bytes de uma saída 4x. A origem/licença dos arquivos de pesos será verificada antes de distribuí-los com o APK.
+
+## API JNI de frame e importação de modelo
+
+Foi adicionada uma API JNI de sessão para Android ARM64:
+- `nativeInit(paramPath, modelPath, tileSize)`: cria a instância Vulkan/NCNN, seleciona a GPU 0 e carrega o par NCNN `.param`/`.bin`.
+- `nativeUpscaleRgb(inputRgb, width, height)`: recebe RGB24 e solicita saída 4x em RGB24.
+- `nativeLastError()` e `nativeShutdown()` fornecem diagnóstico e liberação dos recursos.
+
+A tela de upscale permite selecionar o par de arquivos local, copia os arquivos para cache privado (limite de 512 MB por arquivo) e oferece um teste com frame sintético 64×64. O teste só informa sucesso se a inferência retornar exatamente 256×256 RGB. Os arquivos precisam pertencer ao mesmo modelo NCNN; não são empacotados no APK. A API processa um frame isolado, ainda não está ligada à extração/recomposição do vídeo.
+
+Limites de memória no JNI: entrada RGB até 64 MiB e saída até 512 MiB; dimensões máximas de entrada 8192×8192. O fator desta API é fixo em 4x. O uso real em vídeo precisa de limites adaptativos de tile, cancelamento e testes em aparelho físico.
