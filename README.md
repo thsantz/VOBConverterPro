@@ -8,6 +8,11 @@ A primeira integração do motor FFmpeg foi enviada ao branch `main`. A interfac
 
 **Status: integração inicial compilada com sucesso no GitHub Actions, ainda não validada em aparelho com arquivos VOB reais.**
 
+## Identidade visual
+
+- Ícone adaptativo Android (incluindo variante redonda) com rolo de filme e seta de conversão VOB → MP4.
+- Logo vetorial exibido também no cabeçalho do aplicativo, para manter nitidez em diferentes tamanhos de tela.
+
 ## Recursos conectados nesta etapa
 
 - Seleção de arquivo por seletor Android.
