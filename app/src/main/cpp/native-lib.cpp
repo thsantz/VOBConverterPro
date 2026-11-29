@@ -6,29 +6,36 @@
 #include <string>
 #include <vector>
 
-extern "C" JNIEXPORT jstring JNICALL
-Java_br_com_vobconverterpro_AiUpscaleNative_nativeProbeVulkan(JNIEnv* env, jobject /* thiz */) {
+namespace {
+
+const char* deviceTypeName(VkPhysicalDeviceType type) {
+    switch (type) {
+        case VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU: return "GPU integrada";
+        case VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU: return "GPU dedicada";
+        case VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU: return "GPU virtual";
+        case VK_PHYSICAL_DEVICE_TYPE_CPU: return "implementação CPU";
+        default: return "tipo desconhecido";
+    }
+}
+
+std::string probeVulkan() {
     void* vulkan = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
     if (!vulkan) {
-        const std::string message =
-            "Este Android não disponibilizou o loader Vulkan. O upscale por IA não poderá ser ativado; a conversão comum permanece disponível.";
-        return env->NewStringUTF(message.c_str());
+        return "Este Android não disponibilizou o loader Vulkan. O upscale por IA não poderá ser ativado; a conversão comum permanece disponível.";
     }
 
     auto getProcAddr = reinterpret_cast<PFN_vkGetInstanceProcAddr>(
         dlsym(vulkan, "vkGetInstanceProcAddr"));
     if (!getProcAddr) {
         dlclose(vulkan);
-        const std::string message = "Loader Vulkan encontrado, mas vkGetInstanceProcAddr não está disponível.";
-        return env->NewStringUTF(message.c_str());
+        return "Loader Vulkan encontrado, mas vkGetInstanceProcAddr não está disponível.";
     }
 
     auto createInstance = reinterpret_cast<PFN_vkCreateInstance>(
         getProcAddr(VK_NULL_HANDLE, "vkCreateInstance"));
     if (!createInstance) {
         dlclose(vulkan);
-        const std::string message = "O driver Vulkan não disponibilizou vkCreateInstance.";
-        return env->NewStringUTF(message.c_str());
+        return "O driver Vulkan não disponibilizou vkCreateInstance.";
     }
 
     VkApplicationInfo appInfo{};
@@ -47,23 +54,29 @@ Java_br_com_vobconverterpro_AiUpscaleNative_nativeProbeVulkan(JNIEnv* env, jobje
     const VkResult createResult = createInstance(&createInfo, nullptr, &instance);
     if (createResult != VK_SUCCESS) {
         dlclose(vulkan);
-        std::ostringstream out;
-        out << "Vulkan está presente, mas não foi possível inicializar o driver (código "
-            << static_cast<int>(createResult)
-            << "). A conversão comum continua disponível.";
-        return env->NewStringUTF(out.str().c_str());
+        std::ostringstream message;
+        message << "Vulkan está presente, mas não foi possível inicializar o driver (código "
+                << static_cast<int>(createResult) << "). A conversão comum continua disponível.";
+        return message.str();
     }
 
     auto enumerateDevices = reinterpret_cast<PFN_vkEnumeratePhysicalDevices>(
         getProcAddr(instance, "vkEnumeratePhysicalDevices"));
     auto getProperties = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties>(
         getProcAddr(instance, "vkGetPhysicalDeviceProperties"));
+    auto getFeatures = reinterpret_cast<PFN_vkGetPhysicalDeviceFeatures>(
+        getProcAddr(instance, "vkGetPhysicalDeviceFeatures"));
+    auto getQueueFamilies = reinterpret_cast<PFN_vkGetPhysicalDeviceQueueFamilyProperties>(
+        getProcAddr(instance, "vkGetPhysicalDeviceQueueFamilyProperties"));
+    auto getMemoryProperties = reinterpret_cast<PFN_vkGetPhysicalDeviceMemoryProperties>(
+        getProcAddr(instance, "vkGetPhysicalDeviceMemoryProperties"));
     auto destroyInstance = reinterpret_cast<PFN_vkDestroyInstance>(
         getProcAddr(instance, "vkDestroyInstance"));
 
     std::ostringstream out;
-    if (!enumerateDevices || !getProperties || !destroyInstance) {
-        out << "Instância Vulkan criada, mas faltam funções para consultar a GPU física.";
+    if (!enumerateDevices || !getProperties || !getFeatures || !getQueueFamilies ||
+        !getMemoryProperties || !destroyInstance) {
+        out << "Instância Vulkan criada, mas o driver não disponibilizou todas as consultas de capacidade.";
     } else {
         uint32_t count = 0;
         VkResult result = enumerateDevices(instance, &count, nullptr);
@@ -76,21 +89,76 @@ Java_br_com_vobconverterpro_AiUpscaleNative_nativeProbeVulkan(JNIEnv* env, jobje
                 out << "Falha ao enumerar dispositivos Vulkan (código "
                     << static_cast<int>(result) << ").";
             } else {
-                VkPhysicalDeviceProperties properties{};
-                getProperties(devices[0], &properties);
-                out << "Vulkan detectado: " << properties.deviceName
-                    << " | API " << VK_VERSION_MAJOR(properties.apiVersion) << "."
-                    << VK_VERSION_MINOR(properties.apiVersion) << "."
-                    << VK_VERSION_PATCH(properties.apiVersion)
-                    << " | limite de textura " << properties.limits.maxImageDimension2D
-                    << " px. Esta é apenas uma verificação de compatibilidade; o motor Real-ESRGAN ainda não está integrado.";
+                bool foundCompute = false;
+                for (uint32_t index = 0; index < count; ++index) {
+                    VkPhysicalDeviceProperties properties{};
+                    VkPhysicalDeviceFeatures features{};
+                    VkPhysicalDeviceMemoryProperties memory{};
+                    getProperties(devices[index], &properties);
+                    getFeatures(devices[index], &features);
+                    getMemoryProperties(devices[index], &memory);
+
+                    uint32_t familyCount = 0;
+                    getQueueFamilies(devices[index], &familyCount, nullptr);
+                    std::vector<VkQueueFamilyProperties> families(familyCount);
+                    if (familyCount > 0) {
+                        getQueueFamilies(devices[index], &familyCount, families.data());
+                    }
+
+                    bool computeQueue = false;
+                    bool graphicsQueue = false;
+                    for (const auto& family : families) {
+                        if (family.queueCount == 0) continue;
+                        if ((family.queueFlags & VK_QUEUE_COMPUTE_BIT) != 0) computeQueue = true;
+                        if ((family.queueFlags & VK_QUEUE_GRAPHICS_BIT) != 0) graphicsQueue = true;
+                    }
+
+                    VkDeviceSize deviceLocalBytes = 0;
+                    for (uint32_t heap = 0; heap < memory.memoryHeapCount; ++heap) {
+                        if ((memory.memoryHeaps[heap].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) != 0) {
+                            deviceLocalBytes += memory.memoryHeaps[heap].size;
+                        }
+                    }
+
+                    if (index > 0) out << "\n\n";
+                    out << "Dispositivo " << (index + 1) << ": " << properties.deviceName
+                        << " (" << deviceTypeName(properties.deviceType) << ")"
+                        << "\nAPI Vulkan: " << VK_VERSION_MAJOR(properties.apiVersion) << "."
+                        << VK_VERSION_MINOR(properties.apiVersion) << "."
+                        << VK_VERSION_PATCH(properties.apiVersion)
+                        << "\nFila de computação: " << (computeQueue ? "sim" : "não")
+                        << " | fila gráfica: " << (graphicsQueue ? "sim" : "não")
+                        << "\nTextura máxima: " << properties.limits.maxImageDimension2D << " px"
+                        << " | memória local anunciada: " << (deviceLocalBytes / (1024 * 1024)) << " MB"
+                        << "\nLimite compute: " << properties.limits.maxComputeWorkGroupInvocations
+                        << " invocações por grupo"
+                        << " | memória compartilhada: "
+                        << properties.limits.maxComputeSharedMemorySize / 1024 << " KB"
+                        << "\nShader int16: " << (features.shaderInt16 ? "sim" : "não")
+                        << " | storage image extended formats: "
+                        << (features.shaderStorageImageExtendedFormats ? "sim" : "não");
+
+                    if (computeQueue && !foundCompute) foundCompute = true;
+                }
+
+                out << "\n\nResultado preliminar: "
+                    << (foundCompute
+                        ? "há pelo menos uma fila Vulkan de computação."
+                        : "nenhuma fila Vulkan de computação foi encontrada.")
+                    << " Isso ainda não confirma compatibilidade com NCNN/Real-ESRGAN nem executa upscale por IA.";
             }
         }
     }
 
-    if (destroyInstance) {
-        destroyInstance(instance, nullptr);
-    }
+    if (destroyInstance) destroyInstance(instance, nullptr);
     dlclose(vulkan);
-    return env->NewStringUTF(out.str().c_str());
+    return out.str();
+}
+
+} // namespace
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_br_com_vobconverterpro_AiUpscaleNative_nativeProbeVulkan(JNIEnv* env, jobject /* thiz */) {
+    const std::string result = probeVulkan();
+    return env->NewStringUTF(result.c_str());
 }
