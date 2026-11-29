@@ -198,22 +198,39 @@ object VobConversionEngine {
             }
             val filters = mutableListOf<String>()
             if (mode == "AUTO_DETECT") {
-                val idetLog = FFmpegKit.execute(
-                    "-hide_banner -i ${quote(input.absolutePath)} -vf idet -frames:v 900 -an -f null -"
-                ).allLogsAsString.orEmpty()
-                val telecine = if (ntscLike) detectTelecine(idetLog) else false to "fonte fora do padrão NTSC 29,97"
-                val detection = detectInterlacing(idetLog)
+                // Sample five separated portions so a single opening scene does not
+                // determine the cadence policy for an entire DVD title.
+                val durationMs = parseDurationMillis(probeText)
+                val sampleFractions = if (durationMs >= 45_000L) listOf(0.08, 0.28, 0.48, 0.68, 0.88) else listOf(0.0)
+                val sampleLogs = mutableListOf<String>()
+                sampleFractions.forEach { fraction ->
+                    if (cancelRequested) throw CancellationException("Análise automática cancelada.")
+                    val seekSeconds = durationMs * fraction / 1000.0
+                    val seek = if (seekSeconds > 0.0) "-ss ${String.format(java.util.Locale.US, "%.3f", seekSeconds)} " else ""
+                    val sampleLog = FFmpegKit.execute(
+                        "-hide_banner ${seek}-i ${quote(input.absolutePath)} -vf idet -frames:v 180 -an -f null -"
+                    ).allLogsAsString.orEmpty()
+                    sampleLogs.add(sampleLog)
+                }
+                val telecineHits = if (ntscLike) sampleLogs.count { detectTelecine(it).first } else 0
+                val interlaceHits = sampleLogs.count { detectInterlacing(it).first == true }
+                val progressiveHits = sampleLogs.count { detectInterlacing(it).first == false }
+                val sampleCount = sampleLogs.size
+                val strongMajority = if (sampleCount == 1) 1 else kotlin.math.ceil(sampleCount * 0.8).toInt()
                 when {
-                    telecine.first -> {
+                    ntscLike && telecineHits >= strongMajority -> {
                         filters.add("fieldmatch=order=auto:combmatch=full,decimate")
-                        mediaInfo += " • Detector: telecine 3:2 provável; IVTC automático aplicado (${telecine.second})"
+                        mediaInfo += " • Detector multi-trecho: telecine 3:2 consistente em ${telecineHits}/${sampleCount} amostras; IVTC automático aplicado"
                     }
-                    detection.first == true -> {
+                    interlaceHits >= strongMajority && telecineHits == 0 -> {
                         filters.add("bwdif=mode=send_field:parity=auto:deint=all")
-                        mediaInfo += " • Detector: entrelaçamento real provável; bwdif automático aplicado (${detection.second})"
+                        mediaInfo += " • Detector multi-trecho: entrelaçamento consistente em ${interlaceHits}/${sampleCount} amostras; bwdif automático aplicado"
+                    }
+                    progressiveHits >= strongMajority && telecineHits == 0 -> {
+                        mediaInfo += " • Detector multi-trecho: progressivo em ${progressiveHits}/${sampleCount} amostras; nenhum filtro temporal aplicado"
                     }
                     else -> {
-                        mediaInfo += " • Detector: ${detection.second}; ${telecine.second}"
+                        mediaInfo += " • Detector multi-trecho: conteúdo misto ou cadência incerta (telecine ${telecineHits}, entrelaçado ${interlaceHits}, progressivo ${progressiveHits} de ${sampleCount}); nenhum filtro automático aplicado para evitar alteração indevida"
                     }
                 }
             }
