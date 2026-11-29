@@ -38,8 +38,9 @@ O pacote precisa incluir os arquivos de parâmetros e pesos NCNN correspondentes
 - [x] Ponte Kotlin/JNI criada para o módulo nativo.
 - [x] Projeto CMake configurado e incluído no build Android.
 - [x] CI configurado para instalar NDK `27.2.12479018` e CMake `3.22.1`.
-- [x] Primeira rotina nativa consulta o loader Vulkan, cria uma instância e enumera a GPU física, exibindo nome, versão da API e limite de textura.
-- [ ] Aguardar CI do primeiro build nativo e corrigir eventuais incompatibilidades.
+- [x] Rotina nativa consulta o loader Vulkan, cria uma instância e enumera os dispositivos físicos.
+- [x] Diagnóstico ampliado: identifica filas de computação/gráficas, tipo de GPU, limite de textura, memória local anunciada e limites básicos de compute.
+- [ ] Confirmar CI do build com o diagnóstico ampliado.
 - [ ] Testar a consulta Vulkan em aparelho Android físico.
 - [ ] Integrar o runtime NCNN e a implementação Real-ESRGAN JNI; a rotina atual ainda não executa inferência nem amplia imagens.
 
