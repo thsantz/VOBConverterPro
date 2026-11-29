@@ -23,7 +23,7 @@ endif()
 message(STATUS "VOBConverterPro NCNN_ROOT=${NCNN_ROOT}")
 message(STATUS "VOBConverterPro NCNN imported target: ncnn")
 
-if(NCNN_INCLUDE_DIR AND NCNN_LIBRARY)
+if(TARGET ncnn AND NCNN_INCLUDE_DIR)
     find_program(GLSLANGVALIDATOR_EXECUTABLE glslangValidator REQUIRED)
     set(REALESRGAN_DIR "${CMAKE_CURRENT_LIST_DIR}/third_party/realesrgan")
     set(REALESRGAN_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/realesrgan_shaders")
