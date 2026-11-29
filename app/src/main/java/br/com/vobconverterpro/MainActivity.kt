@@ -125,6 +125,10 @@ private fun VobConverterApp() {
     var manualCrop by remember { mutableStateOf<String?>(null) }
     var outputFormat by remember { mutableStateOf("MP4") }
     var outputFormatExpanded by remember { mutableStateOf(false) }
+    var videoCodec by remember { mutableStateOf("H264") }
+    var videoCodecExpanded by remember { mutableStateOf(false) }
+    var audioCodec by remember { mutableStateOf("AAC") }
+    var audioCodecExpanded by remember { mutableStateOf(false) }
     var outputPreset by remember { mutableStateOf("SOURCE") }
     var outputPresetExpanded by remember { mutableStateOf(false) }
     var outputWidth by remember { mutableStateOf("") }
@@ -360,6 +364,37 @@ private fun VobConverterApp() {
                         }
                     }
                 }
+                Text("CODECS DE VÍDEO E ÁUDIO", style = MaterialTheme.typography.titleMedium)
+                ExposedDropdownMenuBox(expanded = videoCodecExpanded, onExpandedChange = { videoCodecExpanded = it }) {
+                    OutlinedTextField(value = when (videoCodec) {
+                        "HEVC" -> "H.265 / HEVC"
+                        "MPEG4" -> "MPEG-4 Part 2"
+                        "VP9" -> "VP9"
+                        "AV1" -> "AV1"
+                        else -> "H.264 / AVC"
+                    }, onValueChange = {}, readOnly = true, label = { Text("Codec de vídeo") },
+                        supportingText = { Text("A disponibilidade depende dos encoders desta versão do FFmpeg.") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(videoCodecExpanded) },
+                        modifier = Modifier.menuAnchor().fillMaxWidth())
+                    ExposedDropdownMenu(expanded = videoCodecExpanded, onDismissRequest = { videoCodecExpanded = false }) {
+                        listOf("H264" to "H.264 / AVC", "HEVC" to "H.265 / HEVC", "MPEG4" to "MPEG-4 Part 2", "VP9" to "VP9", "AV1" to "AV1").forEach { item ->
+                            DropdownMenuItem(text = { Text(item.second) }, onClick = { videoCodec = item.first; videoCodecExpanded = false })
+                        }
+                    }
+                }
+                ExposedDropdownMenuBox(expanded = audioCodecExpanded, onExpandedChange = { audioCodecExpanded = it }) {
+                    OutlinedTextField(value = audioCodec, onValueChange = {}, readOnly = true, label = { Text("Codec de áudio") },
+                        supportingText = { Text("AAC • MP3 • AC3 • Opus • FLAC") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(audioCodecExpanded) },
+                        modifier = Modifier.menuAnchor().fillMaxWidth())
+                    ExposedDropdownMenu(expanded = audioCodecExpanded, onDismissRequest = { audioCodecExpanded = false }) {
+                        listOf("AAC", "MP3", "AC3", "OPUS", "FLAC").forEach { codec ->
+                            DropdownMenuItem(text = { Text(codec) }, onClick = { audioCodec = codec; audioCodecExpanded = false })
+                        }
+                    }
+                }
+                Text("Os codecs escolhidos são aplicados à conversão normal. O upscale por IA permanece em H.264/AAC nesta etapa.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                 ExposedDropdownMenuBox(expanded = outputPresetExpanded, onExpandedChange = { outputPresetExpanded = it }) {
                     OutlinedTextField(
                         value = when (outputPreset) {
@@ -837,8 +872,11 @@ private fun VobConverterApp() {
                                                                             context, inputUris, kbps, fpsMode.name, selectedAudioIndex,
                                                                             audioBitrate, if (autoCropEnabled && aspectMode == "AUTO") detectedCrop else null,
                                                                             rateControl, colorMode, aspectMode, manualCrop,
-                                                                            outputWidth.toIntOrNull() ?: 0, outputHeight.toIntOrNull() ?: 0, outputAspect,
-                                                                            onProgress = { processed, total, fps ->
+                                                                            outputWidth.toIntOrNull() ?: 0, outputHeight.toIntOrNull() ?: 0, outputAspect,,
+                                                                            outputFormat = outputFormat,
+                                                                            videoCodec = videoCodec,
+                                                                            audioCodec = audioCodec,
+                                                                                                                                                        onProgress = { processed, total, fps ->
                                                                                 scope.launch {
                                                                                     processedMs = processed
                                                                                     totalMs = total
@@ -906,7 +944,8 @@ private fun VobConverterApp() {
                                         context, inputUris, kbps, fpsMode.name, selectedAudioIndex,
                                         audioBitrate, if (autoCropEnabled && aspectMode == "AUTO") detectedCrop else null,
                                         rateControl, colorMode, aspectMode, manualCrop,
-                                        outputWidth.toIntOrNull() ?: 0, outputHeight.toIntOrNull() ?: 0, outputAspect, outputFormat = outputFormat
+                                        outputWidth.toIntOrNull() ?: 0, outputHeight.toIntOrNull() ?: 0, outputAspect,
+                                        outputFormat = outputFormat, videoCodec = videoCodec, audioCodec = audioCodec
                                     ) { processed, total, fps ->
                                         scope.launch {
                                             processedMs = processed

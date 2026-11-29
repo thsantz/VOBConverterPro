@@ -251,6 +251,8 @@ object VobConversionEngine {
         outputHeight: Int = 0,
         outputAspect: String = "SOURCE",
         outputFormat: String = "MP4",
+        videoCodec: String = "H264",
+        audioCodec: String = "AAC",
         previewDurationSeconds: Int = 0,
         previewStartSeconds: Int = 0,
         onProgress: (processedMs: Long, totalMs: Long, fps: Double) -> Unit = { _, _, _ -> }
@@ -288,13 +290,24 @@ object VobConversionEngine {
             diagnosticLog.appendLine("=== VERSÃO DO FFMPEG ===").appendLine(ffmpegVersion.take(2500))
             val encoderList = FFmpegKit.execute("-hide_banner -encoders").allLogsAsString.orEmpty()
             diagnosticLog.appendLine("=== LISTA DE ENCODERS (TRECHO) ===").appendLine(encoderList.take(5000))
-            val encoderPattern = Regex("""(?m)^\s*V[A-Z.]{5}\s+(h264_mediacodec|libopenh264|libx264)\b""")
-            val availableEncoders = encoderPattern.findAll(encoderList).map { it.groupValues[1] }.distinct().toList()
-            diagnosticLog.appendLine("=== ENCODERS H.264 DISPONÍVEIS ===").appendLine(availableEncoders.joinToString().ifBlank { "nenhum" })
+            val normalizedVideoCodec = videoCodec.uppercase(java.util.Locale.ROOT)
+            val normalizedAudioCodec = audioCodec.uppercase(java.util.Locale.ROOT)
+            val videoCandidates = CodecProfiles.videoEncoders(normalizedVideoCodec)
+            val audioEncoder = CodecProfiles.audioEncoder(normalizedAudioCodec)
+            require(videoCandidates.isNotEmpty() && audioEncoder != null) { "Codec de vídeo ou áudio não reconhecido." }
+            require(CodecProfiles.isCompatible(normalizedFormat, normalizedVideoCodec, normalizedAudioCodec)) {
+                "$normalizedVideoCodec + $normalizedAudioCodec não é uma combinação recomendada para $normalizedFormat. Use MKV para maior compatibilidade."
+            }
+            val availableEncoders = videoCandidates.filter { candidate -> encoderList.lineSequence().any { line ->
+                Regex("""^\s*[VAS.]{6}\s+${Regex.escape(candidate)}(?:\s|$)""").containsMatchIn(line)
+            } }
+            diagnosticLog.appendLine("=== CODECS SELECIONADOS ===")
+                .appendLine("Vídeo: $normalizedVideoCodec • encoders: ${availableEncoders.joinToString().ifBlank { "nenhum" }}")
+                .appendLine("Áudio: $normalizedAudioCodec • encoder: $audioEncoder")
             if (availableEncoders.isEmpty()) {
                 input.delete()
                 return ConversionResult(false, null,
-                    "Esta versão do FFmpeg não anunciou um encoder H.264 compatível.", mediaInfo, diagnosticLog.toString())
+                    "O encoder de $normalizedVideoCodec não está disponível nesta compilação do FFmpeg. Escolha outro codec.", mediaInfo, diagnosticLog.toString())
             }
 
             val videoLine = probeText.lineSequence().firstOrNull { it.contains("Video:") }.orEmpty()
@@ -438,7 +451,7 @@ object VobConversionEngine {
             val hardwareCheck = checkHardwareAvcSupport(
                 encoderWidth, encoderHeight, encoderFps, videoBitrateKbps
             )
-            val encoderOrder = AvcEncoderSelector.order(availableEncoders, hardwareCheck.first)
+            val encoderOrder = if (normalizedVideoCodec == "H264") AvcEncoderSelector.order(availableEncoders, hardwareCheck.first) else availableEncoders
             diagnosticLog.appendLine("=== SELEÇÃO INTELIGENTE DE ENCODER ===")
                 .appendLine("Saída avaliada: ${encoderWidth}x${encoderHeight} @ ${encoderFps} fps • ${videoBitrateKbps} kbps")
                 .appendLine(hardwareCheck.second)
@@ -446,11 +459,7 @@ object VobConversionEngine {
             var lastError = ""
             for (encoder in encoderOrder) {
                 output.delete()
-                val rateOptions = if (rateControlMode == "CBR") {
-                    listOf("-b:v ${videoBitrateKbps}k", "-minrate ${videoBitrateKbps}k", "-maxrate ${videoBitrateKbps}k", "-bufsize ${videoBitrateKbps * 2}k")
-                } else {
-                    listOf("-b:v ${videoBitrateKbps}k", "-maxrate ${videoBitrateKbps * 2}k", "-bufsize ${videoBitrateKbps * 2}k")
-                }
+                val rateOptions = listOf("-b:v ${videoBitrateKbps}k")
                 val colorMetadata = if (colorMode == "BT709_FROM_BT601") "-colorspace bt709" else ""
                 val command = listOf(
                     "-y", "-hide_banner",
@@ -458,7 +467,8 @@ object VobConversionEngine {
                     "-i", quote(input.absolutePath),
                     "-map 0:v:0", if (audioStreamIndex == null) "-map 0:a:0?" else "-map 0:$audioStreamIndex?", "-c:v $encoder",
                     rateOptions.joinToString(" "), "-pix_fmt yuv420p", colorMetadata, filter,
-                    "-c:a aac", "-b:a ${audioBitrateKbps}k", "-map_metadata 0", if (normalizedFormat == "MKV") "" else "-movflags +faststart",
+                    "-c:a $audioEncoder", if (normalizedAudioCodec == "FLAC") "-compression_level 5" else "-b:a ${audioBitrateKbps}k",
+                    "-map_metadata 0", if (normalizedFormat == "MKV") "" else "-movflags +faststart",
                     if (previewDurationSeconds in 1..300) "-t $previewDurationSeconds" else "",
                     quote(output.absolutePath)
                 ).filter { it.isNotBlank() }.joinToString(" ")
@@ -481,7 +491,7 @@ object VobConversionEngine {
                         outputProbe,
                         expectedDurationMs,
                         audioStreamIndex != null || probeText.contains("Audio:"),
-                        normalizedFormat
+                        normalizedFormat, normalizedVideoCodec, normalizedAudioCodec
                     )
                     if (validation != null) {
                         lastError = validation
@@ -493,8 +503,8 @@ object VobConversionEngine {
                     return ConversionResult(true, output,
                         if (previewDurationSeconds > 0) "Prévia de até $previewDurationSeconds segundos gerada e validada usando $encoder."
                         else "Conversão concluída e validada usando $encoder. ${inputUris.size} arquivo(s) processado(s).",
-                        mediaInfo + " • Verificação final: $normalizedFormat com vídeo H.264" +
-                            if (outputProbe.contains("Audio:")) " e áudio presente." else "; sem faixa de áudio.")
+                        mediaInfo + " • Verificação final: $normalizedFormat com vídeo $normalizedVideoCodec" +
+                            if (outputProbe.contains("Audio:")) " e áudio $normalizedAudioCodec presente." else "; sem faixa de áudio.")
                 }
                 if (ReturnCode.isCancel(session.returnCode)) {
                     input.delete()
@@ -507,7 +517,7 @@ object VobConversionEngine {
             input.delete()
             output.delete()
             ConversionResult(false, null,
-                "Todos os encoders H.264 disponíveis falharam. Verifique suporte do aparelho e espaço livre. $lastError",
+                "Os encoders disponíveis para $normalizedVideoCodec falharam. Tente outro codec ou verifique o espaço livre. $lastError",
                 mediaInfo, diagnosticLog.toString().takeLast(30000))
         } catch (error: CancellationException) {
             input.delete()
@@ -597,7 +607,7 @@ object VobConversionEngine {
      * Do not trust only FFmpeg's exit code: probe the finished container and
      * reject truncated or unexpected outputs before exposing the MP4 to the user.
      */
-    private fun validateOutput(log: String, sourceDurationMs: Long, audioExpected: Boolean, format: String): String? {
+    private fun validateOutput(log: String, sourceDurationMs: Long, audioExpected: Boolean, format: String, videoCodec: String, audioCodec: String): String? {
         val containerDetected = when (format) {
             "MKV" -> log.contains("matroska", true) || log.contains("webm", true)
             "MOV" -> log.contains("Input #0, mov", true)
@@ -607,11 +617,12 @@ object VobConversionEngine {
             return "Validação falhou: o arquivo gerado não foi reconhecido como contêiner $format."
         }
         val videoLine = log.lineSequence().firstOrNull { it.contains("Video:") }.orEmpty()
-        if (!videoLine.contains("h264", true) && !videoLine.contains("avc", true)) {
-            return "Validação falhou: a faixa de vídeo H.264 não foi encontrada no MP4."
+        val expectedVideoToken = CodecProfiles.videoProbeToken(videoCodec)
+        if (expectedVideoToken == null || !videoLine.contains(expectedVideoToken, true)) {
+            return "Validação falhou: o codec de vídeo esperado ($videoCodec) não foi encontrado no arquivo $format."
         }
-        if (audioExpected && !log.contains("Audio:")) {
-            return "Validação falhou: o áudio de origem era esperado, mas não foi encontrado no MP4."
+        if (audioExpected && !CodecProfiles.audioProbeMatches(log, audioCodec)) {
+            return "Validação falhou: o codec de áudio esperado ($audioCodec) não foi encontrado no arquivo $format."
         }
         val outputDurationMs = parseDurationMillis(log)
         if (outputDurationMs <= 0L) {
