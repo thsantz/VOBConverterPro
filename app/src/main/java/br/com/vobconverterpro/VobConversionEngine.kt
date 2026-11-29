@@ -3,13 +3,28 @@ package br.com.vobconverterpro
 import android.content.Context
 import android.net.Uri
 import com.arthenica.ffmpegkit.FFmpegKit
+import com.arthenica.ffmpegkit.FFmpegSession
 import com.arthenica.ffmpegkit.ReturnCode
 import java.io.File
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 
 data class ConversionResult(val success: Boolean, val outputFile: File?, val message: String, val mediaInfo: String = "")
 
 object VobConversionEngine {
-    fun convert(context: Context, inputUris: List<Uri>, videoBitrateKbps: Int, mode: String): ConversionResult {
+    @Volatile private var activeSession: FFmpegSession? = null
+
+    fun cancelCurrent() {
+        activeSession?.cancel()
+    }
+
+    suspend fun convert(
+        context: Context,
+        inputUris: List<Uri>,
+        videoBitrateKbps: Int,
+        mode: String,
+        onProgress: (processedMs: Long, totalMs: Long) -> Unit = { _, _ -> }
+    ): ConversionResult {
         val stamp = System.currentTimeMillis()
         val input = File(context.cacheDir, "source_$stamp.vob")
         val output = File(context.cacheDir, "converted_$stamp.mp4")
@@ -79,12 +94,18 @@ object VobConversionEngine {
                     "-c:a aac", "-b:a 192k", "-map_metadata 0", "-movflags +faststart",
                     quote(output.absolutePath)
                 ).filter { it.isNotBlank() }.joinToString(" ")
-                val session = FFmpegKit.execute(command)
+                val totalDurationMs = parseDurationMillis(probeText)
+                val session = executeAsync(command, totalDurationMs, onProgress)
                 if (ReturnCode.isSuccess(session.returnCode) && output.exists() && output.length() > 0L) {
                     input.delete()
                     return ConversionResult(true, output,
                         "Conversão concluída usando $encoder. ${inputUris.size} arquivo(s) processado(s).",
                         mediaInfo)
+                }
+                if (ReturnCode.isCancel(session.returnCode)) {
+                    input.delete()
+                    output.delete()
+                    return ConversionResult(false, null, "Conversão cancelada pelo usuário.", mediaInfo)
                 }
                 lastError = session.allLogsAsString.orEmpty().takeLast(1200)
             }
@@ -99,6 +120,39 @@ object VobConversionEngine {
             ConversionResult(false, null,
                 "Falha ao converter: " + (error.localizedMessage ?: error.javaClass.simpleName))
         }
+    }
+
+    private suspend fun executeAsync(
+        command: String,
+        totalDurationMs: Long,
+        onProgress: (Long, Long) -> Unit
+    ): FFmpegSession = suspendCancellableCoroutine { continuation ->
+        val session = FFmpegKit.executeAsync(
+            command,
+            { completed ->
+                activeSession = null
+                if (continuation.isActive) continuation.resume(completed)
+            },
+            { },
+            { statistics ->
+                onProgress(statistics.time.toLong().coerceAtLeast(0L), totalDurationMs)
+            }
+        )
+        activeSession = session
+        continuation.invokeOnCancellation {
+            session.cancel()
+            if (activeSession?.sessionId == session.sessionId) activeSession = null
+        }
+        if (!continuation.isActive) session.cancel()
+    }
+
+    private fun parseDurationMillis(log: String): Long {
+        val groups = Regex("""Duration:\s*(\d{2}):(\d{2}):(\d{2}(?:\.\d+)?)""")
+            .find(log)?.groupValues ?: return 0L
+        val hours = groups[1].toLongOrNull() ?: return 0L
+        val minutes = groups[2].toLongOrNull() ?: return 0L
+        val seconds = groups[3].toDoubleOrNull() ?: return 0L
+        return ((hours * 3600 + minutes * 60 + seconds) * 1000.0).toLong()
     }
 
     private fun summarizeMedia(log: String): String {
