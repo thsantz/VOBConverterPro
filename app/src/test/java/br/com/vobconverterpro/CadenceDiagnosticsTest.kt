@@ -129,6 +129,24 @@ class CadenceDiagnosticsTest {
         assertFalse(CadenceDiagnostics.classifyTelecine3To2(logFor(sequence)).first)
     }
     @Test
+    fun acceptsCinemaFrameRateReportedByOutputProbe() {
+        val log = "Stream #0:0: Video: h264, yuv420p, 720x480, 23.98 fps, 23.98 tbr"
+        assertTrue(CadenceDiagnostics.matchesExpectedFrameRate(log, 24000.0 / 1001.0))
+    }
+
+    @Test
+    fun rejectsSixtyOrThirtyFpsWhenCinemaRateIsRequired() {
+        val log = "Stream #0:0: Video: h264, yuv420p, 720x480, 29.97 fps, 29.97 tbr"
+        assertFalse(CadenceDiagnostics.matchesExpectedFrameRate(log, 24000.0 / 1001.0))
+    }
+
+    @Test
+    fun rejectsOutputProbeWithoutReportedFrameRate() {
+        val log = "Stream #0:0: Video: h264, yuv420p, 720x480"
+        assertFalse(CadenceDiagnostics.matchesExpectedFrameRate(log, 24000.0 / 1001.0))
+    }
+
+    @Test
     fun alternatingSyntheticSequenceReportsShortPeriod() {
         val sequence = List(60) { if (it % 2 == 0) "top" else "bottom" }
         val result = CadenceDiagnostics.summarizeRepeatedFieldSequence(logFor(sequence))
