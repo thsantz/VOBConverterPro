@@ -276,10 +276,11 @@ object VobConversionEngine {
                     // Center-crop 25% of frame height for 4:3 letterboxed DVDs.
                     filters.add("crop=iw:trunc(ih*0.75/2)*2:(iw-ow)/2:(ih-oh)/2")
                     if (aspectMode == "OUTPUT_848_480") {
-                        // 848x477 is 16:9; pad to 848x480 without stretching.
-                        filters.add("scale=848:477:flags=lanczos")
-                        filters.add("pad=848:480:0:1")
-                        filters.add("setsar=1")
+                        // Exact 848x480 frame with 16:9 display aspect.
+                        // The small 160:159 SAR correction avoids an odd 477px
+                        // height, which would be incompatible with yuv420p.
+                        filters.add("scale=848:480:flags=lanczos")
+                        filters.add("setsar=160/159")
                     }
                     mediaInfo += if (aspectMode == "OUTPUT_848_480")
                         " • Corte central 16:9 e saída widescreen 848×480"
