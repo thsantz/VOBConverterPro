@@ -83,6 +83,7 @@ private fun VobConverterApp() {
     var mediaInfo by remember { mutableStateOf("") }
     var converting by remember { mutableStateOf(false) }
     var previewingVideo by remember { mutableStateOf(false) }
+    var aiPreviewRunning by remember { mutableStateOf(false) }
     var previewStartInput by remember { mutableStateOf("0") }
     var previewVideoFile by remember { mutableStateOf<File?>(null) }
     var showVideoPreview by remember { mutableStateOf(false) }
@@ -683,6 +684,7 @@ private fun VobConverterApp() {
                                 } else {
                                     scope.launch {
                                         previewingVideo = true
+                                        aiPreviewRunning = true
                                         processedMs = 0L
                                         totalMs = 1L
                                         val startSecond = (previewStartInput.toIntOrNull() ?: 0).coerceIn(0, 86400)
@@ -710,6 +712,7 @@ private fun VobConverterApp() {
                                             )
                                         }
                                         previewingVideo = false
+                                        aiPreviewRunning = false
                                         if (result.success && result.outputFile != null) {
                                             previewVideoFile?.delete()
                                             previewVideoFile = result.outputFile
@@ -843,7 +846,8 @@ private fun VobConverterApp() {
                     OutlinedButton(
                         onClick = {
                             status = "Cancelando geração da prévia..."
-                            VobConversionEngine.cancelCurrent()
+                            if (aiPreviewRunning) AiVideoUpscaleEngine.cancel()
+                            else VobConversionEngine.cancelCurrent()
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("CANCELAR PRÉVIA") }
