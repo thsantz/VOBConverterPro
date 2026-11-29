@@ -35,12 +35,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import android.widget.VideoView
+import android.widget.MediaController
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -78,6 +81,10 @@ private fun VobConverterApp() {
     var diagnosticReport by remember { mutableStateOf("") }
     var mediaInfo by remember { mutableStateOf("") }
     var converting by remember { mutableStateOf(false) }
+    var previewingVideo by remember { mutableStateOf(false) }
+    var previewVideoFile by remember { mutableStateOf<File?>(null) }
+    var showVideoPreview by remember { mutableStateOf(false) }
+    var previewVideoView by remember { mutableStateOf<VideoView?>(null) }
     var processedMs by remember { mutableStateOf(0L) }
     var totalMs by remember { mutableStateOf(0L) }
     var pendingOutput by remember { mutableStateOf<File?>(null) }
@@ -644,6 +651,60 @@ private fun VobConverterApp() {
                         }
                     }
                 }
+                OutlinedButton(
+                    onClick = {
+                        val kbps = if (bitrate == "custom") customBitrate.toIntOrNull() else bitrate.toIntOrNull()
+                        val inputUris = sources
+                        when {
+                            inputUris.isEmpty() -> status = "Selecione pelo menos um arquivo."
+                            kbps == null || kbps !in 500..50000 -> status = "Informe um bitrate entre 500 e 50000 kbps."
+                            aiUpscale -> status = "Desative o upscale por IA para gerar a prévia; o processamento de vídeo por IA ainda está em integração."
+                            else -> scope.launch {
+                                previewingVideo = true
+                                processedMs = 0L
+                                totalMs = 15_000L
+                                status = "Gerando prévia de até 15 segundos com as configurações atuais..."
+                                val result = withContext(Dispatchers.IO) {
+                                    VobConversionEngine.convert(
+                                        context, inputUris, kbps, fpsMode.name, selectedAudioIndex,
+                                        audioBitrate, if (autoCropEnabled && aspectMode == "AUTO") detectedCrop else null,
+                                        rateControl, colorMode, aspectMode, manualCrop,
+                                        outputWidth.toIntOrNull() ?: 0, outputHeight.toIntOrNull() ?: 0, outputAspect,
+                                        onProgress = { processed, total ->
+                                            scope.launch {
+                                                processedMs = processed
+                                                totalMs = total
+                                                status = "Gerando prévia: " + (processed * 100L / total.coerceAtLeast(1L)).coerceIn(0L, 100L) + "%"
+                                            }
+                                        },
+                                        previewDurationSeconds = 15
+                                    )
+                                }
+                                previewingVideo = false
+                                if (result.success && result.outputFile != null) {
+                                    previewVideoFile?.delete()
+                                    previewVideoFile = result.outputFile
+                                    showVideoPreview = true
+                                    status = result.message
+                                } else {
+                                    result.outputFile?.delete()
+                                    status = "Não foi possível gerar a prévia: " + result.message
+                                }
+                            }
+                        }
+                    },
+                    enabled = sources.isNotEmpty() && !converting && !previewingVideo && !inspectingAudio && !loadingAiModel && !testingAiInference,
+                    modifier = Modifier.fillMaxWidth().height(50.dp)
+                ) {
+                    if (previewingVideo) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    else Text("VISUALIZAR PRÉVIA DE 15 SEGUNDOS")
+                }
+                if (previewingVideo) {
+                    LinearProgressIndicator(
+                        progress = { (processedMs.toFloat() / totalMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
                 Button(
                     onClick = {
                         val kbps = if (bitrate == "custom") customBitrate.toIntOrNull() else bitrate.toIntOrNull()
@@ -708,11 +769,20 @@ private fun VobConverterApp() {
                             }
                         }
                     },
-                    enabled = sources.isNotEmpty() && !converting && !inspectingAudio,
+                    enabled = sources.isNotEmpty() && !converting && !previewingVideo && !inspectingAudio,
                     modifier = Modifier.fillMaxWidth().height(54.dp)
                 ) {
                     if (converting || inspectingAudio) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                     else Text("INICIAR CONVERSÃO")
+                }
+                if (previewingVideo) {
+                    OutlinedButton(
+                        onClick = {
+                            status = "Cancelando geração da prévia..."
+                            VobConversionEngine.cancelCurrent()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("CANCELAR PRÉVIA") }
                 }
                 if (converting) {
                     if (totalMs > 0L) {
@@ -761,6 +831,47 @@ private fun VobConverterApp() {
                 }
                 Text("Conversão local • MP4 • H.264 com encoder compatível • AAC", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
             }
+        }
+        if (showVideoPreview && previewVideoFile != null) {
+            AlertDialog(
+                onDismissRequest = {
+                    previewVideoView?.stopPlayback()
+                    previewVideoView = null
+                    showVideoPreview = false
+                    previewVideoFile?.delete()
+                    previewVideoFile = null
+                },
+                title = { Text("Prévia da conversão • até 15 segundos") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Confira o enquadramento, a proporção, a resolução, o desentrelaçamento e as cores antes de converter o filme inteiro.")
+                        AndroidView(
+                            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
+                            factory = { viewContext ->
+                                VideoView(viewContext).apply {
+                                    previewVideoView = this
+                                    setMediaController(MediaController(viewContext))
+                                    setVideoPath(previewVideoFile!!.absolutePath)
+                                    setOnPreparedListener { player ->
+                                        player.isLooping = true
+                                        start()
+                                    }
+                                }
+                            },
+                            update = { }
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        previewVideoView?.stopPlayback()
+                        previewVideoView = null
+                        showVideoPreview = false
+                        previewVideoFile?.delete()
+                        previewVideoFile = null
+                    }) { Text("FECHAR PRÉVIA") }
+                }
+            )
         }
         if (showCropDialog && previewBitmap != null) {
             val bitmap = previewBitmap!!
