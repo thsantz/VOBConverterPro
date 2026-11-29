@@ -1,0 +1,132 @@
+package br.com.vobconverterpro
+
+import android.content.Context
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.zip.ZipInputStream
+
+data class InstalledAiModel(val param: File, val weights: File)
+
+/**
+ * Downloads the official Real-ESRGAN NCNN Vulkan release archive and installs
+ * only the matching x4plus model pair into app-private storage.
+ */
+object AiModelManager {
+    private const val MODEL_BASE = "realesrgan-x4plus"
+    private const val RELEASE_URL =
+        "https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan/releases/download/v0.2.0/realesrgan-ncnn-vulkan-v0.2.0-windows.zip"
+    private const val MAX_ARCHIVE_BYTES = 64L * 1024 * 1024
+    private const val MAX_MODEL_BYTES = 512L * 1024 * 1024
+
+    fun installGeneralModel(
+        context: Context,
+        onProgress: (downloaded: Long, total: Long) -> Unit
+    ): InstalledAiModel {
+        val directory = File(context.filesDir, "ai-models/$MODEL_BASE")
+        val param = File(directory, "$MODEL_BASE.param")
+        val weights = File(directory, "$MODEL_BASE.bin")
+        if (isValidPair(param, weights)) return InstalledAiModel(param, weights)
+
+        if (!directory.exists() && !directory.mkdirs()) {
+            error("Não foi possível criar a pasta privada dos modelos.")
+        }
+        val archive = File(directory, "model-download.tmp")
+        val connection = (URL(RELEASE_URL).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 20000
+            readTimeout = 60000
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "VOBConverterPro-Android")
+        }
+        try {
+            connection.connect()
+            check(connection.responseCode in 200..299) {
+                "Servidor oficial respondeu HTTP ${connection.responseCode}."
+            }
+            val total = connection.contentLengthLong
+            require(total in 1..MAX_ARCHIVE_BYTES) {
+                "Tamanho inesperado do pacote do modelo (${total} bytes)."
+            }
+            connection.inputStream.use { input ->
+                archive.outputStream().use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var downloaded = 0L
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        downloaded += count
+                        require(downloaded <= MAX_ARCHIVE_BYTES) { "Pacote excedeu o limite de 64 MB." }
+                        output.write(buffer, 0, count)
+                        onProgress(downloaded, total)
+                    }
+                    check(downloaded == total) { "Download incompleto: ${downloaded}/${total} bytes." }
+                }
+            }
+        } finally {
+            connection.disconnect()
+        }
+
+        try {
+            val found = extractModelPair(archive.readBytes(), directory)
+            check(found) {
+                "O pacote oficial não contém o par NCNN ${MODEL_BASE}.param/.bin esperado."
+            }
+            check(isValidPair(param, weights)) { "Os arquivos do modelo foram baixados, mas a validação falhou." }
+        } finally {
+            archive.delete()
+        }
+        return InstalledAiModel(param, weights)
+    }
+
+    private fun isValidPair(param: File, weights: File): Boolean {
+        if (!param.isFile || !weights.isFile || param.length() < 32L || weights.length() < 1024L) return false
+        val header = runCatching { param.readText().take(128) }.getOrNull() ?: return false
+        return header.contains("7767517")
+    }
+
+    private fun extractModelPair(zipBytes: ByteArray, destination: File, depth: Int = 0): Boolean {
+        require(depth <= 2) { "Pacote ZIP aninhado além do limite permitido." }
+        var foundParam = false
+        var foundWeights = false
+        ZipInputStream(ByteArrayInputStream(zipBytes)).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                if (!entry.isDirectory) {
+                    val name = entry.name.substringAfterLast('/').substringAfterLast('\\')
+                    val lower = name.lowercase()
+                    if (lower == "$MODEL_BASE.param" || lower == "$MODEL_BASE.bin") {
+                        val limit = if (lower.endsWith(".param")) 4L * 1024 * 1024 else MAX_MODEL_BYTES
+                        val bytes = readLimited(zip, limit)
+                        val target = File(destination, name)
+                        target.writeBytes(bytes)
+                        if (lower.endsWith(".param")) foundParam = true else foundWeights = true
+                    } else if (lower.endsWith(".zip") && depth < 2) {
+                        val nested = readLimited(zip, MAX_ARCHIVE_BYTES)
+                        if (extractModelPair(nested, destination, depth + 1)) {
+                            foundParam = File(destination, "$MODEL_BASE.param").isFile
+                            foundWeights = File(destination, "$MODEL_BASE.bin").isFile
+                        }
+                    }
+                }
+                zip.closeEntry()
+            }
+        }
+        return foundParam && foundWeights
+    }
+
+    private fun readLimited(input: java.io.InputStream, limit: Long): ByteArray {
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(64 * 1024)
+        var total = 0L
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            total += count
+            require(total <= limit) { "Arquivo dentro do pacote excede o limite permitido." }
+            output.write(buffer, 0, count)
+        }
+        return output.toByteArray()
+    }
+}
