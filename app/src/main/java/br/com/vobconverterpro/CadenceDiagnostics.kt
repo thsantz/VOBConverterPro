@@ -107,6 +107,33 @@ internal object CadenceDiagnostics {
             "); " + periodicity + windowReport
     }
 
+    /** Conservative detector: repeated fields must form a stable 4/5-frame cadence in multiple windows. */
+    fun classifyTelecine3To2(log: String, windowSize: Int = 45): Pair<Boolean, String> {
+        val sequence = framePattern.findAll(log).map { it.groupValues[1].lowercase(Locale.ROOT) }.toList()
+        if (sequence.size < 90) return false to "amostra temporal insuficiente para confirmar cadência 3:2"
+        val windows = sequence.chunked(windowSize.coerceAtLeast(30)).filter { it.size >= 30 }
+        if (windows.size < 2) return false to "menos de duas janelas válidas; IVTC automático não recomendado"
+        val ratios = windows.map { frames -> frames.count { it == "top" || it == "bottom" }.toDouble() / frames.size }
+        val minRatio = ratios.minOrNull() ?: 0.0
+        val maxRatio = ratios.maxOrNull() ?: 0.0
+        val stableRatio = minRatio >= 0.12 && maxRatio <= 0.30 && maxRatio - minRatio <= 0.12
+        val scores = listOf(4, 5).associateWith { period ->
+            var matches = 0
+            var comparisons = 0
+            for (index in period until sequence.size) {
+                comparisons++
+                if (sequence[index] == sequence[index - period]) matches++
+            }
+            if (comparisons == 0) 0.0 else matches.toDouble() / comparisons
+        }
+        val best = scores.maxByOrNull { it.value }
+        val periodic = best != null && best.value >= 0.80
+        val ratioText = ratios.joinToString("/") { (it * 100).roundToInt().toString() }
+        val report = "repetição por janela " + ratioText + "%; periodicidade 4/5 quadros " +
+            ((best?.value ?: 0.0) * 100).roundToInt() + "%"
+        return if (stableRatio && periodic) true to (report + "; provável cadência 3:2 consistente")
+        else false to (report + "; padrão 3:2 não confirmado, IVTC automático evitado")
+    }
     private fun estimateShortPeriod(sequence: List<String>): String {
         // A constant stream (for example, all "neither") is not evidence of cadence.
         if (sequence.distinct().size < 2) return "sem periodicidade curta consistente"
