@@ -163,6 +163,8 @@ object VobConversionEngine {
         audioStreamIndex: Int? = null,
         audioBitrateKbps: Int = 192,
         crop: String? = null,
+        rateControlMode: String = "VBR",
+        colorMode: String = "BT709_FROM_BT601",
         onProgress: (processedMs: Long, totalMs: Long) -> Unit = { _, _ -> }
     ): ConversionResult {
         cancelRequested = false
@@ -218,6 +220,10 @@ object VobConversionEngine {
             if (!crop.isNullOrBlank() && Regex("""^\d+:\d+:\d+:\d+$""").matches(crop)) {
                 filters.add("crop=$crop")
             }
+            // DVD sources normally use BT.601 matrix coefficients. Convert matrix only.
+            if (colorMode == "BT709_FROM_BT601") {
+                filters.add("scale=iw:ih:in_color_matrix=bt601:out_color_matrix=bt709")
+            }
             when (mode) {
                 "IVTC" -> filters.add("fieldmatch=order=auto:combmatch=full,decimate")
                 "DEINTERLACE" -> filters.add("bwdif=mode=send_field:parity=auto:deint=all")
@@ -226,11 +232,16 @@ object VobConversionEngine {
             var lastError = ""
             for (encoder in availableEncoders) {
                 output.delete()
+                val rateOptions = if (rateControlMode == "CBR") {
+                    listOf("-b:v ${videoBitrateKbps}k", "-minrate ${videoBitrateKbps}k", "-maxrate ${videoBitrateKbps}k", "-bufsize ${videoBitrateKbps * 2}k")
+                } else {
+                    listOf("-b:v ${videoBitrateKbps}k", "-maxrate ${videoBitrateKbps * 2}k", "-bufsize ${videoBitrateKbps * 2}k")
+                }
+                val colorMetadata = if (colorMode == "BT709_FROM_BT601") "-colorspace bt709" else ""
                 val command = listOf(
                     "-y", "-hide_banner", "-i", quote(input.absolutePath),
                     "-map 0:v:0", if (audioStreamIndex == null) "-map 0:a:0?" else "-map 0:$audioStreamIndex?", "-c:v $encoder",
-                    "-b:v ${videoBitrateKbps}k", "-maxrate ${videoBitrateKbps}k",
-                    "-bufsize ${videoBitrateKbps * 2}k", "-pix_fmt yuv420p", filter,
+                    rateOptions.joinToString(" "), "-pix_fmt yuv420p", colorMetadata, filter,
                     "-c:a aac", "-b:a ${audioBitrateKbps}k", "-map_metadata 0", "-movflags +faststart",
                     quote(output.absolutePath)
                 ).filter { it.isNotBlank() }.joinToString(" ")
