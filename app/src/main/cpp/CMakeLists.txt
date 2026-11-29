@@ -4,7 +4,7 @@ project(ai_upscale_native LANGUAGES CXX)
 add_library(ai_upscale_native SHARED native-lib.cpp vulkan-probe.cpp)
 target_compile_features(ai_upscale_native PRIVATE cxx_std_17)
 # The JNI bridge catches allocation and inference exceptions; NCNN itself remains built with its upstream flags.
-target_compile_options(ai_upscale_native PRIVATE -fexceptions)
+set_property(TARGET ai_upscale_native APPEND_STRING PROPERTY COMPILE_FLAGS " -fexceptions")
 
 find_library(dl-lib dl)
 find_library(vulkan-lib vulkan)
