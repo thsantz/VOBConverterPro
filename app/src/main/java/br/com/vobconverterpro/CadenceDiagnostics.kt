@@ -34,6 +34,14 @@ internal object CadenceDiagnostics {
         }
     }
 
+    /** Validate the rounded FPS reported by FFmpeg's output probe. */
+    fun matchesExpectedFrameRate(log: String, expectedFps: Double, tolerance: Double = 0.08): Boolean {
+        val videoLine = log.lineSequence().firstOrNull { it.contains("Video:") } ?: return false
+        val reported = Regex("""([0-9]+(?:\\.[0-9]+)?)\\s+fps""")
+            .find(videoLine)?.groupValues?.get(1)?.toDoubleOrNull() ?: return false
+        return kotlin.math.abs(reported - expectedFps) <= tolerance
+    }
+
     private val framePattern = Regex(
         """lavfi\.idet\.repeated\.current_frame=(neither|top|bottom)""",
         RegexOption.IGNORE_CASE
