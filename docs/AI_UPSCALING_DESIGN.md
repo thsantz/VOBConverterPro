@@ -65,6 +65,48 @@ O upstream Real-ESRGAN-ncnn-vulkan usa licença MIT e incorpora avisos de tercei
 ### Estado atualizado do diagnóstico Vulkan
 A rotina JNI agora também consulta filas de computação e gráficas, tipo de dispositivo, memória local anunciada e limites básicos de compute. Isso melhora o diagnóstico inicial, mas não equivale a testar criação de dispositivo NCNN, alocação de buffers ou inferência de modelo.
 
+
+## Catálogo de restauração avançada (29/11/2026)
+
+O objetivo do catálogo é oferecer escolhas por tipo de defeito, em vez de um único botão genérico. Os nomes abaixo descrevem tecnologias/modelos de terceiros; não são equivalentes oficiais aos modelos Topaz e não devem ser anunciados como tal.
+
+### Perfis planejados
+
+| Perfil no aplicativo | Tecnologia candidata | Uso pretendido | Situação |
+|---|---|---|---|
+| Geral 4x | Real-ESRGAN x4plus (NCNN) | Filmes, cenas reais e fontes DVD comprimidas | Primeira integração; validar download, licença dos pesos e inferência física |
+| Animação | Real-ESRGAN anime 6B (NCNN) | Desenhos/anime estáticos ou sequências simples | Próximo modelo NCNN candidato; precisa validar par de pesos e arquitetura |
+| Animação em vídeo | Real-ESRGAN AnimeVideo-v3 | Redução de flicker e restauração de animação em sequência | Investigar suporte NCNN e custo por quadro antes de oferecer |
+| Restauração temporal avançada | RealBasicVSR / BasicVSR++ | Usar informação de quadros vizinhos para reduzir inconsistência temporal e recuperar vídeo degradado | Pesquisa de arquitetura; não é plug-and-play no runtime NCNN atual |
+| Recuperação facial opcional | GFPGAN ou alternativa com licença compatível | Melhorar rostos em material muito degradado | Etapa opcional e conservadora; nunca substituir rostos sem aviso |
+
+### Por que um modelo temporal é importante
+
+O Real-ESRGAN x4plus processa quadros individualmente. Isso pode melhorar detalhes, mas pequenas diferenças entre quadros podem produzir cintilação (flicker). Para um resultado de classe superior em vídeo, a evolução prioritária é um modelo temporal como RealBasicVSR ou BasicVSR++, que usa informação de vários quadros. O BasicSR reúne implementações de restauração de imagem e vídeo e é publicado sob Apache-2.0; RealBasicVSR é um projeto de super-resolução de vídeo do mundo real. Isso não significa que seus checkpoints estejam automaticamente liberados para redistribuição ou que possam ser executados diretamente pelo NCNN: arquitetura, dependências, conversão/exportação, precisão e licença de cada peso precisam ser verificadas individualmente.
+
+Referências técnicas:
+- BasicSR: https://github.com/XPixelGroup/BasicSR
+- RealBasicVSR: https://github.com/ckkelvinchan/RealBasicVSR
+- Real-ESRGAN: https://github.com/xinntao/Real-ESRGAN
+
+### Regras de segurança e qualidade do catálogo
+
+- Nunca distribuir pesos Topaz, copiar modelos proprietários ou usar nomes Topaz como se fossem modelos equivalentes.
+- Cada entrada do catálogo precisa registrar URL oficial, versão imutável, SHA-256, licença do código e licença/proveniência dos pesos.
+- Não habilitar um modelo só porque o download terminou: exigir carregamento NCNN/PyTorch real e teste de inferência.
+- Fazer comparação A/B no mesmo trecho de DVD, incluindo cenas com movimento, rostos, texto, granulação e cenas escuras.
+- Exibir aviso de reconstrução generativa quando o modelo puder inventar textura ou detalhes; preservar o original e permitir intensidade/mesclagem quando tecnicamente suportado.
+- Para o Redmi Pad Pro, medir memória, temperatura, velocidade e estabilidade antes de recomendar um perfil. Modelos temporais podem exigir memória e capacidade de cálculo muito superiores ao modelo de quadro único.
+- Manter conversão sem IA totalmente funcional quando o aparelho não suportar o modelo selecionado.
+
+### Plano de implementação por etapas
+
+1. Fechar a primeira inferência Real-ESRGAN NCNN e testar o modelo em aparelho ARM64 real.
+2. Adicionar o perfil anime NCNN reutilizando o gerenciador de modelos, após validar arquivos e parâmetros.
+3. Fazer benchmark de AnimeVideo-v3 e de um modelo temporal (RealBasicVSR/BasicVSR++) em clipes curtos de DVD.
+4. Escolher o melhor caminho Android: exportação compatível (por exemplo ONNX/TFLite quando suportada) e runtime acelerado, ou backend nativo separado. Não forçar um modelo temporal a caber no NCNN se a conversão alterar a qualidade ou não for suportada.
+5. Só então expor o perfil temporal avançado na interface e ligar ao pipeline FFmpeg, com sequência de quadros, timestamps, áudio e cancelamento preservados.
+
 ## Pipeline de vídeo planejado
 
 1. Inspecionar resolução, FPS, SAR/DAR, duração e espaço livre.
