@@ -16,6 +16,7 @@ A primeira integração do motor FFmpeg foi enviada ao branch `main`. A interfac
 ## Recursos conectados nesta etapa
 
 - Seleção de arquivo por seletor Android.
+- Leitura inicial dos metadados da fonte via FFmpeg: duração, codec, resolução, FPS e indicação de ordem dos campos quando informada; os dados são exibidos na tela após a análise.
 - Bitrates predefinidos de 2 a 16 Mbps e valor personalizado (500–50000 kbps).
 - Saída MP4 com vídeo H.264 MediaCodec e áudio AAC.
 - Preservar FPS original.
@@ -28,7 +29,7 @@ A primeira integração do motor FFmpeg foi enviada ao branch `main`. A interfac
 - O motor consulta a tabela de encoders do FFmpeg e tenta, em ordem, os encoders H.264 anunciados (`h264_mediacodec`, `libopenh264` e `libx264`). A disponibilidade na compilação não garante que o encoder funcione no aparelho; a validação em dispositivos reais continua pendente.
 - IVTC deve ser usado somente em NTSC telecinado. Não aplicar em PAL 25 fps ou vídeo entrelaçado real.
 - A seleção atual processa a primeira faixa de vídeo e a primeira faixa de áudio; seleção de faixas, legendas e processamento de DVDs com múltiplos VOBs ainda precisam ser implementados.
-- A correção completa de proporção anamórfica DVD/SAR/DAR precisa de validação.
+- A leitura de metadados é preliminar e depende do texto de diagnóstico do FFmpeg; detecção confiável de telecine, proporção anamórfica DVD/SAR/DAR e classificação automática NTSC/PAL ainda precisam de validação.
 - Ainda faltam progresso detalhado, cancelamento, gerenciamento robusto de espaço em disco e testes com amostras NTSC/PAL.
 - O upscale por IA (2x/4x) permanece desativado para processamento: a interface informa que o modelo real ainda não foi integrado. Não é um filtro de nitidez disfarçado de IA.
 
