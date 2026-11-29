@@ -42,6 +42,8 @@ internal object CadenceDiagnostics {
     }
 
     private fun estimateShortPeriod(sequence: List<String>): String {
+        // A constant stream (for example, all "neither") is not evidence of cadence.
+        if (sequence.distinct().size < 2) return "sem periodicidade curta consistente"
         var bestPeriod = 0
         var bestScore = 0.0
         for (period in 2..10) {
