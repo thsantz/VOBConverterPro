@@ -11,23 +11,57 @@ find_library(log-lib log)
 target_link_libraries(ai_upscale_native PRIVATE ${dl-lib} ${vulkan-lib} ${android-lib} ${log-lib})
 
 # The workflow stages the checksum-pinned NCNN Android Vulkan SDK here.
-# Resolve the SDK's headers and archive explicitly instead of depending on
-# package-config search behavior in Android's cross-compiling CMake toolchain.
 set(NCNN_ROOT "${CMAKE_CURRENT_LIST_DIR}/third_party/ncnn/${ANDROID_ABI}")
-find_path(NCNN_INCLUDE_DIR gpu.h
-    PATHS "${NCNN_ROOT}/include/ncnn"
-    NO_DEFAULT_PATH
-)
-find_library(NCNN_LIBRARY ncnn
-    PATHS "${NCNN_ROOT}/lib"
-    NO_DEFAULT_PATH
-)
+find_path(NCNN_INCLUDE_DIR gpu.h PATHS "${NCNN_ROOT}/include/ncnn" NO_DEFAULT_PATH)
+find_library(NCNN_LIBRARY ncnn PATHS "${NCNN_ROOT}/lib" NO_DEFAULT_PATH)
 
 if(NCNN_INCLUDE_DIR AND NCNN_LIBRARY)
+    find_program(GLSLANGVALIDATOR_EXECUTABLE glslangValidator REQUIRED)
+    set(REALESRGAN_DIR "${CMAKE_CURRENT_LIST_DIR}/third_party/realesrgan")
+    set(REALESRGAN_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/realesrgan_shaders")
+    file(MAKE_DIRECTORY "${REALESRGAN_GENERATED_DIR}")
+    set(REALESRGAN_SHADER_OUTPUTS)
+
+    function(compile_realesrgan_shader shader_name variant_suffix)
+        set(shader_source "${REALESRGAN_DIR}/${shader_name}.comp")
+        set(output_file "${REALESRGAN_GENERATED_DIR}/${shader_name}${variant_suffix}.spv.hex.h")
+        if(variant_suffix STREQUAL "")
+            add_custom_command(OUTPUT "${output_file}"
+                COMMAND "${GLSLANGVALIDATOR_EXECUTABLE}" -V -s -x -o "${output_file}" "${shader_source}"
+                DEPENDS "${shader_source}" VERBATIM)
+        elseif(variant_suffix STREQUAL "_fp16s")
+            add_custom_command(OUTPUT "${output_file}"
+                COMMAND "${GLSLANGVALIDATOR_EXECUTABLE}" -DNCNN_fp16_storage=1 -V -s -x -o "${output_file}" "${shader_source}"
+                DEPENDS "${shader_source}" VERBATIM)
+        else()
+            add_custom_command(OUTPUT "${output_file}"
+                COMMAND "${GLSLANGVALIDATOR_EXECUTABLE}" -DNCNN_fp16_storage=1 -DNCNN_int8_storage=1 -V -s -x -o "${output_file}" "${shader_source}"
+                DEPENDS "${shader_source}" VERBATIM)
+        endif()
+        set(REALESRGAN_SHADER_OUTPUTS ${REALESRGAN_SHADER_OUTPUTS} "${output_file}" PARENT_SCOPE)
+    endfunction()
+
+    foreach(shader realesrgan_preproc realesrgan_postproc realesrgan_preproc_tta realesrgan_postproc_tta)
+        compile_realesrgan_shader(${shader} "")
+        compile_realesrgan_shader(${shader} "_fp16s")
+        compile_realesrgan_shader(${shader} "_int8s")
+    endforeach()
+
+    add_custom_target(realesrgan_shaders DEPENDS ${REALESRGAN_SHADER_OUTPUTS})
+    add_library(realesrgan_core STATIC "${REALESRGAN_DIR}/realesrgan.cpp")
+    add_dependencies(realesrgan_core realesrgan_shaders)
+    target_include_directories(realesrgan_core PRIVATE
+        "${REALESRGAN_DIR}"
+        "${REALESRGAN_GENERATED_DIR}"
+        "${NCNN_INCLUDE_DIR}"
+    )
+    target_compile_features(realesrgan_core PRIVATE cxx_std_17)
+    target_link_libraries(realesrgan_core PUBLIC ${NCNN_LIBRARY})
+
     target_include_directories(ai_upscale_native PRIVATE "${NCNN_INCLUDE_DIR}")
-    target_link_libraries(ai_upscale_native PRIVATE ${NCNN_LIBRARY})
-    target_compile_definitions(ai_upscale_native PRIVATE VOB_NCNN_LINKED=1)
-    message(STATUS "VOBConverterPro: NCNN linked for ${ANDROID_ABI}: ${NCNN_LIBRARY}")
+    target_link_libraries(ai_upscale_native PRIVATE ${NCNN_LIBRARY} realesrgan_core)
+    target_compile_definitions(ai_upscale_native PRIVATE VOB_NCNN_LINKED=1 VOB_REALESRGAN_CORE_COMPILED=1)
+    message(STATUS "VOBConverterPro: NCNN and Real-ESRGAN core linked for ${ANDROID_ABI}")
 else()
     message(STATUS "VOBConverterPro: NCNN SDK unavailable for ${ANDROID_ABI}; Vulkan probe only")
 endif()
