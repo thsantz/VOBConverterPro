@@ -58,8 +58,17 @@ object AiVideoUpscaleEngine {
         val concatList = File(root, "segments.txt")
         val output = File(context.cacheDir, "ai_upscaled_$stamp.mp4")
         fun cleanup() { root.deleteRecursively() }
+        val diagnosticLog = StringBuilder()
+        fun recordStage(name: String, details: String) {
+            val safeDetails = details.replace(root.absolutePath, "<TEMP_AI>").takeLast(4500)
+            diagnosticLog.appendLine("\n=== $name ===").appendLine(safeDetails.ifBlank { "Sem detalhes retornados." })
+        }
 
         try {
+            diagnosticLog.appendLine("Motor: Real-ESRGAN / NCNN")
+                .appendLine("Escala: ${scale}x • Bitrate: ${videoBitrateKbps} kbps")
+                .appendLine("Prévia: ${previewDurationSeconds}s a partir de ${previewStartSeconds}s")
+                .appendLine("Lote: ${CHUNK_FRAMES} quadros • Limite: ${MAX_OUTPUT_PIXELS} pixels")
             require(uris.isNotEmpty()) { "Selecione os arquivos VOB." }
             require(scale in 2..4 && videoBitrateKbps in 500..40000 && audioBitrateKbps in 64..448) {
                 "Escala ou bitrate inválido."
@@ -92,6 +101,7 @@ object AiVideoUpscaleEngine {
             checkCancelled()
             val probe = FFmpegKit.execute("-hide_banner -i " + quote(input.absolutePath)).allLogsAsString.orEmpty()
             checkCancelled()
+            recordStage("PROBE DA ORIGEM", probe)
             val videoLine = probe.lineSequence().firstOrNull { it.contains("Video:") }.orEmpty()
             require(videoLine.isNotBlank()) { "Faixa de vídeo não encontrada na origem." }
             val inputFilters = mutableListOf<String>()
@@ -137,6 +147,8 @@ object AiVideoUpscaleEngine {
             val fps = parseFps(videoLine)
             val fpsValue = fpsToDouble(fps)
             val durationMs = parseDuration(probe)
+            diagnosticLog.appendLine("Vídeo: $videoLine")
+                .appendLine("FPS interpretado: $fps • Duração: $durationMs ms")
             require(fpsValue > 0.0 && durationMs > 0L) {
                 "Não foi possível identificar FPS e duração da origem."
             }
@@ -187,6 +199,7 @@ object AiVideoUpscaleEngine {
                         quote(File(decoded, "frame_%08d.png").absolutePath)
                 )
                 checkCancelled()
+                if (!ReturnCode.isSuccess(extract.returnCode)) recordStage("FALHA NA EXTRAÇÃO DO LOTE ${segmentIndex + 1}", extract.allLogsAsString.orEmpty())
                 check(ReturnCode.isSuccess(extract.returnCode)) {
                     "Falha ao extrair lote de quadros: " + extract.allLogsAsString.orEmpty().takeLast(1600)
                 }
@@ -223,8 +236,12 @@ object AiVideoUpscaleEngine {
                             }
                         }
                         val result = AiUpscaleNative.upscaleRgbFrame(rgb, width, height)
-                            ?: error("Inferência IA falhou no quadro " + (processedFrames + localIndex + 1) +
-                                ": " + AiUpscaleNative.lastUpscaleError())
+                            ?: run {
+                                val nativeError = AiUpscaleNative.lastUpscaleError()
+                                recordStage("ERRO DE INFERÊNCIA", "Quadro: ${processedFrames + localIndex + 1} • Dimensão: ${width}x$height • Escala: ${scale}x\n$nativeError")
+                                error("Inferência IA falhou no quadro " + (processedFrames + localIndex + 1) +
+                                    ": " + nativeError)
+                            }
                         val outWidth = width.toLong() * scale
                         val outHeight = height.toLong() * scale
                         val outputPixels = outWidth * outHeight
@@ -303,7 +320,9 @@ object AiVideoUpscaleEngine {
                         encoded = true
                         break
                     }
-                    encoderErrors.add("$candidate: " + attempt.allLogsAsString.orEmpty().takeLast(900))
+                    val attemptLog = attempt.allLogsAsString.orEmpty()
+                    encoderErrors.add("$candidate: " + attemptLog.takeLast(900))
+                    recordStage("FALHA DE ENCODER $candidate NO LOTE ${segmentIndex + 1}", attemptLog)
                 }
                 check(encoded) {
                     "Falha ao codificar lote " + (segmentIndex + 1) + ". Tentativas: " +
@@ -333,6 +352,7 @@ object AiVideoUpscaleEngine {
                     " -c copy -an " + quote(joined.absolutePath)
             )
             checkCancelled()
+            if (!ReturnCode.isSuccess(concat.returnCode)) recordStage("FALHA AO UNIR LOTES", concat.allLogsAsString.orEmpty())
             check(ReturnCode.isSuccess(concat.returnCode) && joined.isFile && joined.length() > 0L) {
                 "Falha ao unir os lotes: " + concat.allLogsAsString.orEmpty().takeLast(1800)
             }
@@ -347,11 +367,13 @@ object AiVideoUpscaleEngine {
                     " -map_metadata 1 -movflags +faststart -shortest " + quote(output.absolutePath)
             )
             checkCancelled()
+            if (!ReturnCode.isSuccess(mux.returnCode)) recordStage("FALHA AO MUXAR ÁUDIO", mux.allLogsAsString.orEmpty())
             check(ReturnCode.isSuccess(mux.returnCode) && output.isFile && output.length() > 0L) {
                 "Falha ao incluir o áudio no MP4: " + mux.allLogsAsString.orEmpty().takeLast(2200)
             }
 
             val finalProbe = FFmpegKit.execute("-hide_banner -i " + quote(output.absolutePath)).allLogsAsString.orEmpty()
+            recordStage("VALIDAÇÃO DO ARQUIVO FINAL", finalProbe)
             check(finalProbe.contains("Video:") && finalProbe.contains("h264", true)) {
                 "Validação final falhou: vídeo H.264 não encontrado."
             }
@@ -368,24 +390,30 @@ object AiVideoUpscaleEngine {
                 if (previewDurationSeconds in 1..300)
                     "Prévia IA de até $previewDurationSeconds segundos concluída: $processedFrames quadros em ${scale}x."
                 else "Upscale Real-ESRGAN concluído: $processedFrames quadros em ${scale}x; encoder $encoder; áudio AAC incluído.",
-                "FPS: $fps • Quadros: $processedFrames • Lotes: $segmentIndex • Encoder: $encoder • Escala: ${scale}x"
+                "FPS: $fps • Quadros: $processedFrames • Lotes: $segmentIndex • Encoder: $encoder • Escala: ${scale}x",
+                diagnosticLog.toString().takeLast(30000)
             )
         } catch (cancel: CancellationException) {
             output.delete()
             cleanup()
-            return ConversionResult(false, null, "Upscale por IA cancelado.")
+            recordStage("CANCELAMENTO", cancel.message.orEmpty())
+            return ConversionResult(false, null, "Upscale por IA cancelado.", diagnostics = diagnosticLog.toString().takeLast(30000))
         } catch (memory: OutOfMemoryError) {
             output.delete()
             cleanup()
             return ConversionResult(
                 false, null,
-                "Memória insuficiente durante o upscale. Reduza a escala, use uma resolução de saída menor ou feche outros aplicativos."
+                "Memória insuficiente durante o upscale. Reduza a escala, use uma resolução de saída menor ou feche outros aplicativos.",
+                diagnostics = diagnosticLog.appendLine("\n=== OUT OF MEMORY ===").appendLine(memory.stackTraceToString().takeLast(5000)).toString().takeLast(30000)
             )
         } catch (error: Exception) {
             output.delete()
             cleanup()
             return ConversionResult(false, null, "Falha no upscale por IA: " +
-                (error.localizedMessage ?: error.javaClass.simpleName))
+                (error.localizedMessage ?: error.javaClass.simpleName),
+                diagnostics = diagnosticLog.appendLine("\n=== EXCEÇÃO IA ===")
+                    .appendLine(error.javaClass.name).appendLine(error.stackTraceToString().takeLast(7000))
+                    .toString().takeLast(30000))
         }
     }
 

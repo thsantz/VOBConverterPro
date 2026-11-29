@@ -782,6 +782,8 @@ private fun VobConverterApp() {
                                         }
                                         previewingVideo = false
                                         aiPreviewRunning = false
+                                        lastOperationTechnicalLogs = result.diagnostics
+                                        mediaInfo = result.mediaInfo
                                         if (result.success && result.outputFile != null) {
                                             previewVideoFile?.delete()
                                             previewVideoFile = result.outputFile
@@ -817,6 +819,8 @@ private fun VobConverterApp() {
                                     )
                                 }
                                 previewingVideo = false
+                                lastOperationTechnicalLogs = result.diagnostics
+                                mediaInfo = result.mediaInfo
                                 if (result.success && result.outputFile != null) {
                                     previewVideoFile?.delete()
                                     previewVideoFile = result.outputFile

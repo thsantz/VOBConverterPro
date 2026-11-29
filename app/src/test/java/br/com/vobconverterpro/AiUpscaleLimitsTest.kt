@@ -42,6 +42,14 @@ class AiUpscaleLimitsTest {
     }
 
     @Test
+    fun estimatedMemoryIncludesAllLiveSourceAndOutputBuffers() {
+        val sourcePixels = 720L * 480L
+        val outputPixels = sourcePixels * 16L
+        val expected = sourcePixels * 10L + outputPixels * 10L + AiUpscaleLimits.MEMORY_RESERVE_BYTES
+        assertEquals(expected, AiUpscaleLimits.estimatedAdditionalBytes(720, 480, 4))
+    }
+
+    @Test
     fun estimatedMemoryIncludesWorkspaceReserve() {
         val estimate = AiUpscaleLimits.estimatedAdditionalBytes(720, 480, 4)
         org.junit.Assert.assertTrue(estimate > AiUpscaleLimits.MEMORY_RESERVE_BYTES)
