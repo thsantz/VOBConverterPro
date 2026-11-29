@@ -80,6 +80,7 @@ private fun VobConverterApp() {
     var modelDownloadProgress by remember { mutableFloatStateOf(0f) }
     var status by remember { mutableStateOf("Adicione um arquivo VOB para começar.") }
     var diagnosticReport by remember { mutableStateOf("") }
+    var lastOperationTechnicalLogs by remember { mutableStateOf("") }
     var mediaInfo by remember { mutableStateOf("") }
     var converting by remember { mutableStateOf(false) }
     var previewingVideo by remember { mutableStateOf(false) }
@@ -851,6 +852,7 @@ private fun VobConverterApp() {
                             else -> scope.launch {
                                 converting = true
                                 diagnosticReport = ""
+                                lastOperationTechnicalLogs = ""
                                 processedMs = 0L
                                 totalMs = 0L
                                 status = "Preparando arquivo e iniciando FFmpeg..."
@@ -874,6 +876,7 @@ private fun VobConverterApp() {
                                 }
                                 converting = false
                                 mediaInfo = result.mediaInfo
+                                lastOperationTechnicalLogs = result.diagnostics
                                 diagnosticReport = if (!result.success) {
                                     buildConversionDiagnosticReport(
                                         context = context,
@@ -940,20 +943,68 @@ private fun VobConverterApp() {
                     }
                 }
                 Text(status, style = MaterialTheme.typography.bodySmall)
-                if (diagnosticReport.isNotBlank()) {
-                    Card {
-                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("DIAGNÓSTICO DA FALHA", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.error)
-                            Text("Copie o relatório e envie aqui. Ele reúne o erro do FFmpeg, parâmetros usados e informações técnicas do aparelho.", style = MaterialTheme.typography.bodySmall)
+                Card {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("DIAGNÓSTICO DA OPERAÇÃO", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+                        Text("Gere um relatório depois de uma conversão, prévia ou teste de IA — mesmo quando tudo funcionar. Ele reúne configurações, aparelho, memória, armazenamento, estados do Vulkan/NCNN e logs técnicos disponíveis.", style = MaterialTheme.typography.bodySmall)
+                        OutlinedButton(
+                            onClick = {
+                                val settings = listOf(
+                                    "Operação: conversão / prévia / diagnóstico do motor (identificada pelo resultado abaixo)",
+                                    "Bitrate de vídeo: ${if (bitrate == "custom") customBitrate else bitrate} kbps • Controle: $rateControl",
+                                    "Bitrate de áudio: $audioBitrate kbps",
+                                    "Faixa de áudio: ${selectedAudioIndex ?: "automática"}",
+                                    "Perfil IA: ${if (aiModelProfile == "GENERAL") "Geral" else "Anime"} • Escala: $upscaleFactor • IA ativada: $aiUpscale",
+                                    "Modelo IA carregado: $aiModelLoaded",
+                                    "FPS / entrelaçamento: ${fpsMode.name}",
+                                    "Matriz de cor: $colorMode",
+                                    "Aspecto: $aspectMode • Saída: $outputAspect",
+                                    "Resolução solicitada: ${outputWidth.ifBlank { "automática" }}×${outputHeight.ifBlank { "automática" }}",
+                                    "Letterbox automático: $autoCropEnabled • Corte detectado: ${detectedCrop ?: "não identificado"}",
+                                    "Recorte manual: ${manualCrop ?: "não"}",
+                                    "Prévia iniciada em: ${previewStartInput.ifBlank { "0" }} s",
+                                    "Progresso registrado: $processedMs / $totalMs",
+                                    "Status/result: $status"
+                                ).joinToString("\n")
+                                val technical = listOf(
+                                    "=== LOG TÉCNICO DA CONVERSÃO ===",
+                                    lastOperationTechnicalLogs.ifBlank { "Nenhum log detalhado do FFmpeg foi disponibilizado para esta operação." },
+                                    "=== INFORMAÇÕES DA MÍDIA ===",
+                                    mediaInfo.ifBlank { "Não disponíveis." },
+                                    "=== INSPEÇÃO DE VÍDEO ===",
+                                    videoInspection.ifBlank { "Não disponível." },
+                                    "=== MOTOR DE IA ===",
+                                    "Vulkan: $vulkanStatus",
+                                    "NCNN: $ncnnStatus",
+                                    "Inferência em andamento: $testingAiInference",
+                                    "Modelo em carregamento: $loadingAiModel"
+                                ).joinToString("\n")
+                                diagnosticReport = buildConversionDiagnosticReport(
+                                    context = context,
+                                    errorMessage = status,
+                                    ffmpegDetails = technical,
+                                    sourceName = sourceName,
+                                    settings = settings
+                                )
+                                status = "Diagnóstico gerado. Confira o relatório e toque em COPIAR para enviar aqui."
+                            },
+                            enabled = !converting && !previewingVideo && !loadingAiModel && !testingAiInference,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("GERAR DIAGNÓSTICO DA OPERAÇÃO") }
+                        if (diagnosticReport.isNotBlank()) {
                             OutlinedButton(
                                 onClick = {
                                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                    clipboard?.setPrimaryClip(ClipData.newPlainText("Diagnóstico VOBConverterPro", diagnosticReport))
-                                    status = if (clipboard != null) "Diagnóstico copiado. Cole o conteúdo aqui na conversa." else "Não foi possível acessar a área de transferência."
+                                    if (clipboard != null) {
+                                        clipboard.setPrimaryClip(ClipData.newPlainText("Diagnóstico VOBConverterPro", diagnosticReport))
+                                        status = "Diagnóstico copiado. Agora é só colar o relatório aqui na conversa."
+                                    } else {
+                                        status = "Não foi possível acessar a área de transferência."
+                                    }
                                 },
                                 modifier = Modifier.fillMaxWidth()
                             ) { Text("COPIAR DIAGNÓSTICO COMPLETO") }
-                            Text("O relatório não inclui arquivos de vídeo, dados pessoais da conta ou identificadores exclusivos do aparelho.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                            Text("O relatório pode incluir os nomes dos arquivos selecionados e mensagens técnicas. Revise o conteúdo antes de compartilhar; vídeos e caminhos privados não são anexados.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                         }
                     }
                 }
@@ -1271,7 +1322,7 @@ private fun buildConversionDiagnosticReport(
         appendLine("Arquivos selecionados: $sourceName")
         appendLine(settings)
         appendLine()
-        appendLine("=== MENSAGEM DE ERRO ===")
+        appendLine("=== RESULTADO / MENSAGEM DA OPERAÇÃO ===")
         appendLine(errorMessage)
         appendLine()
         appendLine("=== LOG TÉCNICO DO FFMPEG ===")
