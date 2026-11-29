@@ -40,7 +40,7 @@ private fun VobConverterApp() {
     var sourceName by remember { mutableStateOf("Nenhum arquivo selecionado") }
     var bitrate by remember { mutableStateOf("6000") }
     var customBitrate by remember { mutableStateOf("6000") }
-    var fpsMode by remember { mutableStateOf(FpsMode.PRESERVE) }
+    var fpsMode by remember { mutableStateOf(FpsMode.AUTO_DETECT) }
     var aiUpscale by remember { mutableStateOf(false) }
     var upscaleFactor by remember { mutableStateOf("2x") }
     var status by remember { mutableStateOf("Adicione um arquivo VOB para começar.") }
@@ -374,7 +374,8 @@ private fun VobConverterApp() {
 }
 
 private enum class FpsMode(val title: String, val description: String) {
-    PRESERVE("Manter FPS original", "Preserva a cadência encontrada no DVD."),
+    AUTO_DETECT("Automático – detectar e remover artefatos", "Analisa até 600 quadros com idet e aplica bwdif somente se detectar entrelaçamento."),
+    PRESERVE("Manter FPS original (sem filtro)", "Preserva a imagem sem aplicar desentrelaçamento automático."),
     IVTC("IVTC – restaurar 23,976 FPS", "Para NTSC telecinado: reconstrói quadros e remove duplicados."),
-    DEINTERLACE("Desentrelaçar – manter movimento", "Para vídeo entrelaçado real; mantém a cadência de movimento.")
+    DEINTERLACE("Desentrelaçar – manter movimento", "Força bwdif em todos os quadros para fontes entrelaçadas.")
 }
