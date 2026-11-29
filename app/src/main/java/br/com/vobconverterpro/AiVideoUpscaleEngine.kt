@@ -37,6 +37,14 @@ object AiVideoUpscaleEngine {
         previewDurationSeconds: Int = 0,
         previewStartSeconds: Int = 0,
         audioStreamIndex: Int? = null,
+        manualCrop: String? = null,
+        detectedCrop: String? = null,
+        aspectMode: String = "AUTO",
+        colorMode: String = "BT709_FROM_BT601",
+        fpsMode: String = "PRESERVE",
+        outputWidth: Int = 0,
+        outputHeight: Int = 0,
+        outputAspect: String = "SOURCE",
         onProgress: (Int, Int) -> Unit = { _, _ -> }
     ): ConversionResult {
         cancelled = false
@@ -85,6 +93,45 @@ object AiVideoUpscaleEngine {
             checkCancelled()
             val videoLine = probe.lineSequence().firstOrNull { it.contains("Video:") }.orEmpty()
             require(videoLine.isNotBlank()) { "Faixa de vídeo não encontrada na origem." }
+            val inputFilters = mutableListOf<String>()
+            val selectedCrop = when {
+                !manualCrop.isNullOrBlank() && Regex("""^\d+:\d+:\d+:\d+$""").matches(manualCrop) -> manualCrop
+                aspectMode == "AUTO" && !detectedCrop.isNullOrBlank() &&
+                    Regex("""^\d+:\d+:\d+:\d+$""").matches(detectedCrop) -> detectedCrop
+                aspectMode == "CROP_16_9" || aspectMode == "OUTPUT_848_480" ->
+                    "iw:trunc(ih*0.75/2)*2:(iw-ow)/2:(ih-oh)/2"
+                else -> null
+            }
+            if (selectedCrop != null) inputFilters.add("crop=$selectedCrop")
+            if (aspectMode != "CROP_16_9" && aspectMode != "OUTPUT_848_480") {
+                val targetRatio = when (outputAspect) {
+                    "16:9" -> 16.0 / 9.0
+                    "4:3" -> 4.0 / 3.0
+                    "1:1" -> 1.0
+                    "21:9" -> 21.0 / 9.0
+                    "CUSTOM" -> if (outputWidth > 0 && outputHeight > 0) outputWidth.toDouble() / outputHeight else null
+                    else -> null
+                }
+                if (targetRatio != null && targetRatio.isFinite() && targetRatio > 0.0) {
+                    val sarMatch = Regex("""SAR\s+(\d+):(\d+)""").find(videoLine)
+                    val sar = if (sarMatch != null) sarMatch.groupValues[1].toDouble() / sarMatch.groupValues[2].toDouble() else 1.0
+                    val ratioText = String.format(Locale.US, "%.8f", targetRatio)
+                    val sarText = String.format(Locale.US, "%.8f", sar)
+                    inputFilters.add("crop=w='trunc(if(gt(iw*${sarText}/ih,${ratioText}),ih*${ratioText}/${sarText},iw)/2)*2':h='trunc(if(gt(iw*${sarText}/ih,${ratioText}),ih,iw*${sarText}/${ratioText})/2)*2':x='trunc((iw-ow)/4)*2':y='trunc((ih-oh)/4)*2'")
+                }
+            }
+            when (fpsMode) {
+                "DEINTERLACE" -> inputFilters.add("bwdif=mode=send_frame:parity=auto:deint=all")
+                "IVTC" -> error("IVTC por IA ainda não está habilitado: é necessário validar a nova cadência antes de ampliar os quadros.")
+            }
+            if (colorMode == "BT709_FROM_BT601") inputFilters.add("scale=iw:ih:in_color_matrix=bt601:out_color_matrix=bt709")
+            val extractionFilter = if (inputFilters.isEmpty()) "" else " -vf " + quote(inputFilters.joinToString(","))
+            val finalWidth = if (aspectMode == "OUTPUT_848_480") 848 else outputWidth
+            val finalHeight = if (aspectMode == "OUTPUT_848_480") 480 else outputHeight
+            require((finalWidth == 0 && finalHeight == 0) ||
+                (finalWidth in 160..7680 && finalHeight in 120..4320 && finalWidth % 2 == 0 && finalHeight % 2 == 0)) {
+                "Resolução final inválida. Use dimensões pares entre 160×120 e 7680×4320."
+            }
             val fps = parseFps(videoLine)
             val fpsValue = fpsToDouble(fps)
             val durationMs = parseDuration(probe)
@@ -133,7 +180,7 @@ object AiVideoUpscaleEngine {
                 val framesToExtract = minOf(CHUNK_FRAMES, targetFrames - processedFrames)
                 val extract = FFmpegKit.execute(
                     "-y -hide_banner $seek-i " + quote(input.absolutePath) +
-                        " -map 0:v:0 -frames:v $framesToExtract -vsync 0 -start_number 1 " +
+                        " -map 0:v:0$extractionFilter -frames:v $framesToExtract -vsync 0 -start_number 1 " +
                         quote(File(decoded, "frame_%08d.png").absolutePath)
                 )
                 checkCancelled()
@@ -215,7 +262,9 @@ object AiVideoUpscaleEngine {
                     val attempt = FFmpegKit.execute(
                         "-y -hide_banner -framerate $fps -start_number 1 -i " +
                             quote(File(enhanced, "frame_%08d.png").absolutePath) +
-                            " -frames:v ${frames.size} -an -c:v $candidate -b:v ${videoBitrateKbps}k" +
+                            " -frames:v ${frames.size}" +
+                            (if (finalWidth > 0 && finalHeight > 0) " -vf scale=$finalWidth:$finalHeight:flags=lanczos,setsar=1" else "") +
+                            " -an -c:v $candidate -b:v ${videoBitrateKbps}k" +
                             " -pix_fmt yuv420p " + quote(segment.absolutePath)
                     )
                     checkCancelled()
