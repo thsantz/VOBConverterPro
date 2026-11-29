@@ -496,6 +496,7 @@ private fun VobConverterApp() {
                             }
                             Switch(
                                 checked = aiUpscale,
+                                enabled = !loadingAiModel && !testingAiInference && !converting,
                                 onCheckedChange = { enabled ->
                                     aiUpscale = enabled
                                     if (!enabled && aiModelLoaded) {
