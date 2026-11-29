@@ -58,6 +58,38 @@ object VobConversionEngine {
         return selected
     }
 
+    /**
+     * FFmpeg idet classifies sampled frames. Only enable automatic deinterlacing
+     * when multi-frame detection has a clear TFF/BFF majority; uncertain sources
+     * are left untouched to avoid damaging progressive material.
+     */
+    private fun detectInterlacing(log: String): Pair<Boolean?, String> {
+        val multi = Regex(
+            """Multi frame detection:\s*TFF:\s*(\d+)\s+BFF:\s*(\d+)\s+Progressive:\s*(\d+)\s+Undetermined:\s*(\d+)""",
+            RegexOption.IGNORE_CASE
+        ).findAll(log).lastOrNull()
+        val single = Regex(
+            """Single frame detection:\s*TFF:\s*(\d+)\s+BFF:\s*(\d+)\s+Progressive:\s*(\d+)\s+Undetermined:\s*(\d+)""",
+            RegexOption.IGNORE_CASE
+        ).findAll(log).lastOrNull()
+        val match = multi ?: single ?: return null to "não conclusivo; mantido sem filtro"
+        val tff = match.groupValues[1].toIntOrNull() ?: 0
+        val bff = match.groupValues[2].toIntOrNull() ?: 0
+        val progressive = match.groupValues[3].toIntOrNull() ?: 0
+        val interlaced = tff + bff
+        val classified = interlaced + progressive
+        if (classified < 12) return null to "amostra insuficiente; mantido sem filtro"
+        val ratio = interlaced.toDouble() / classified.toDouble()
+        return when {
+            ratio >= 0.12 && interlaced > progressive ->
+                true to "entrelaçamento detectado (TFF $tff / BFF $bff); bwdif automático aplicado"
+            ratio <= 0.03 ->
+                false to "predominantemente progressivo; nenhum filtro aplicado"
+            else ->
+                null to "conteúdo misto ou incerto; mantido sem filtro"
+        }
+    }
+
     private fun parseAudioTracks(log: String): List<AudioTrack> {
         val pattern = Regex("""Stream #0:(\d+)(?:\[[^]]+\])?(?:\(([^)]+)\))?:\s*Audio:\s*([^,\s]+),\s*(.*)""")
         return log.lineSequence().mapNotNull { line ->
@@ -121,7 +153,7 @@ object VobConversionEngine {
 
             if (cancelRequested) throw CancellationException("Conversão cancelada pelo usuário.")
             val probeText = FFmpegKit.execute("-hide_banner -i ${quote(input.absolutePath)}").allLogsAsString.orEmpty()
-            val mediaInfo = summarizeMedia(probeText)
+            var mediaInfo = summarizeMedia(probeText)
             val encoderList = FFmpegKit.execute("-hide_banner -encoders").allLogsAsString.orEmpty()
             val encoderPattern = Regex("""(?m)^\s*V[A-Z.]{5}\s+(h264_mediacodec|libopenh264|libx264)\b""")
             val availableEncoders = encoderPattern.findAll(encoderList).map { it.groupValues[1] }.distinct().toList()
@@ -141,6 +173,16 @@ object VobConversionEngine {
                     mediaInfo)
             }
             val filters = mutableListOf<String>()
+            if (mode == "AUTO_DETECT") {
+                val idetLog = FFmpegKit.execute(
+                    "-hide_banner -i ${quote(input.absolutePath)} -vf idet -frames:v 600 -an -f null -"
+                ).allLogsAsString.orEmpty()
+                val detection = detectInterlacing(idetLog)
+                mediaInfo += " • Detector de entrelaçamento: ${detection.second}"
+                if (detection.first == true) {
+                    filters.add("bwdif=mode=send_field:parity=auto:deint=interlaced")
+                }
+            }
             if (!crop.isNullOrBlank() && Regex("""^\d+:\d+:\d+:\d+$""").matches(crop)) {
                 filters.add("crop=$crop")
             }
