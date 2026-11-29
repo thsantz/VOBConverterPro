@@ -457,7 +457,7 @@ private fun VobConverterApp() {
 }
 
 private enum class FpsMode(val title: String, val description: String) {
-    AUTO_DETECT("Automático – detectar e remover artefatos", "Analisa cinco trechos distribuídos: aplica IVTC quando confirma telecine 3:2; usa bwdif em fontes entrelaçadas e, em conteúdo misto, trata somente quadros marcados como entrelaçados, preservando o FPS."),
+    AUTO_DETECT("Automático – detectar e remover artefatos", "Analisa até sete trechos distribuídos e mostra um relatório por trecho: aplica IVTC quando identifica cadência compatível com telecine; usa bwdif em fontes entrelaçadas e, em conteúdo misto, trata somente quadros marcados como entrelaçados."),
     PRESERVE("Manter FPS original (sem filtro)", "Preserva a imagem sem aplicar desentrelaçamento automático."),
     IVTC("IVTC – restaurar 23,976 FPS", "Para NTSC telecinado: reconstrói quadros e remove duplicados."),
     DEINTERLACE("Desentrelaçar – manter movimento", "Força bwdif em todos os quadros para fontes entrelaçadas.")
