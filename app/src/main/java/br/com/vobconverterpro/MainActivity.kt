@@ -67,6 +67,8 @@ private fun VobConverterApp() {
     var upscaleFactor by remember { mutableStateOf("2x") }
     var vulkanStatus by remember { mutableStateOf("GPU ainda não verificada.") }
     var checkingVulkan by remember { mutableStateOf(false) }
+    var ncnnStatus by remember { mutableStateOf("Runtime NCNN ainda não verificado.") }
+    var checkingNcnn by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Adicione um arquivo VOB para começar.") }
     var diagnosticReport by remember { mutableStateOf("") }
     var mediaInfo by remember { mutableStateOf("") }
@@ -467,6 +469,20 @@ private fun VobConverterApp() {
                             Text(if (checkingVulkan) "VERIFICANDO GPU..." else "VERIFICAR COMPATIBILIDADE VULKAN")
                         }
                         Text(vulkanStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                        OutlinedButton(
+                            onClick = {
+                                checkingNcnn = true
+                                scope.launch {
+                                    ncnnStatus = withContext(Dispatchers.IO) { AiUpscaleNative.probeNcnn() }
+                                    checkingNcnn = false
+                                }
+                            },
+                            enabled = !checkingNcnn && !converting,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (checkingNcnn) "VERIFICANDO NCNN..." else "VERIFICAR RUNTIME NCNN")
+                        }
+                        Text(ncnnStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                         if (aiUpscale) {
                             Text("Fator pretendido: " + upscaleFactor)
                             Row(verticalAlignment = Alignment.CenterVertically) {
