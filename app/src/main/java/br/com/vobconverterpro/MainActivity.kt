@@ -12,6 +12,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Stroke
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
@@ -81,6 +82,8 @@ private fun VobConverterApp() {
     var previewSeconds by remember { mutableStateOf("30") }
     var cropStart by remember { mutableStateOf<Offset?>(null) }
     var cropSelection by remember { mutableStateOf<Rect?>(null) }
+    var cropCanvasWidth by remember { mutableIntStateOf(0) }
+    var cropCanvasHeight by remember { mutableIntStateOf(0) }
     var manualCrop by remember { mutableStateOf<String?>(null) }
     var outputWidth by remember { mutableStateOf("") }
     var outputHeight by remember { mutableStateOf("") }
@@ -557,7 +560,7 @@ private fun VobConverterApp() {
                         Text("Toque e arraste na imagem para selecionar a área que deseja manter. O recorte será aplicado ao vídeo inteiro.")
                         Box(Modifier.fillMaxWidth().aspectRatio(bitmap.width.toFloat() / bitmap.height.toFloat())) {
                             Image(bitmap.asImageBitmap(), contentDescription = "Quadro do vídeo", modifier = Modifier.fillMaxSize())
-                            Canvas(Modifier.fillMaxSize().pointerInput(bitmap) {
+                            Canvas(Modifier.fillMaxSize().onSizeChanged { cropCanvasWidth = it.width; cropCanvasHeight = it.height }.pointerInput(bitmap) {
                                 detectDragGestures(
                                     onDragStart = { point ->
                                         cropStart = point
@@ -591,10 +594,12 @@ private fun VobConverterApp() {
                     TextButton(onClick = {
                         val rect = cropSelection
                         if (rect != null && rect.width >= 16f && rect.height >= 16f) {
-                            val left = (rect.left / bitmap.width * bitmap.width).toInt().coerceIn(0, bitmap.width - 2) / 2 * 2
-                            val top = (rect.top / bitmap.height * bitmap.height).toInt().coerceIn(0, bitmap.height - 2) / 2 * 2
-                            val width = (rect.width / bitmap.width * bitmap.width).toInt().coerceAtLeast(2) / 2 * 2
-                            val height = (rect.height / bitmap.height * bitmap.height).toInt().coerceAtLeast(2) / 2 * 2
+                            val canvasWidth = cropCanvasWidth.coerceAtLeast(1)
+                            val canvasHeight = cropCanvasHeight.coerceAtLeast(1)
+                            val left = (rect.left / canvasWidth * bitmap.width).toInt().coerceIn(0, bitmap.width - 2) / 2 * 2
+                            val top = (rect.top / canvasHeight * bitmap.height).toInt().coerceIn(0, bitmap.height - 2) / 2 * 2
+                            val width = (rect.width / canvasWidth * bitmap.width).toInt().coerceAtLeast(2) / 2 * 2
+                            val height = (rect.height / canvasHeight * bitmap.height).toInt().coerceAtLeast(2) / 2 * 2
                             val safeWidth = width.coerceAtMost(bitmap.width - left).coerceAtLeast(2)
                             val safeHeight = height.coerceAtMost(bitmap.height - top).coerceAtLeast(2)
                             manualCrop = "${safeWidth}:${safeHeight}:${left}:${top}"
