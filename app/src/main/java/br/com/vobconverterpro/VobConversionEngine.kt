@@ -243,7 +243,7 @@ object VobConversionEngine {
                 mediaInfo += " • Relatório de análise (${sampleCount} trecho(s)): $sampleReport"
                 when {
                     ntscLike && telecineHits >= strongMajority -> {
-                        filters.add("fieldmatch=order=auto:combmatch=full,decimate")
+                        filters.add("fieldmatch=order=auto:combmatch=full,yadif=deint=interlaced,decimate")
                         mediaInfo += " • Padrão de campos repetidos compatível com telecine em ${telecineHits}/${sampleCount} amostras; IVTC automático aplicado"
                     }
                     interlaceHits >= strongMajority && telecineHits < strongMajority -> {
@@ -266,15 +266,9 @@ object VobConversionEngine {
             }
             // Restore cadence / remove interlacing before crop and color conversion.
             when (mode) {
-                "IVTC" -> filters.add("fieldmatch=order=auto:combmatch=full,decimate")
+                "IVTC" -> filters.add("fieldmatch=order=auto:combmatch=full,yadif=deint=interlaced,decimate")
                 // Keep the source frame rate; send_field would double 29.97i to 59.94p.
                 "DEINTERLACE" -> filters.add("bwdif=mode=send_frame:parity=auto:deint=all")
-            }
-            // Automatic NTSC DVD conversion targets the cinematic 24000/1001 rate.
-            // IVTC already restores this cadence; other NTSC paths are conformed here.
-            if (mode == "AUTO_DETECT" && ntscLike && !filters.any { it.contains("decimate") }) {
-                filters.add("fps=24000/1001")
-                mediaInfo += " • FPS de saída ajustado para 23,976 (24000/1001); em fontes NTSC nativas de 29,97 FPS isso reduz quadros, não recupera telecine."
             }
             if (!crop.isNullOrBlank() && Regex("""^\d+:\d+:\d+:\d+$""").matches(crop)) {
                 filters.add("crop=$crop")
@@ -304,12 +298,10 @@ object VobConversionEngine {
                 val session = executeAsync(command, totalDurationMs, onProgress)
                 if (ReturnCode.isSuccess(session.returnCode) && output.exists() && output.length() > 0L) {
                     val outputProbe = FFmpegKit.execute("-hide_banner -i ${quote(output.absolutePath)}").allLogsAsString.orEmpty()
-                    val expectedFps = if (mode == "AUTO_DETECT" && ntscLike) 24000.0 / 1001.0 else null
                     val validation = validateOutput(
                         outputProbe,
                         parseDurationMillis(probeText),
-                        audioStreamIndex != null || probeText.contains("Audio:"),
-                        expectedFps
+                        audioStreamIndex != null || probeText.contains("Audio:")
                     )
                     if (validation != null) {
                         lastError = validation
@@ -374,21 +366,13 @@ object VobConversionEngine {
      * Do not trust only FFmpeg's exit code: probe the finished container and
      * reject truncated or unexpected outputs before exposing the MP4 to the user.
      */
-    private fun validateOutput(
-        log: String,
-        sourceDurationMs: Long,
-        audioExpected: Boolean,
-        expectedFps: Double? = null
-    ): String? {
+    private fun validateOutput(log: String, sourceDurationMs: Long, audioExpected: Boolean): String? {
         if (!log.contains("Input #0, mov", true) && !log.contains("Input #0, mp4", true)) {
             return "Validação falhou: o arquivo gerado não foi reconhecido como contêiner MP4."
         }
         val videoLine = log.lineSequence().firstOrNull { it.contains("Video:") }.orEmpty()
         if (!videoLine.contains("h264", true) && !videoLine.contains("avc", true)) {
             return "Validação falhou: a faixa de vídeo H.264 não foi encontrada no MP4."
-        }
-        if (expectedFps != null && !CadenceDiagnostics.matchesExpectedFrameRate(log, expectedFps)) {
-            return "Validação falhou: a saída não confirmou a taxa esperada de 23,976 FPS."
         }
         if (audioExpected && !log.contains("Audio:")) {
             return "Validação falhou: o áudio de origem era esperado, mas não foi encontrado no MP4."
