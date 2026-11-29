@@ -56,6 +56,7 @@ private fun VobConverterApp() {
                 )
             }
             source = uri
+            mediaInfo = ""
             sourceName = runCatching {
                 context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
                     ?.use { cursor ->
@@ -70,16 +71,23 @@ private fun VobConverterApp() {
         if (destination != null && file != null) {
             scope.launch {
                 status = "Salvando MP4..."
-                val saved = withContext(Dispatchers.IO) {
+                val saveResult = withContext(Dispatchers.IO) {
                     runCatching {
-                        context.contentResolver.openOutputStream(destination)?.use { output ->
+                        val copied = context.contentResolver.openOutputStream(destination)?.use { output ->
                             file.inputStream().use { input -> input.copyTo(output) }
                         } ?: error("Não foi possível criar o arquivo de destino.")
-                    }.isSuccess
+                        check(copied > 0L) { "O arquivo exportado ficou vazio." }
+                        check(copied == file.length()) { "A cópia ficou incompleta ($copied de ${file.length()} bytes)." }
+                        copied
+                    }
                 }
                 file.delete()
                 pendingOutput = null
-                status = if (saved) "MP4 salvo com sucesso." else "Não foi possível salvar o MP4."
+                status = if (saveResult.isSuccess) {
+                    "MP4 salvo e verificado (${saveResult.getOrNull()} bytes)."
+                } else {
+                    "Falha ao salvar: ${saveResult.exceptionOrNull()?.localizedMessage ?: "erro desconhecido"}"
+                }
             }
         } else {
             file?.delete()
