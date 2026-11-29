@@ -31,4 +31,7 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+
+    // Community-maintained Android FFmpegKit continuation (LGPL artifact; no GPL x264).
+    implementation("dev.ffmpegkit-maintained:ffmpeg-kit-full:8.1.9")
 }
