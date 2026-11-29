@@ -888,7 +888,8 @@ private fun VobConverterApp() {
                                     comparisonLoading = true
                                     comparisonError = ""
                                     scope.launch {
-                                        val result = withContext(Dispatchers.IO) {
+                                        val result = runCatching {
+                                            withContext(Dispatchers.IO) {
                                             var originalFile: File? = null
                                             var processedFrameFile: File? = null
                                             try {
@@ -903,6 +904,7 @@ private fun VobConverterApp() {
                                                 originalFile?.delete()
                                                 processedFrameFile?.delete()
                                                 throw error
+                                            }
                                             }
                                         }
                                         comparisonLoading = false
