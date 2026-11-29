@@ -7,6 +7,7 @@
 #include <memory>
 #include <mutex>
 #include <limits>
+#include <exception>
 
 #if defined(VOB_REALESRGAN_CORE_COMPILED)
 #include "realesrgan.h"
