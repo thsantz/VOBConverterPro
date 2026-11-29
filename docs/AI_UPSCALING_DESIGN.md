@@ -1,0 +1,70 @@
+# Plano técnico: upscale por IA no Android
+
+## Decisão de arquitetura
+
+A integração será feita em etapas usando **NCNN + Vulkan** para executar modelos Real-ESRGAN localmente no aparelho. O FFmpeg continuará responsável por demux, extração de quadros, filtros de vídeo, áudio e montagem final. O motor de IA receberá imagens individuais e devolverá quadros ampliados; não substituirá o conversor atual.
+
+Não será usado sharpen, Lanczos ou outro filtro convencional como se fosse IA. A opção de upscale permanece bloqueada na interface até que a inferência real esteja integrada e validada.
+
+## Escopo inicial
+
+- Dispositivos Android ARM64 (arm64-v8a) com suporte funcional a Vulkan.
+- Modelo geral Real-ESRGAN para conteúdo de filmes e vídeos.
+- Fatores 2x e 4x, sujeitos ao limite de resolução configurado pelo usuário.
+- Processamento em blocos (tiles) para controlar memória GPU; reduzir o tile automaticamente em caso de falta de memória.
+- Primeiro teste: processar uma imagem/quadro isolado, sem áudio ou remux.
+- Segunda etapa: processar uma sequência curta e comparar dimensões, duração e estabilidade.
+- Terceira etapa: pipeline completo com extração, upscale, remontagem e áudio original.
+
+## Distribuição dos modelos
+
+Os pesos não serão embutidos no APK inicial: isso aumentaria bastante o tamanho do aplicativo e dificultaria atualizações. O app deverá baixar o pacote de modelo sob demanda, mostrar tamanho e licença, validar SHA-256 antes de carregar e manter o arquivo em armazenamento privado. Download incompleto ou hash divergente deve ser descartado.
+
+O pacote precisa incluir os arquivos de parâmetros e pesos NCNN correspondentes, metadados de versão, licença e hashes publicados. Não usar conversões de modelos de terceiros sem procedência verificável.
+
+## Requisitos nativos
+
+- Android NDK e CMake para compilar o runtime NCNN.
+- Vulkan habilitado no build e verificado em runtime.
+- Biblioteca nativa isolada em módulo JNI, sem bloquear a thread principal.
+- ABI inicial: arm64-v8a. Outras ABIs só serão adicionadas depois de validar binários e desempenho.
+- A inicialização deve detectar ausência de Vulkan, driver incompatível ou modelo inválido e retornar erro explicativo sem afetar a conversão normal.
+
+## Pipeline de vídeo planejado
+
+1. Inspecionar resolução, FPS, SAR/DAR, duração e espaço livre.
+2. Aplicar IVTC/desentrelaçamento antes do upscale, quando indicado pela análise atual.
+3. Extrair quadros em formato intermediário sem perdas e manter timestamps/ordem.
+4. Executar inferência em lotes pequenos, com tiles e controle de memória.
+5. Verificar que nenhum quadro foi perdido e que dimensões são consistentes.
+6. Remontar o vídeo com FPS/timestamps originais e preservar a faixa de áudio original.
+7. Aplicar a resolução final solicitada somente se ela não reduzir inadvertidamente o resultado do upscale.
+8. Validar duração, sincronismo, codec, resolução e presença de áudio antes de exportar.
+
+## Proteções de desempenho
+
+O upscale é muito mais pesado que a conversão H.264 comum. A implementação deverá:
+- Exibir progresso separado para extração, inferência e montagem.
+- Permitir cancelamento e limpar quadros temporários.
+- Verificar espaço livre antes de iniciar e durante a geração de quadros.
+- Usar tiles menores em aparelhos com pouca memória GPU.
+- Pausar ou abortar com mensagem clara em caso de aquecimento/erro de GPU, quando a plataforma permitir detectar a condição.
+- Não prometer tempo estimado preciso até obter medições reais por aparelho.
+
+## Limitações da primeira versão
+
+A primeira integração será Vulkan/ARM64. Não será anunciado fallback CPU até existir e ser testada uma implementação CPU independente; o executável oficial Real-ESRGAN NCNN Vulkan não deve ser tratado como prova de fallback CPU. Se Vulkan não estiver disponível, o usuário poderá continuar usando todas as funções normais do conversor, apenas sem IA.
+
+## Critérios para liberar a opção no aplicativo
+
+- [ ] Compilação nativa Android ARM64 reproduzível no CI.
+- [ ] Licenças e hashes dos modelos documentados.
+- [ ] Detecção de Vulkan testada em aparelho físico.
+- [ ] Teste de um quadro com saída maior e imagem decodificável.
+- [ ] Teste de tiles em quadro DVD 720x480 e saída 2x/4x.
+- [ ] Teste de sequência com quantidade de quadros preservada.
+- [ ] Teste de vídeo com áudio e sincronismo.
+- [ ] Cancelamento e limpeza de temporários validados.
+- [ ] Conversão sem IA continua funcionando em aparelhos sem Vulkan.
+
+Até todos os critérios relevantes passarem, a opção da interface deve continuar identificada como "em desenvolvimento" e bloquear a conversão quando selecionada.
