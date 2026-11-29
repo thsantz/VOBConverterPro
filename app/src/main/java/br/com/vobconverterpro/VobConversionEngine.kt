@@ -209,8 +209,8 @@ object VobConversionEngine {
         outputWidth: Int = 0,
         outputHeight: Int = 0,
         outputAspect: String = "SOURCE",
-        onProgress: (processedMs: Long, totalMs: Long) -> Unit = { _, _ -> },
-        previewDurationSeconds: Int = 0
+        previewDurationSeconds: Int = 0,
+        onProgress: (processedMs: Long, totalMs: Long) -> Unit = { _, _ -> }
     ): ConversionResult {
         cancelRequested = false
         val stamp = System.currentTimeMillis()
