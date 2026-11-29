@@ -32,7 +32,22 @@ object VobConversionEngine {
         try {
             prepareInput(context, inputUris, input)
             val seek = seconds.coerceAtLeast(0)
-            val command = "-y -hide_banner -ss $seek -i ${quote(input.absolutePath)} -frames:v 1 -q:v 2 ${quote(frame.absolutePath)}"
+            // Android Bitmap ignores non-square-pixel SAR used by many DVDs.
+            // Square-pixel preview keeps the displayed image natural; crop mapping
+            // remains proportional and is converted back to source-frame coordinates.
+            val probe = FFmpegKit.execute("-hide_banner -i ${quote(input.absolutePath)}").allLogsAsString.orEmpty()
+            val videoLine = probe.lineSequence().firstOrNull { it.contains("Video:") }.orEmpty()
+            val sarMatch = Regex("""SAR\\s+(\\d+):(\\d+)""").find(videoLine)
+            val sar = if (sarMatch != null) {
+                val numerator = sarMatch.groupValues[1].toDoubleOrNull() ?: 1.0
+                val denominator = sarMatch.groupValues[2].toDoubleOrNull() ?: 1.0
+                if (denominator > 0.0) numerator / denominator else 1.0
+            } else 1.0
+            val previewFilter = if (sar.isFinite() && sar > 0.0 && kotlin.math.abs(sar - 1.0) > 0.001) {
+                val sarText = String.format(java.util.Locale.US, "%.8f", sar)
+                "-vf \"scale=trunc(iw*${sarText}/2)*2:ih,setsar=1\""
+            } else ""
+            val command = "-y -hide_banner -ss $seek -i ${quote(input.absolutePath)} $previewFilter -frames:v 1 -q:v 2 ${quote(frame.absolutePath)}"
             val session = FFmpegKit.execute(command)
             check(ReturnCode.isSuccess(session.returnCode) && frame.exists() && frame.length() > 0L) {
                 "Não foi possível capturar o quadro para o recorte. Tente outro instante do vídeo."
