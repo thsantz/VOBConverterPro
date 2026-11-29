@@ -242,6 +242,7 @@ object VobConversionEngine {
         outputWidth: Int = 0,
         outputHeight: Int = 0,
         outputAspect: String = "SOURCE",
+        outputFormat: String = "MP4",
         previewDurationSeconds: Int = 0,
         previewStartSeconds: Int = 0,
         onProgress: (processedMs: Long, totalMs: Long, fps: Double) -> Unit = { _, _, _ -> }
@@ -249,7 +250,9 @@ object VobConversionEngine {
         cancelRequested = false
         val stamp = System.currentTimeMillis()
         val input = File(context.cacheDir, "source_$stamp.vob")
-        val output = File(context.cacheDir, "converted_$stamp.mp4")
+        val normalizedFormat = outputFormat.uppercase(java.util.Locale.ROOT)
+        require(normalizedFormat in setOf("MP4", "MKV", "MOV")) { "Formato de saída não suportado: $outputFormat" }
+        val output = File(context.cacheDir, "converted_$stamp.${normalizedFormat.lowercase(java.util.Locale.ROOT)}")
         val diagnosticLog = StringBuilder()
         return try {
             require(videoBitrateKbps in 500..40000) {
@@ -469,11 +472,12 @@ object VobConversionEngine {
                     val validation = validateOutput(
                         outputProbe,
                         expectedDurationMs,
-                        audioStreamIndex != null || probeText.contains("Audio:")
+                        audioStreamIndex != null || probeText.contains("Audio:"),
+                        normalizedFormat
                     )
                     if (validation != null) {
                         lastError = validation
-                        diagnosticLog.appendLine("=== VALIDAÇÃO DO MP4 FALHOU ===").appendLine(validation).appendLine(outputProbe.takeLast(7000))
+                        diagnosticLog.appendLine("=== VALIDAÇÃO DO CONTÊINER $normalizedFormat FALHOU ===").appendLine(validation).appendLine(outputProbe.takeLast(7000))
                         output.delete()
                         continue
                     }
@@ -481,7 +485,7 @@ object VobConversionEngine {
                     return ConversionResult(true, output,
                         if (previewDurationSeconds > 0) "Prévia de até $previewDurationSeconds segundos gerada e validada usando $encoder."
                         else "Conversão concluída e validada usando $encoder. ${inputUris.size} arquivo(s) processado(s).",
-                        mediaInfo + " • Verificação final: MP4 com vídeo H.264" +
+                        mediaInfo + " • Verificação final: $normalizedFormat com vídeo H.264" +
                             if (outputProbe.contains("Audio:")) " e áudio presente." else "; sem faixa de áudio.")
                 }
                 if (ReturnCode.isCancel(session.returnCode)) {
@@ -585,9 +589,14 @@ object VobConversionEngine {
      * Do not trust only FFmpeg's exit code: probe the finished container and
      * reject truncated or unexpected outputs before exposing the MP4 to the user.
      */
-    private fun validateOutput(log: String, sourceDurationMs: Long, audioExpected: Boolean): String? {
-        if (!log.contains("Input #0, mov", true) && !log.contains("Input #0, mp4", true)) {
-            return "Validação falhou: o arquivo gerado não foi reconhecido como contêiner MP4."
+    private fun validateOutput(log: String, sourceDurationMs: Long, audioExpected: Boolean, format: String): String? {
+        val containerDetected = when (format) {
+            "MKV" -> log.contains("matroska", true) || log.contains("webm", true)
+            "MOV" -> log.contains("Input #0, mov", true)
+            else -> log.contains("Input #0, mov", true) || log.contains("Input #0, mp4", true)
+        }
+        if (!containerDetected) {
+            return "Validação falhou: o arquivo gerado não foi reconhecido como contêiner $format."
         }
         val videoLine = log.lineSequence().firstOrNull { it.contains("Video:") }.orEmpty()
         if (!videoLine.contains("h264", true) && !videoLine.contains("avc", true)) {

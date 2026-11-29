@@ -122,6 +122,8 @@ private fun VobConverterApp() {
     var cropCanvasWidth by remember { mutableIntStateOf(0) }
     var cropCanvasHeight by remember { mutableIntStateOf(0) }
     var manualCrop by remember { mutableStateOf<String?>(null) }
+    var outputFormat by remember { mutableStateOf("MP4") }
+    var outputFormatExpanded by remember { mutableStateOf(false) }
     var outputPreset by remember { mutableStateOf("SOURCE") }
     var outputPresetExpanded by remember { mutableStateOf(false) }
     var outputWidth by remember { mutableStateOf("") }
@@ -774,6 +776,7 @@ private fun VobConverterApp() {
                                                                                             outputWidth = outputWidth.toIntOrNull() ?: 0,
                                                                                             outputHeight = outputHeight.toIntOrNull() ?: 0,
                                                                                             outputAspect = outputAspect,
+                                                                                            outputFormat = outputFormat,
                                                                                             onProgress = { processed, total, fps ->
                                                                                                 scope.launch {
                                                                                                     processedMs = processed.toLong()
@@ -890,7 +893,7 @@ private fun VobConverterApp() {
                                         context, inputUris, kbps, fpsMode.name, selectedAudioIndex,
                                         audioBitrate, if (autoCropEnabled && aspectMode == "AUTO") detectedCrop else null,
                                         rateControl, colorMode, aspectMode, manualCrop,
-                                        outputWidth.toIntOrNull() ?: 0, outputHeight.toIntOrNull() ?: 0, outputAspect
+                                        outputWidth.toIntOrNull() ?: 0, outputHeight.toIntOrNull() ?: 0, outputAspect, outputFormat = outputFormat
                                     ) { processed, total, fps ->
                                         scope.launch {
                                             processedMs = processed
@@ -929,8 +932,8 @@ private fun VobConverterApp() {
                                 } else ""
                                 if (result.success && result.outputFile != null) {
                                     pendingOutput = result.outputFile
-                                    status = "Conversão concluída. Escolha onde salvar o MP4."
-                                    savePicker.launch("VOB_Convertido.mp4")
+                                    status = "Conversão concluída. Escolha onde salvar o arquivo $outputFormat."
+                                    savePicker.launch("VOB_Convertido.${outputFormat.lowercase()}")
                                 } else {
                                     status = result.message
                                 }
