@@ -250,6 +250,13 @@ object VobConversionEngine {
         val output = File(context.cacheDir, "converted_$stamp.mp4")
         val diagnosticLog = StringBuilder()
         return try {
+            require(videoBitrateKbps in 500..40000) {
+                "Bitrate de vídeo inválido. Use um valor entre 500 kbps e 40000 kbps (40 Mbps)."
+            }
+            require(audioBitrateKbps in 64..448) { "Bitrate de áudio inválido." }
+            require(rateControlMode == "CBR" || rateControlMode == "VBR") {
+                "Modo de controle de bitrate inválido."
+            }
             // VOB parts from one DVD title set are MPEG program streams; append in the chosen order.
             prepareInput(context, inputUris, input) { cancelRequested }
 
