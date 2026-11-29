@@ -15,6 +15,7 @@ import kotlinx.coroutines.CancellationException
  * Only one decoded and upscaled frame is held in memory at a time.
  */
 object AiVideoUpscaleEngine {
+    private const val MAX_OUTPUT_PIXELS = AiUpscaleLimits.MAX_OUTPUT_PIXELS
     @Volatile private var cancelled = false
 
     fun cancel() { cancelled = true; VobConversionEngine.cancelCurrent() }
