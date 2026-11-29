@@ -101,5 +101,6 @@ internal object CadenceDiagnostics {
         } else "sem periodicidade curta consistente"
     }
 
-    private data class WindowStat(val index: Int, val ratio: Double)\n    private data class WindowClassification(val index: Int, val interlacedRatio: Double?)
+    private data class WindowStat(val index: Int, val ratio: Double)
+    private data class WindowClassification(val index: Int, val interlacedRatio: Double?)
 }
