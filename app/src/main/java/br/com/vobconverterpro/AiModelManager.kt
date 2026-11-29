@@ -29,35 +29,49 @@ object AiModelManager {
     fun installGeneralModel(
         context: Context,
         onProgress: (downloaded: Long, total: Long) -> Unit
-    ): InstalledAiModel = installModel(context, MODEL_BASE, onProgress)
+    ): InstalledAiModel = installDirectModel(context, MODEL_BASE, 64L * 1024 * 1024, onProgress)
 
     fun installAnimeVideoModel(
         context: Context,
         onProgress: (downloaded: Long, total: Long) -> Unit
+    ): InstalledAiModel = installDirectModel(context, ANIME_MODEL_BASE, 8L * 1024 * 1024, onProgress)
+
+    /**
+     * Fetches only the selected NCNN .param/.bin pair from the verified
+     * file-for-file Real-ESRGAN mirror. This avoids downloading/extracting
+     * the unrelated Windows executable and models.
+     */
+    private fun installDirectModel(
+        context: Context,
+        modelBase: String,
+        maxWeightsBytes: Long,
+        onProgress: (downloaded: Long, total: Long) -> Unit
     ): InstalledAiModel {
-        val directory = File(context.filesDir, "ai-models/$ANIME_MODEL_BASE")
-        val param = File(directory, "$ANIME_MODEL_BASE.param")
-        val weights = File(directory, "$ANIME_MODEL_BASE.bin")
-        if (isValidPair(param, weights)) return InstalledAiModel(param, weights)
-        if (!directory.exists() && !directory.mkdirs()) {
-            error("Não foi possível criar a pasta privada do modelo de animação.")
+        val directory = File(context.filesDir, "ai-models/$modelBase")
+        val param = File(directory, "$modelBase.param")
+        val weights = File(directory, "$modelBase.bin")
+        if (isValidPair(param, weights)) {
+            onProgress(20_000L, 20_000L)
+            return InstalledAiModel(param, weights)
         }
-        // Baixa somente os dois arquivos necessários (cerca de 1,2 MB), em vez
-        // do pacote Windows completo do NCNN (cerca de 45 MB).
+        if (!directory.exists() && !directory.mkdirs()) {
+            error("Não foi possível criar a pasta privada do modelo.")
+        }
         val baseUrl = "https://huggingface.co/edgetools/realesrgan/resolve/main/"
         downloadModelFile(
-            "$baseUrl$ANIME_MODEL_BASE.param?download=true",
+            "$baseUrl$modelBase.param?download=true",
             param,
             4L * 1024 * 1024
         ) { fraction -> onProgress((fraction * 10_000).toLong(), 20_000L) }
         downloadModelFile(
-            "$baseUrl$ANIME_MODEL_BASE.bin?download=true",
+            "$baseUrl$modelBase.bin?download=true",
             weights,
-            8L * 1024 * 1024
+            maxWeightsBytes
         ) { fraction -> onProgress((10_000L + fraction * 10_000L).toLong(), 20_000L) }
         check(isValidPair(param, weights)) {
-            "O download do AnimeVideo-v3 terminou, mas os arquivos .param/.bin não passaram na validação."
+            "O download de $modelBase terminou, mas os arquivos .param/.bin não passaram na validação."
         }
+        onProgress(20_000L, 20_000L)
         return InstalledAiModel(param, weights)
     }
 
@@ -89,7 +103,7 @@ object AiModelManager {
                     "Tamanho inesperado de ${destination.name} ($expected bytes)."
                 }
                 check((destination.parentFile?.usableSpace ?: 0L) > expected + 2L * 1024 * 1024) {
-                    "Espaço livre insuficiente para instalar o modelo de animação."
+                    "Espaço livre insuficiente para instalar o modelo de IA."
                 }
                 var received = 0L
                 connection.inputStream.use { input ->
