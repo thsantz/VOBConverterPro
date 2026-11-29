@@ -106,7 +106,7 @@ object VobConversionEngine {
         val total = neither + top + bottom
         val repeatedRatio = (top + bottom).toDouble() / total.coerceAtLeast(1).toDouble()
         return if (total >= 40 && repeatedRatio >= 0.14) {
-            true to "padrão de campos repetidos compatível com telecine 3:2 (\${(repeatedRatio * 100).toInt()}%)"
+            true to "padrão de campos repetidos compatível com telecine 3:2 (${(repeatedRatio * 100).toInt()}%)"
         } else {
             false to "cadência 3:2 não confirmada"
         }
