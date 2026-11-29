@@ -199,7 +199,12 @@ object AiVideoUpscaleEngine {
                     val bitmap = BitmapFactory.decodeFile(frame.absolutePath)
                         ?: error("Falha ao decodificar quadro " + (processedFrames + localIndex + 1) + ".")
                     try {
-                        AiUpscaleLimits.validate(bitmap.width, bitmap.height, scale)?.let { error(it) }
+                        val runtime = Runtime.getRuntime()
+                        val usedHeapBytes = runtime.totalMemory() - runtime.freeMemory()
+                        val availableHeapBytes = (runtime.maxMemory() - usedHeapBytes).coerceAtLeast(0L)
+                        AiUpscaleLimits.validate(
+                            bitmap.width, bitmap.height, scale, availableHeapBytes
+                        )?.let { error(it) }
                         val width = bitmap.width
                         val height = bitmap.height
                         val pixelCount = width * height

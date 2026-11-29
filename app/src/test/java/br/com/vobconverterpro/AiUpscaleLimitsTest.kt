@@ -28,4 +28,22 @@ class AiUpscaleLimitsTest {
     fun allowsFullHdTwoTimesWithinPixelBudget() {
         assertNull(AiUpscaleLimits.validate(1920, 1080, 2))
     }
+
+    @Test
+    fun rejectsFrameWhenAvailableHeapIsTooSmall() {
+        val error = AiUpscaleLimits.validate(720, 480, 4, 64L * 1024L * 1024L)
+        org.junit.Assert.assertNotNull(error)
+        org.junit.Assert.assertTrue(error!!.contains("Memória disponível insuficiente"))
+    }
+
+    @Test
+    fun allowsDvdFourTimesWhenHeapHeadroomIsSufficient() {
+        assertNull(AiUpscaleLimits.validate(720, 480, 4, 256L * 1024L * 1024L))
+    }
+
+    @Test
+    fun estimatedMemoryIncludesWorkspaceReserve() {
+        val estimate = AiUpscaleLimits.estimatedAdditionalBytes(720, 480, 4)
+        org.junit.Assert.assertTrue(estimate > AiUpscaleLimits.MEMORY_RESERVE_BYTES)
+    }
 }
