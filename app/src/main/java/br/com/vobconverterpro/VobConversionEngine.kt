@@ -33,7 +33,7 @@ object VobConversionEngine {
             // FFmpeg's encoder table starts video encoders with a six-character V.... flag.
             // Match complete table entries, not arbitrary mentions in diagnostic text.
             val encoderPattern = Regex(
-                """(?m)^\\s*V[A-Z.]{5}\\s+(h264_mediacodec|libopenh264|libx264)\\b"""
+                """(?m)^\s*V[A-Z.]{5}\s+(h264_mediacodec|libopenh264|libx264)\b"""
             )
             val availableEncoders = encoderPattern.findAll(encoderList)
                 .map { it.groupValues[1] }
