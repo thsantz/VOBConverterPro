@@ -1,6 +1,5 @@
 #include <jni.h>
 
-#include <dlfcn.h>
 #include <algorithm>
 #include <sstream>
 #include <string>
@@ -16,8 +15,6 @@
 #if defined(VOB_NCNN_LINKED)
 #include <gpu.h>
 #endif
-
-std::string probeVulkan();
 
 namespace {
 
@@ -36,7 +33,13 @@ void releaseUpscaleSession() {
 }
 #endif
 
-const char* deviceTypeName(ing JNICALL
+} // namespace
+
+std::string probeVulkan();
+
+
+
+extern "C" JNIEXPORT jstring JNICALL
 Java_br_com_vobconverterpro_AiUpscaleNative_nativeProbeVulkan(JNIEnv* env, jobject /* thiz */) {
     const std::string result = probeVulkan();
     return env->NewStringUTF(result.c_str());
@@ -45,32 +48,10 @@ Java_br_com_vobconverterpro_AiUpscaleNative_nativeProbeVulkan(JNIEnv* env, jobje
 extern "C" JNIEXPORT jstring JNICALL
 Java_br_com_vobconverterpro_AiUpscaleNative_nativeProbeNcnn(JNIEnv* env, jobject /* thiz */) {
 #if defined(VOB_NCNN_LINKED)
-    std::ostringstream out;
-#if defined(VOB_REALESRGAN_CORE_COMPILED)
-    {
-        std::lock_guard<std::mutex> lock(g_upscaleMutex);
-        if (g_gpuInstanceCreated) {
-            const int count = ncnn::get_gpu_count();
-            out << "NCNN vinculado e instância Vulkan ativa. GPUs reconhecidas: " << count
-                << ". A verificação não executa inferência.";
-        } else {
-            const int initResult = ncnn::create_gpu_instance();
-            if (initResult != 0) {
-                out << "NCNN vinculado, mas a inicialização Vulkan falhou (código "
-                    << initResult << ").";
-            } else {
-                const int count = ncnn::get_gpu_count();
-                ncnn::destroy_gpu_instance();
-                out << "NCNN vinculado. GPUs Vulkan reconhecidas: " << count
-                    << ". A verificação não carrega modelo nem executa inferência.";
-            }
-        }
-    }
-#else
     const int count = ncnn::get_gpu_count();
+    std::ostringstream out;
     out << "NCNN Android foi vinculado ao módulo nativo. GPUs reconhecidas pelo NCNN: "
         << count << ". Esta verificação ainda não carrega modelo nem executa inferência.";
-#endif
     return env->NewStringUTF(out.str().c_str());
 #else
     return env->NewStringUTF(
