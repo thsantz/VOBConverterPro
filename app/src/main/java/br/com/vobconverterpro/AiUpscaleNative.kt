@@ -40,7 +40,7 @@ object AiUpscaleNative {
     }
 
     /**
-     * Upscales one packed RGB24 frame by 4x. Returns null on failure.
+     * Upscales one packed RGB24 frame using the currently loaded model scale. Returns null on failure.
      * This is a frame-level native API; video frame extraction/reassembly is not connected yet.
      */
     fun upscaleRgbFrame(rgb: ByteArray, width: Int, height: Int): ByteArray? {
