@@ -61,6 +61,8 @@ private fun VobConverterApp() {
     var audioBitrateExpanded by remember { mutableStateOf(false) }
     var detectedCrop by remember { mutableStateOf<String?>(null) }
     var autoCropEnabled by remember { mutableStateOf(true) }
+    var aspectMode by remember { mutableStateOf("AUTO") }
+    var aspectModeExpanded by remember { mutableStateOf(false) }
     var videoInspection by remember { mutableStateOf("") }
     var sequenceNotice by remember { mutableStateOf("") }
     var sequenceWarning by remember { mutableStateOf<String?>(null) }
@@ -241,6 +243,30 @@ private fun VobConverterApp() {
                     }
                 }
                 Text("DETECÇÃO DE LETTERBOX E ASPECTO", style = MaterialTheme.typography.titleMedium)
+                ExposedDropdownMenuBox(expanded = aspectModeExpanded, onExpandedChange = { aspectModeExpanded = it }) {
+                    OutlinedTextField(
+                        value = when (aspectMode) {
+                            "CROP_16_9" -> "Forçar corte central 16:9"
+                            "OUTPUT_848_480" -> "Widescreen 848×480 (corte 16:9)"
+                            else -> "Automático – detectar letterbox"
+                        },
+                        onValueChange = {}, readOnly = true, label = { Text("Enquadramento / saída") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(aspectModeExpanded) },
+                        modifier = Modifier.menuAnchor().fillMaxWidth()
+                    )
+                    ExposedDropdownMenu(expanded = aspectModeExpanded, onDismissRequest = { aspectModeExpanded = false }) {
+                        DropdownMenuItem(text = { Text("Automático – detectar letterbox") },
+                            onClick = { aspectMode = "AUTO"; aspectModeExpanded = false })
+                        DropdownMenuItem(text = { Text("Forçar corte central 16:9") },
+                            onClick = { aspectMode = "CROP_16_9"; aspectModeExpanded = false })
+                        DropdownMenuItem(text = { Text("Widescreen 848×480 (corte 16:9)") },
+                            onClick = { aspectMode = "OUTPUT_848_480"; aspectModeExpanded = false })
+                    }
+                }
+                Text(
+                    "Se a detecção automática não reconhecer as barras, use o corte manual. O modo 848×480 corta para 16:9 e redimensiona para widescreen.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary
+                )
                 Card {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
@@ -261,7 +287,7 @@ private fun VobConverterApp() {
                             Switch(
                                 checked = autoCropEnabled,
                                 onCheckedChange = { autoCropEnabled = it },
-                                enabled = detectedCrop != null
+                                enabled = detectedCrop != null && aspectMode == "AUTO"
                             )
                         }
                         if (videoInspection.isNotBlank()) {
@@ -367,8 +393,8 @@ private fun VobConverterApp() {
                                 val result = withContext(Dispatchers.IO) {
                                     VobConversionEngine.convert(
                                         context, inputUris, kbps, fpsMode.name, selectedAudioIndex,
-                                        audioBitrate, if (autoCropEnabled) detectedCrop else null,
-                                        rateControl, colorMode
+                                        audioBitrate, if (autoCropEnabled && aspectMode == "AUTO") detectedCrop else null,
+                                        rateControl, colorMode, aspectMode
                                     ) { processed, total ->
                                         scope.launch {
                                             processedMs = processed
