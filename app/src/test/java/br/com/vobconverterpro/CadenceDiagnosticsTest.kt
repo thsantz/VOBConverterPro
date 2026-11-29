@@ -56,7 +56,7 @@ class CadenceDiagnosticsTest {
     @Test
     fun unclassifiedWindowIsNotReportedAsProgressive() {
         val log = (List(45) { "undetermined" } + List(45) { "progressive" })
-            .joinToString("\\n") { "lavfi.idet.single.current_frame=" + it }
+            .joinToString("\n") { "lavfi.idet.single.current_frame=" + it }
         val result = CadenceDiagnostics.summarizeFrameClassification(log)
         assertTrue(result.contains("1ª sem classificação suficiente"))
         assertTrue(result.contains("2ª 0% entrelaçados"))
@@ -65,7 +65,7 @@ class CadenceDiagnosticsTest {
 
     @Test
     fun shortFrameClassificationIsMarkedUnavailable() {
-        val log = List(10) { "lavfi.idet.single.current_frame=tff" }.joinToString("\\n")
+        val log = List(10) { "lavfi.idet.single.current_frame=tff" }.joinToString("\n")
         val result = CadenceDiagnostics.summarizeFrameClassification(log)
         assertTrue(result.contains("indisponível ou curta"))
     }
