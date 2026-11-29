@@ -58,3 +58,8 @@ A primeira integração do motor FFmpeg foi enviada ao branch `main`. A interfac
 ## Build
 
 Abra no Android Studio com JDK 17 e Android SDK 35. O GitHub Actions gera um APK debug quando o build passa.
+
+
+## Validação pós-conversão
+
+Após o FFmpeg informar sucesso, o aplicativo abre o MP4 gerado novamente para conferir o contêiner, a presença de vídeo H.264, a presença de áudio quando a origem contém áudio e a duração. Arquivos que não passam nessas verificações não são apresentados como conversões concluídas. Essa verificação estrutural não substitui uma reprodução completa em aparelho real.
