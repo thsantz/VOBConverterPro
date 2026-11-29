@@ -49,6 +49,10 @@ private fun VobConverterApp() {
     var processedMs by remember { mutableStateOf(0L) }
     var totalMs by remember { mutableStateOf(0L) }
     var pendingOutput by remember { mutableStateOf<File?>(null) }
+    var audioTracks by remember { mutableStateOf<List<AudioTrack>>(emptyList()) }
+    var selectedAudioIndex by remember { mutableStateOf<Int?>(null) }
+    var inspectingAudio by remember { mutableStateOf(false) }
+    var audioExpanded by remember { mutableStateOf(false) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) {
@@ -57,6 +61,23 @@ private fun VobConverterApp() {
             } }
             sources = uris
             mediaInfo = ""
+            audioTracks = emptyList()
+            selectedAudioIndex = null
+            inspectingAudio = true
+            status = "Analisando faixas de áudio do DVD..."
+            scope.launch {
+                val tracks = withContext(Dispatchers.IO) {
+                    runCatching { VobConversionEngine.inspectAudioTracks(context, uris) }.getOrDefault(emptyList())
+                }
+                audioTracks = tracks
+                selectedAudioIndex = tracks.firstOrNull()?.streamIndex
+                inspectingAudio = false
+                status = when {
+                    tracks.isEmpty() -> "Arquivos selecionados. Nenhuma faixa de áudio identificada; será usado áudio automático se disponível."
+                    tracks.size == 1 -> "Uma faixa de áudio identificada."
+                    else -> "${tracks.size} faixas de áudio identificadas. Escolha a desejada."
+                }
+            }
             val names = uris.mapIndexed { index, uri ->
                 runCatching {
                     context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
@@ -124,6 +145,32 @@ private fun VobConverterApp() {
                         Text(sourceName, style = MaterialTheme.typography.bodyLarge)
                         Button(onClick = { picker.launch(arrayOf("video/*", "application/octet-stream", "*/*")) }, modifier = Modifier.fillMaxWidth()) {
                             Text("Selecionar um ou vários VOBs")
+                        }
+                    }
+                }
+                Text("FAIXA DE ÁUDIO", style = MaterialTheme.typography.titleMedium)
+                ExposedDropdownMenuBox(expanded = audioExpanded, onExpandedChange = { audioExpanded = it }) {
+                    OutlinedTextField(
+                        value = when {
+                            inspectingAudio -> "Analisando faixas..."
+                            audioTracks.isEmpty() -> "Automático (primeira faixa)"
+                            else -> audioTracks.firstOrNull { it.streamIndex == selectedAudioIndex }?.label ?: "Automático (primeira faixa)"
+                        },
+                        onValueChange = {}, readOnly = true, label = { Text("Áudio do DVD") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(audioExpanded) },
+                        modifier = Modifier.menuAnchor().fillMaxWidth(),
+                        enabled = !inspectingAudio
+                    )
+                    ExposedDropdownMenu(expanded = audioExpanded, onDismissRequest = { audioExpanded = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Automático (primeira faixa)") },
+                            onClick = { selectedAudioIndex = null; audioExpanded = false }
+                        )
+                        audioTracks.forEach { track ->
+                            DropdownMenuItem(
+                                text = { Text(track.label) },
+                                onClick = { selectedAudioIndex = track.streamIndex; audioExpanded = false }
+                            )
                         }
                     }
                 }
@@ -201,7 +248,7 @@ private fun VobConverterApp() {
                                 totalMs = 0L
                                 status = "Preparando arquivo e iniciando FFmpeg..."
                                 val result = withContext(Dispatchers.IO) {
-                                    VobConversionEngine.convert(context, inputUris, kbps, fpsMode.name) { processed, total ->
+                                    VobConversionEngine.convert(context, inputUris, kbps, fpsMode.name, selectedAudioIndex) { processed, total ->
                                         scope.launch {
                                             processedMs = processed
                                             totalMs = total
@@ -225,10 +272,10 @@ private fun VobConverterApp() {
                             }
                         }
                     },
-                    enabled = sources.isNotEmpty() && !converting,
+                    enabled = sources.isNotEmpty() && !converting && !inspectingAudio,
                     modifier = Modifier.fillMaxWidth().height(54.dp)
                 ) {
-                    if (converting) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                    if (converting || inspectingAudio) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                     else Text("INICIAR CONVERSÃO")
                 }
                 if (converting) {
