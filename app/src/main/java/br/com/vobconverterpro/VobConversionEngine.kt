@@ -115,29 +115,8 @@ object VobConversionEngine {
      * Require a substantial repeated-field ratio and enough samples to avoid
      * mistaking occasional duplicate fields for telecine.
      */
-    private fun detectTelecine(log: String): Pair<Boolean, String> {
-        val repeated = Regex(
-            """Repeated Fields:\s*Neither:\s*(\d+)\s+Top:\s*(\d+)\s+Bottom:\s*(\d+)""",
-            RegexOption.IGNORE_CASE
-        ).findAll(log).lastOrNull()
-            ?: return false to "estatística de campos repetidos indisponível"
-        val neither = repeated.groupValues[1].toIntOrNull() ?: 0
-        val top = repeated.groupValues[2].toIntOrNull() ?: 0
-        val bottom = repeated.groupValues[3].toIntOrNull() ?: 0
-        val total = neither + top + bottom
-        if (total < 40) {
-            return false to "amostra curta para avaliar cadência ($total campos classificados)"
-        }
-        val repeatedCount = top + bottom
-        val repeatedRatio = repeatedCount.toDouble() / total.toDouble()
-        val percentage = (repeatedRatio * 100).toInt()
-        val counts = "campos repetidos $repeatedCount/$total ($percentage%; Top $top, Bottom $bottom)"
-        return if (repeatedRatio >= 0.14) {
-            true to "$counts; padrão compatível com telecine 3:2, não confirmação definitiva"
-        } else {
-            false to "$counts; abaixo do limiar heurístico de 14%"
-        }
-    }
+    private fun detectTelecine(log: String): Pair<Boolean, String> =
+        CadenceDiagnostics.classifyTelecine3To2(log)
 
     private fun parseAudioTracks(log: String): List<AudioTrack> {
         val pattern = Regex("""Stream #0:(\d+)(?:\[[^]]+\])?(?:\(([^)]+)\))?:\s*Audio:\s*([^,\s]+),\s*(.*)""")
