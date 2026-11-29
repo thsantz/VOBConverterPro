@@ -69,6 +69,13 @@ private fun VobConverterApp() {
     var checkingVulkan by remember { mutableStateOf(false) }
     var ncnnStatus by remember { mutableStateOf("Runtime NCNN ainda não verificado.") }
     var checkingNcnn by remember { mutableStateOf(false) }
+    var modelParamUri by remember { mutableStateOf<Uri?>(null) }
+    var modelBinUri by remember { mutableStateOf<Uri?>(null) }
+    var modelParamName by remember { mutableStateOf("Arquivo .param não selecionado") }
+    var modelBinName by remember { mutableStateOf("Arquivo .bin não selecionado") }
+    var loadingAiModel by remember { mutableStateOf(false) }
+    var aiModelLoaded by remember { mutableStateOf(false) }
+    var testingAiInference by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Adicione um arquivo VOB para começar.") }
     var diagnosticReport by remember { mutableStateOf("") }
     var mediaInfo by remember { mutableStateOf("") }
@@ -103,6 +110,31 @@ private fun VobConverterApp() {
     var videoInspection by remember { mutableStateOf("") }
     var sequenceNotice by remember { mutableStateOf("") }
     var sequenceWarning by remember { mutableStateOf<String?>(null) }
+
+    val modelParamPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            modelParamUri = uri
+            modelParamName = runCatching {
+                context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+            }.getOrNull() ?: uri.lastPathSegment ?: "Modelo .param"
+            aiModelLoaded = false
+            AiUpscaleNative.shutdownUpscale()
+        }
+    }
+    val modelBinPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            modelBinUri = uri
+            modelBinName = runCatching {
+                context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+            }.getOrNull() ?: uri.lastPathSegment ?: "Modelo .bin"
+            aiModelLoaded = false
+            AiUpscaleNative.shutdownUpscale()
+        }
+    }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) {
@@ -469,6 +501,96 @@ private fun VobConverterApp() {
                             Text(if (checkingVulkan) "VERIFICANDO GPU..." else "VERIFICAR COMPATIBILIDADE VULKAN")
                         }
                         Text(vulkanStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                        OutlinedButton(
+                            onClick = { modelParamPicker.launch(arrayOf("*/*")) },
+                            enabled = !loadingAiModel && !converting,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("SELECIONAR MODELO .PARAM") }
+                        Text(modelParamName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                        OutlinedButton(
+                            onClick = { modelBinPicker.launch(arrayOf("*/*")) },
+                            enabled = !loadingAiModel && !converting,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("SELECIONAR PESOS .BIN") }
+                        Text(modelBinName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                        OutlinedButton(
+                            onClick = {
+                                val paramUri = modelParamUri
+                                val binUri = modelBinUri
+                                if (paramUri == null || binUri == null) {
+                                    ncnnStatus = "Selecione primeiro os dois arquivos do mesmo modelo: .param e .bin."
+                                } else {
+                                    loadingAiModel = true
+                                    aiModelLoaded = false
+                                    ncnnStatus = "Copiando e carregando modelo na GPU..."
+                                    scope.launch {
+                                        val result = withContext(Dispatchers.IO) {
+                                            runCatching {
+                                                fun copyModel(uri: Uri, targetName: String): File {
+                                                    val directory = File(context.cacheDir, "realesrgan-model")
+                                                    if (!directory.exists() && !directory.mkdirs()) {
+                                                        error("Não foi possível criar a pasta temporária do modelo.")
+                                                    }
+                                                    val target = File(directory, targetName)
+                                                    context.contentResolver.openInputStream(uri)?.use { input ->
+                                                        target.outputStream().use { output ->
+                                                            val buffer = ByteArray(1024 * 1024)
+                                                            var total = 0L
+                                                            while (true) {
+                                                                val count = input.read(buffer)
+                                                                if (count < 0) break
+                                                                total += count
+                                                                require(total <= 512L * 1024 * 1024) { "Arquivo de modelo excede 512 MB." }
+                                                                output.write(buffer, 0, count)
+                                                            }
+                                                        }
+                                                    } ?: error("Não foi possível abrir o arquivo selecionado.")
+                                                    require(target.length() > 0L) { "O arquivo de modelo está vazio." }
+                                                    return target
+                                                }
+                                                val paramFile = copyModel(paramUri, "selected-model.param")
+                                                val binFile = copyModel(binUri, "selected-model.bin")
+                                                AiUpscaleNative.initializeModel(paramFile.absolutePath, binFile.absolutePath, 128)
+                                            }.getOrElse { "Falha ao preparar o modelo: ${it.localizedMessage ?: it.javaClass.simpleName}" }
+                                        }
+                                        ncnnStatus = result
+                                        aiModelLoaded = result.contains("carregado com sucesso", ignoreCase = true)
+                                        loadingAiModel = false
+                                    }
+                                }
+                            },
+                            enabled = !loadingAiModel && !converting && modelParamUri != null && modelBinUri != null,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (loadingAiModel) "CARREGANDO MODELO..." else "CARREGAR MODELO NA GPU") }
+                        if (aiModelLoaded) {
+                            OutlinedButton(
+                                onClick = {
+                                    testingAiInference = true
+                                    ncnnStatus = "Executando inferência real em um frame RGB sintético 64×64..."
+                                    scope.launch {
+                                        val result = withContext(Dispatchers.IO) {
+                                            val frame = ByteArray(64 * 64 * 3)
+                                            for (y in 0 until 64) for (x in 0 until 64) {
+                                                val index = (y * 64 + x) * 3
+                                                frame[index] = (x * 4).toByte()
+                                                frame[index + 1] = (y * 4).toByte()
+                                                frame[index + 2] = (((x xor y) and 1) * 255).toByte()
+                                            }
+                                            val output = AiUpscaleNative.upscaleRgbFrame(frame, 64, 64)
+                                            if (output?.size == 256 * 256 * 3) {
+                                                "Inferência concluída: frame 64×64 gerou saída RGB 256×256 (4x)."
+                                            } else {
+                                                AiUpscaleNative.lastUpscaleError()
+                                            }
+                                        }
+                                        ncnnStatus = result
+                                        testingAiInference = false
+                                    }
+                                },
+                                enabled = !testingAiInference && !loadingAiModel && !converting,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text(if (testingAiInference) "TESTANDO INFERÊNCIA..." else "TESTAR INFERÊNCIA REAL 4X") }
+                        }
                         OutlinedButton(
                             onClick = {
                                 checkingNcnn = true
