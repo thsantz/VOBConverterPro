@@ -6,7 +6,7 @@ Aplicativo Android para converter arquivos VOB de DVD em MP4/H.264, com bitrate 
 
 A primeira integração do motor FFmpeg foi enviada ao branch `main`. A interface já chama o processamento local, copia o arquivo selecionado pelo Storage Access Framework para o cache privado, executa a conversão em thread de fundo e solicita ao usuário um destino para salvar o MP4.
 
-**Status: integração inicial, ainda não validada em aparelho com arquivos VOB reais.** O build de CI está em andamento para verificar a compatibilidade de compilação da API FFmpegKit.
+**Status: integração inicial compilada com sucesso no GitHub Actions, ainda não validada em aparelho com arquivos VOB reais.**
 
 ## Recursos conectados nesta etapa
 
@@ -15,12 +15,12 @@ A primeira integração do motor FFmpeg foi enviada ao branch `main`. A interfac
 - Saída MP4 com vídeo H.264 MediaCodec e áudio AAC.
 - Preservar FPS original.
 - IVTC com `fieldmatch,decimate` para NTSC telecinado.
-- Desentrelaçamento com `bwdif` para fontes realmente entrelaçadas.
+- Desentrelaçamento com `bwdif=mode=send_field` para fontes realmente entrelaçadas, preservando a cadência temporal dos campos.
 - Exportação do MP4 por seletor de destino do Android.
 
 ## Limitações conhecidas / próximos passos
 
-- O encoder `h264_mediacodec` depende do suporte do dispositivo e ainda precisa ser testado em aparelhos reais. Se não estiver disponível ou falhar, a aplicação exibirá o erro do FFmpeg; uma seleção automática de encoder é uma melhoria necessária.
+- O motor consulta a tabela de encoders do FFmpeg e tenta, em ordem, os encoders H.264 anunciados (`h264_mediacodec`, `libopenh264` e `libx264`). A disponibilidade na compilação não garante que o encoder funcione no aparelho; a validação em dispositivos reais continua pendente.
 - IVTC deve ser usado somente em NTSC telecinado. Não aplicar em PAL 25 fps ou vídeo entrelaçado real.
 - A seleção atual processa a primeira faixa de vídeo e a primeira faixa de áudio; seleção de faixas, legendas e processamento de DVDs com múltiplos VOBs ainda precisam ser implementados.
 - A correção completa de proporção anamórfica DVD/SAR/DAR precisa de validação.
