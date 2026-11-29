@@ -1,40 +1,38 @@
 # VOB Converter Pro
 
-Aplicativo Android para converter arquivos VOB de DVD em MP4/H.264, com bitrate selecionável, modos de tratamento de cadência e opção planejada de upscale por IA.
+Aplicativo Android para converter arquivos VOB de DVD em MP4/H.264, com bitrate selecionável e tratamento de cadência.
 
 ## Estado atual
-A interface Android em Jetpack Compose inclui seletor de arquivos, presets de bitrate, modos de FPS/IVTC/desentrelaçamento e controles de upscale por IA (2x e 4x). O projeto agora declara a dependência Android do FFmpegKit mantido pela comunidade (linha 8.1.9, artefato LGPL). **A execução real de conversão ainda não está conectada à interface nem validada em aparelho**; isso será feito em etapas, incluindo teste de codecs e encoder H.264 disponível no dispositivo.
 
-## Recursos de interface
-- Seleção de arquivo VOB pelo seletor de documentos Android.
-- Bitrates predefinidos de 2 a 16 Mbps e valor personalizado.
-- Manter FPS, IVTC 23,976 FPS e desentrelaçamento.
-- Opção de upscale por IA com fatores 2x e 4x.
+A primeira integração do motor FFmpeg foi enviada ao branch `main`. A interface já chama o processamento local, copia o arquivo selecionado pelo Storage Access Framework para o cache privado, executa a conversão em thread de fundo e solicita ao usuário um destino para salvar o MP4.
 
-## Upscale por IA — implementação planejada
-O objetivo é oferecer um modelo leve de super-resolução executado localmente, com aceleração por GPU quando suportada e fallback por CPU. A integração deverá avaliar modelos compactos de super-resolução (por exemplo, uma variante móvel baseada em Real-ESRGAN/NCNN ou TFLite), consumo de memória, desempenho e compatibilidade de dispositivos. O modelo e seus pesos precisam ser incluídos/licenciados corretamente antes de ativar processamento real.
+**Status: integração inicial, ainda não validada em aparelho com arquivos VOB reais.** O build de CI está em andamento para verificar a compatibilidade de compilação da API FFmpegKit.
 
-O upscale deve preservar proporção de aspecto e corrigir a geometria anamórfica do DVD antes ou durante a ampliação. 2x será o padrão recomendado; 4x poderá consumir bastante memória e tempo. IA não recupera detalhes que não existem na fonte e pode criar artefatos.
+## Recursos conectados nesta etapa
 
-## Modos de vídeo planejados
-- **Preservar FPS:** manter a cadência original.
-- **IVTC 23,976:** para NTSC telecinado, casar campos e descartar quadros repetidos. Cadeia de referência: `fieldmatch=order=auto:combmatch=full,decimate`; validar cadência e conteúdo misto.
-- **Desentrelaçar:** para conteúdo realmente entrelaçado, usar filtro como `bwdif` ou `yadif`, sem forçar 23,976 FPS.
+- Seleção de arquivo por seletor Android.
+- Bitrates predefinidos de 2 a 16 Mbps e valor personalizado (500–50000 kbps).
+- Saída MP4 com vídeo H.264 MediaCodec e áudio AAC.
+- Preservar FPS original.
+- IVTC com `fieldmatch,decimate` para NTSC telecinado.
+- Desentrelaçamento com `bwdif` para fontes realmente entrelaçadas.
+- Exportação do MP4 por seletor de destino do Android.
 
-Não aplicar IVTC indiscriminadamente: DVDs PAL 25 fps e NTSC entrelaçado verdadeiro exigem tratamento diferente.
+## Limitações conhecidas / próximos passos
 
-## Saída planejada
-- Contêiner MP4.
-- Vídeo H.264/AVC, pixel format yuv420p.
-- Áudio AAC com sincronização preservada.
-- Bitrate configurável em kbps.
-- Seleção de faixa de áudio e legendas como etapa posterior.
+- O encoder `h264_mediacodec` depende do suporte do dispositivo e ainda precisa ser testado em aparelhos reais. Se não estiver disponível ou falhar, a aplicação exibirá o erro do FFmpeg; uma seleção automática de encoder é uma melhoria necessária.
+- IVTC deve ser usado somente em NTSC telecinado. Não aplicar em PAL 25 fps ou vídeo entrelaçado real.
+- A seleção atual processa a primeira faixa de vídeo e a primeira faixa de áudio; seleção de faixas, legendas e processamento de DVDs com múltiplos VOBs ainda precisam ser implementados.
+- A correção completa de proporção anamórfica DVD/SAR/DAR precisa de validação.
+- Ainda faltam progresso detalhado, cancelamento, gerenciamento robusto de espaço em disco e testes com amostras NTSC/PAL.
+- O upscale por IA (2x/4x) permanece desativado para processamento: a interface informa que o modelo real ainda não foi integrado. Não é um filtro de nitidez disfarçado de IA.
 
 ## Motor FFmpeg
-- Dependência: `dev.ffmpegkit-maintained:ffmpeg-kit-full:8.1.9` (artefato LGPL, sem os componentes GPL/x264).
-- Projeto de origem independente: [ffmpegkit-maintained/ffmpeg](https://github.com/ffmpegkit-maintained/ffmpeg). Não é afiliado ao autor original do FFmpegKit.
-- O encoder H.264 será selecionado conforme disponibilidade real (MediaCodec/encoder habilitado); não presumir que `libx264` esteja presente no artefato LGPL.
-- Antes de disponibilizar conversão, validar leitura de VOB, áudio, proporção anamórfica, cancelamento e saída MP4 em dispositivos físicos.
+
+- Dependência: `dev.ffmpegkit-maintained:ffmpeg-kit-full:8.1.9` (artefato LGPL).
+- O encoder H.264 usado nesta primeira versão é `h264_mediacodec`; não se presume a presença de `libx264` no artefato LGPL.
+- Projeto independente: [ffmpegkit-maintained/ffmpeg](https://github.com/ffmpegkit-maintained/ffmpeg).
 
 ## Build
-Abra o projeto no Android Studio (JDK 17, Android SDK 35) e sincronize o Gradle. O workflow do GitHub Actions gera um APK debug quando o build passa.
+
+Abra no Android Studio com JDK 17 e Android SDK 35. O GitHub Actions gera um APK debug quando o build passa.
