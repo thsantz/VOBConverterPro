@@ -382,25 +382,30 @@ object VobConversionEngine {
                 }
                 val colorMetadata = if (colorMode == "BT709_FROM_BT601") "-colorspace bt709" else ""
                 val command = listOf(
-                    "-y", "-hide_banner", "-i", quote(input.absolutePath),
+                    "-y", "-hide_banner",
+                    if (previewDurationSeconds in 1..300) "-ss ${previewStartSeconds.coerceAtLeast(0)}" else "",
+                    "-i", quote(input.absolutePath),
                     "-map 0:v:0", if (audioStreamIndex == null) "-map 0:a:0?" else "-map 0:$audioStreamIndex?", "-c:v $encoder",
                     rateOptions.joinToString(" "), "-pix_fmt yuv420p", colorMetadata, filter,
                     "-c:a aac", "-b:a ${audioBitrateKbps}k", "-map_metadata 0", "-movflags +faststart",
-                    if (previewDurationSeconds in 1..300) "-ss ${previewStartSeconds.coerceAtLeast(0)} -t $previewDurationSeconds" else "",
+                    if (previewDurationSeconds in 1..300) "-t $previewDurationSeconds" else "",
                     quote(output.absolutePath)
                 ).filter { it.isNotBlank() }.joinToString(" ")
                 diagnosticLog.appendLine("\n=== TENTATIVA COM $encoder ===")
                     .appendLine("Comando: " + command.replace(input.absolutePath, "<ARQUIVO_VOB_TEMPORARIO>").replace(output.absolutePath, "<MP4_TEMPORARIO>"))
                 val sourceDurationMs = parseDurationMillis(probeText)
+                val previewRemainingMs = (sourceDurationMs - previewStartSeconds.coerceAtLeast(0) * 1000L).coerceAtLeast(0L)
                 val totalDurationMs = if (previewDurationSeconds > 0 && sourceDurationMs > 0L) {
-                    minOf(previewDurationSeconds * 1000L, sourceDurationMs)
+                    minOf(previewDurationSeconds * 1000L, previewRemainingMs)
                 } else sourceDurationMs
                 val session = executeAsync(command, totalDurationMs, onProgress)
                 if (ReturnCode.isSuccess(session.returnCode) && output.exists() && output.length() > 0L) {
                     val outputProbe = FFmpegKit.execute("-hide_banner -i ${quote(output.absolutePath)}").allLogsAsString.orEmpty()
+                    val sourceDurationMs = parseDurationMillis(probeText)
+                    val previewRemainingMs = (sourceDurationMs - previewStartSeconds.coerceAtLeast(0) * 1000L).coerceAtLeast(0L)
                     val expectedDurationMs = if (previewDurationSeconds > 0) {
-                        minOf(previewDurationSeconds * 1000L, parseDurationMillis(probeText))
-                    } else parseDurationMillis(probeText)
+                        minOf(previewDurationSeconds * 1000L, previewRemainingMs)
+                    } else sourceDurationMs
                     val validation = validateOutput(
                         outputProbe,
                         expectedDurationMs,
