@@ -85,8 +85,9 @@ private fun VobConverterApp() {
                 }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "VOB ${index + 1}"
             }
             sourceName = names.joinToString(" / ")
-            status = if (uris.size == 1) "Arquivo selecionado. Configure a conversão."
-                else "${uris.size} partes selecionadas. A ordem de seleção será mantida."
+            if (uris.size > 1) {
+                status = "Partes selecionadas. Analisando áudio; a ordem de seleção será mantida."
+            }
         }
     }
     val savePicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("video/mp4")) { destination ->
