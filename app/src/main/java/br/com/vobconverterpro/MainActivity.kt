@@ -238,8 +238,8 @@ private fun VobConverterApp() {
     }
 
     MaterialTheme(colorScheme = darkColorScheme(
-        primary = Color(0xFF9B83FF), secondary = Color(0xFF4BDCC8),
-        background = Color(0xFF0B0D14), surface = Color(0xFF171B27)
+        primary = Color(0xFF4BDCC8), secondary = Color(0xFF9B83FF),
+        background = Color(0xFF090B10), surface = Color(0xFF151A22)
     )) {
         Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
             Column(
@@ -253,7 +253,7 @@ private fun VobConverterApp() {
                         modifier = Modifier.size(64.dp)
                     )
                     Column {
-                        Text("VOB CONVERTER PRO", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
+                        Text("VOB CONVERTER PRO", style = MaterialTheme.typography.headlineMedium.copy(letterSpacing = 1.2.sp), color = MaterialTheme.colorScheme.primary)
                         Text("DVD  →  MP4 / H.264", color = MaterialTheme.colorScheme.secondary)
                     }
                 }

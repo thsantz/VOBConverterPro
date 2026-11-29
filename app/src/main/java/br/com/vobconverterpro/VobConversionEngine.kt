@@ -29,7 +29,7 @@ object VobConversionEngine {
 
     suspend fun createPreviewFrame(context: Context, inputUris: List<Uri>, seconds: Int): File {
         val stamp = System.currentTimeMillis()
-        val input = File(context.cacheDir, "crop_preview_source_$stamp.vob")
+        val input = File(context.cacheDir, "crop_preview_source_$stamp.media")
         val frame = File(context.cacheDir, "crop_preview_$stamp.jpg")
         try {
             prepareInput(context, inputUris, input)
@@ -74,7 +74,7 @@ object VobConversionEngine {
     }
 
     suspend fun inspectMedia(context: Context, inputUris: List<Uri>): MediaInspection {
-        val input = File(context.cacheDir, "inspect_${System.currentTimeMillis()}.vob")
+        val input = File(context.cacheDir, "inspect_${System.currentTimeMillis()}.media")
         return try {
             prepareInput(context, inputUris, input)
             val log = FFmpegKit.execute("-hide_banner -i ${quote(input.absolutePath)}").allLogsAsString.orEmpty()
@@ -197,7 +197,15 @@ object VobConversionEngine {
     }
 
     private fun prepareInput(context: Context, inputUris: List<Uri>, input: File, shouldCancel: () -> Boolean = { false }) {
-        require(inputUris.isNotEmpty()) { "Selecione pelo menos um arquivo VOB." }
+        require(inputUris.isNotEmpty()) { "Selecione pelo menos um arquivo de vídeo." }
+        if (inputUris.size > 1) {
+            val allVobParts = inputUris.all { uri ->
+                val name = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }.orEmpty()
+                name.endsWith(".vob", ignoreCase = true)
+            }
+            require(allVobParts) { "Para juntar vários arquivos, selecione somente partes VOB do mesmo título de DVD. MP4, MKV, MOV e M2TS devem ser selecionados individualmente." }
+        }
         var totalInputBytes = 0L
         input.outputStream().buffered().use { target ->
             inputUris.forEachIndexed { index, uri ->
@@ -249,7 +257,7 @@ object VobConversionEngine {
     ): ConversionResult {
         cancelRequested = false
         val stamp = System.currentTimeMillis()
-        val input = File(context.cacheDir, "source_$stamp.vob")
+        val input = File(context.cacheDir, "source_$stamp.media")
         val normalizedFormat = outputFormat.uppercase(java.util.Locale.ROOT)
         require(normalizedFormat in setOf("MP4", "MKV", "MOV")) { "Formato de saída não suportado: $outputFormat" }
         val output = File(context.cacheDir, "converted_$stamp.${normalizedFormat.lowercase(java.util.Locale.ROOT)}")
