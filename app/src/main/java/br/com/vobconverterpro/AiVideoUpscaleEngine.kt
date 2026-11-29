@@ -47,6 +47,7 @@ object AiVideoUpscaleEngine {
         outputWidth: Int = 0,
         outputHeight: Int = 0,
         outputAspect: String = "SOURCE",
+        outputFormat: String = "MP4",
         onProgress: (Int, Int, Double) -> Unit = { _, _, _ -> }
     ): ConversionResult {
         cancelled = false
@@ -57,7 +58,9 @@ object AiVideoUpscaleEngine {
         val enhanced = File(root, "enhanced")
         val segments = File(root, "segments")
         val concatList = File(root, "segments.txt")
-        val output = File(context.cacheDir, "ai_upscaled_$stamp.mp4")
+        val normalizedFormat = outputFormat.uppercase(java.util.Locale.ROOT)
+        require(normalizedFormat in setOf("MP4", "MKV", "MOV")) { "Formato de saída não suportado: $outputFormat" }
+        val output = File(context.cacheDir, "ai_upscaled_$stamp.${normalizedFormat.lowercase(java.util.Locale.ROOT)}")
         fun cleanup() { root.deleteRecursively() }
         val diagnosticLog = StringBuilder()
         fun recordStage(name: String, details: String) {
@@ -420,12 +423,12 @@ object AiVideoUpscaleEngine {
                     " -i " + quote(input.absolutePath) +
                     " -t " + String.format(Locale.US, "%.3f", effectiveDurationMs / 1000.0) +
                     " -map 0:v:0 " + audioMap + " -c:v copy -c:a aac -b:a ${audioBitrateKbps}k" +
-                    " -map_metadata 1 -movflags +faststart -shortest " + quote(output.absolutePath)
+                    " -map_metadata 1 " + (if (normalizedFormat == "MKV") "" else "-movflags +faststart ") + "-shortest " + quote(output.absolutePath)
             )
             checkCancelled()
             if (!ReturnCode.isSuccess(mux.returnCode)) recordStage("FALHA AO MUXAR ÁUDIO", mux.allLogsAsString.orEmpty())
             check(ReturnCode.isSuccess(mux.returnCode) && output.isFile && output.length() > 0L) {
-                "Falha ao incluir o áudio no MP4: " + mux.allLogsAsString.orEmpty().takeLast(2200)
+                "Falha ao incluir o áudio no contêiner $normalizedFormat: " + mux.allLogsAsString.orEmpty().takeLast(2200)
             }
 
             val finalProbe = FFmpegKit.execute("-hide_banner -i " + quote(output.absolutePath)).allLogsAsString.orEmpty()
