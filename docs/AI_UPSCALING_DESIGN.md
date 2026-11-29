@@ -46,6 +46,25 @@ O pacote precisa incluir os arquivos de parâmetros e pesos NCNN correspondentes
 
 A tela de upscale agora tem o botão **Verificar compatibilidade Vulkan**. O resultado serve apenas como diagnóstico preliminar: detectar uma GPU Vulkan não garante que o driver tenha memória/desempenho suficientes nem que o Real-ESRGAN esteja funcional. O seletor de IA continua bloqueando a conversão até a integração real.
 
+
+## Análise da integração Real-ESRGAN (29/11/2026)
+
+A inspeção dos fontes upstream confirmou que o projeto separa o núcleo reutilizável `RealESRGAN` (`src/realesrgan.h/.cpp`) do executável de linha de comando (`src/main.cpp`). A classe recebe `ncnn::Mat`, carrega os arquivos `.param/.bin` do modelo e processa um quadro em memória; isso permite criar uma API JNI sem depender de caminhos de arquivos de imagem ou do executável desktop.
+
+Ponto importante para o build Android: `realesrgan.cpp` inclui cabeçalhos SPIR-V gerados a partir dos shaders GLSL (`realesrgan_preproc`, `realesrgan_postproc` e variantes TTA/FP16/INT8). O CMake upstream gera esses cabeçalhos com `glslangValidator`. Portanto, não basta adicionar somente `realesrgan.cpp` e apontar para `libncnn.so`: o build precisa gerar os shaders compatíveis e compilar o núcleo com as opções corretas. O executável `main.cpp` também inclui dependências de CLI, filesystem e codecs de imagem que não serão necessárias na ponte JNI.
+
+Estratégia de integração adotada:
+1. Usar o SDK Android Vulkan oficial do NCNN, validando SHA-256 e ABI do artefato antes de extrair.
+2. Compilar os shaders específicos do Real-ESRGAN no CI e incluir os headers gerados no target nativo.
+3. Criar uma classe JNI própria que receba buffers RGBA/RGB e dimensões, inicialize o dispositivo NCNN e mantenha uma instância do modelo carregada durante a sessão.
+4. Fazer o primeiro teste de inferência com um único quadro em memória; somente depois conectar os arquivos temporários e o pipeline FFmpeg.
+5. Conferir os códigos de retorno de carregamento e processamento; nunca considerar um quadro ampliado válido sem validar dimensões e conteúdo da saída.
+
+O upstream Real-ESRGAN-ncnn-vulkan usa licença MIT e incorpora avisos de terceiros, incluindo realsr-ncnn-vulkan; os avisos precisam acompanhar qualquer código incorporado. A licença dos pesos do modelo permanece uma verificação independente.
+
+### Estado atualizado do diagnóstico Vulkan
+A rotina JNI agora também consulta filas de computação e gráficas, tipo de dispositivo, memória local anunciada e limites básicos de compute. Isso melhora o diagnóstico inicial, mas não equivale a testar criação de dispositivo NCNN, alocação de buffers ou inferência de modelo.
+
 ## Pipeline de vídeo planejado
 
 1. Inspecionar resolução, FPS, SAR/DAR, duração e espaço livre.
