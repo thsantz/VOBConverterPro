@@ -268,7 +268,8 @@ object VobConversionEngine {
                     }
                     val fieldStats = parseIdetFieldStats(sample)
                     val sequenceStats = CadenceDiagnostics.summarizeRepeatedFieldSequence(sample)
-                    "${index + 1}: ${(sampleFractions[index] * 100).toInt()}% = $cadence$fieldStats • $sequenceStats"
+                    val frameStats = CadenceDiagnostics.summarizeFrameClassification(sample)
+                    "${index + 1}: ${(sampleFractions[index] * 100).toInt()}% = $cadence$fieldStats • $sequenceStats • $frameStats"
                 }.joinToString("\n")
                 mediaInfo += " • Relatório de análise (${sampleCount} trecho(s)): $sampleReport"
                 when {
