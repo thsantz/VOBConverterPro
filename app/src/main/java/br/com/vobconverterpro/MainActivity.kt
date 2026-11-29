@@ -63,6 +63,7 @@ private fun VobConverterApp() {
     var autoCropEnabled by remember { mutableStateOf(true) }
     var videoInspection by remember { mutableStateOf("") }
     var sequenceNotice by remember { mutableStateOf("") }
+    var sequenceWarning by remember { mutableStateOf<String?>(null) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) {
@@ -105,6 +106,7 @@ private fun VobConverterApp() {
                     }
                 }
             }
+            sequenceWarning = sequenceNotice.takeIf { it.startsWith("Atenção:") }
             sources = orderedUris
             sourceName = namedUris
                 .let { if (orderedUris === uris) it else it.sortedBy { item -> item.third!!.groupValues[2].toInt() } }
@@ -427,6 +429,29 @@ private fun VobConverterApp() {
                 }
                 Text("Conversão local • MP4 • H.264 com encoder compatível • AAC", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
             }
+        }
+        sequenceWarning?.let { warning ->
+            AlertDialog(
+                onDismissRequest = { sequenceWarning = null },
+                title = { Text("Verifique a sequência dos VOBs") },
+                text = { Text(warning + "\\n\\nA concatenação incorreta pode causar cortes, saltos ou mistura de partes de títulos diferentes.") },
+                confirmButton = {
+                    TextButton(onClick = { sequenceWarning = null }) { Text("Continuar mesmo assim") }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        sequenceWarning = null
+                        sources = emptyList()
+                        sourceName = "Nenhum arquivo selecionado"
+                        mediaInfo = ""
+                        audioTracks = emptyList()
+                        selectedAudioIndex = null
+                        detectedCrop = null
+                        videoInspection = ""
+                        status = "Seleção cancelada. Escolha novamente as partes do mesmo título do DVD."
+                    }) { Text("Cancelar seleção") }
+                }
+            )
         }
     }
 }
