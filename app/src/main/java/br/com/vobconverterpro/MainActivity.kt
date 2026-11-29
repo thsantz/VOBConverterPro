@@ -951,8 +951,6 @@ private fun VobConverterApp() {
                     comparisonProcessedFile?.delete()
                     comparisonOriginalFile = null
                     comparisonProcessedFile = null
-                    comparisonOriginal?.recycle()
-                    comparisonProcessed?.recycle()
                     comparisonOriginal = null
                     comparisonProcessed = null
                     previewVideoView?.start()
@@ -993,8 +991,6 @@ private fun VobConverterApp() {
                         comparisonProcessedFile?.delete()
                         comparisonOriginalFile = null
                         comparisonProcessedFile = null
-                        comparisonOriginal?.recycle()
-                        comparisonProcessed?.recycle()
                         comparisonOriginal = null
                         comparisonProcessed = null
                         previewVideoView?.start()
