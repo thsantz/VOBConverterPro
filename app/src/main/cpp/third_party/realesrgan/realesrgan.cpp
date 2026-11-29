@@ -127,6 +127,8 @@ int RealESRGAN::load(const std::string& parampath, const std::string& modelpath)
 #endif
 
     // initialize preprocess and postprocess pipeline
+    int preproc_result = 0;
+    int postproc_result = 0;
     {
         std::vector<ncnn::vk_specialization_type> specializations(1);
 #if _WIN32
@@ -144,73 +146,85 @@ int RealESRGAN::load(const std::string& parampath, const std::string& modelpath)
         if (tta_mode)
         {
             if (net.opt.use_fp16_storage && net.opt.use_int8_storage)
-                realesrgan_preproc->create(realesrgan_preproc_tta_int8s_spv_data, sizeof(realesrgan_preproc_tta_int8s_spv_data), specializations);
+                preproc_result = realesrgan_preproc->create(realesrgan_preproc_tta_int8s_spv_data, sizeof(realesrgan_preproc_tta_int8s_spv_data), specializations);
             else if (net.opt.use_fp16_storage)
-                realesrgan_preproc->create(realesrgan_preproc_tta_fp16s_spv_data, sizeof(realesrgan_preproc_tta_fp16s_spv_data), specializations);
+                preproc_result = realesrgan_preproc->create(realesrgan_preproc_tta_fp16s_spv_data, sizeof(realesrgan_preproc_tta_fp16s_spv_data), specializations);
             else
-                realesrgan_preproc->create(realesrgan_preproc_tta_spv_data, sizeof(realesrgan_preproc_tta_spv_data), specializations);
+                preproc_result = realesrgan_preproc->create(realesrgan_preproc_tta_spv_data, sizeof(realesrgan_preproc_tta_spv_data), specializations);
 
             if (net.opt.use_fp16_storage && net.opt.use_int8_storage)
-                realesrgan_postproc->create(realesrgan_postproc_tta_int8s_spv_data, sizeof(realesrgan_postproc_tta_int8s_spv_data), specializations);
+                postproc_result = realesrgan_postproc->create(realesrgan_postproc_tta_int8s_spv_data, sizeof(realesrgan_postproc_tta_int8s_spv_data), specializations);
             else if (net.opt.use_fp16_storage)
-                realesrgan_postproc->create(realesrgan_postproc_tta_fp16s_spv_data, sizeof(realesrgan_postproc_tta_fp16s_spv_data), specializations);
+                postproc_result = realesrgan_postproc->create(realesrgan_postproc_tta_fp16s_spv_data, sizeof(realesrgan_postproc_tta_fp16s_spv_data), specializations);
             else
-                realesrgan_postproc->create(realesrgan_postproc_tta_spv_data, sizeof(realesrgan_postproc_tta_spv_data), specializations);
+                postproc_result = realesrgan_postproc->create(realesrgan_postproc_tta_spv_data, sizeof(realesrgan_postproc_tta_spv_data), specializations);
         }
         else
         {
             if (net.opt.use_fp16_storage && net.opt.use_int8_storage)
-                realesrgan_preproc->create(realesrgan_preproc_int8s_spv_data, sizeof(realesrgan_preproc_int8s_spv_data), specializations);
+                preproc_result = realesrgan_preproc->create(realesrgan_preproc_int8s_spv_data, sizeof(realesrgan_preproc_int8s_spv_data), specializations);
             else if (net.opt.use_fp16_storage)
-                realesrgan_preproc->create(realesrgan_preproc_fp16s_spv_data, sizeof(realesrgan_preproc_fp16s_spv_data), specializations);
+                preproc_result = realesrgan_preproc->create(realesrgan_preproc_fp16s_spv_data, sizeof(realesrgan_preproc_fp16s_spv_data), specializations);
             else
-                realesrgan_preproc->create(realesrgan_preproc_spv_data, sizeof(realesrgan_preproc_spv_data), specializations);
+                preproc_result = realesrgan_preproc->create(realesrgan_preproc_spv_data, sizeof(realesrgan_preproc_spv_data), specializations);
 
             if (net.opt.use_fp16_storage && net.opt.use_int8_storage)
-                realesrgan_postproc->create(realesrgan_postproc_int8s_spv_data, sizeof(realesrgan_postproc_int8s_spv_data), specializations);
+                postproc_result = realesrgan_postproc->create(realesrgan_postproc_int8s_spv_data, sizeof(realesrgan_postproc_int8s_spv_data), specializations);
             else if (net.opt.use_fp16_storage)
-                realesrgan_postproc->create(realesrgan_postproc_fp16s_spv_data, sizeof(realesrgan_postproc_fp16s_spv_data), specializations);
+                postproc_result = realesrgan_postproc->create(realesrgan_postproc_fp16s_spv_data, sizeof(realesrgan_postproc_fp16s_spv_data), specializations);
             else
-                realesrgan_postproc->create(realesrgan_postproc_spv_data, sizeof(realesrgan_postproc_spv_data), specializations);
+                postproc_result = realesrgan_postproc->create(realesrgan_postproc_spv_data, sizeof(realesrgan_postproc_spv_data), specializations);
         }
     }
+
+    if (preproc_result != 0) return preproc_result;
+    if (postproc_result != 0) return postproc_result;
 
     // bicubic 2x/3x/4x for alpha channel
     {
         bicubic_2x = ncnn::create_layer("Interp");
+        if (!bicubic_2x) return -21;
         bicubic_2x->vkdev = net.vulkan_device();
 
         ncnn::ParamDict pd;
         pd.set(0, 3);// bicubic
         pd.set(1, 2.f);
         pd.set(2, 2.f);
-        bicubic_2x->load_param(pd);
+        const int param_result_2x = bicubic_2x->load_param(pd);
+        if (param_result_2x != 0) return param_result_2x;
 
-        bicubic_2x->create_pipeline(net.opt);
+        const int pipeline_result_2x = bicubic_2x->create_pipeline(net.opt);
+        if (pipeline_result_2x != 0) return pipeline_result_2x;
     }
     {
         bicubic_3x = ncnn::create_layer("Interp");
+        if (!bicubic_3x) return -31;
         bicubic_3x->vkdev = net.vulkan_device();
 
         ncnn::ParamDict pd;
         pd.set(0, 3);// bicubic
         pd.set(1, 3.f);
         pd.set(2, 3.f);
-        bicubic_3x->load_param(pd);
+        const int param_result_3x = bicubic_3x->load_param(pd);
+        if (param_result_3x != 0) return param_result_3x;
 
-        bicubic_3x->create_pipeline(net.opt);
+        const int pipeline_result_3x = bicubic_3x->create_pipeline(net.opt);
+        if (pipeline_result_3x != 0) return pipeline_result_3x;
     }
     {
         bicubic_4x = ncnn::create_layer("Interp");
+        if (!bicubic_4x) return -41;
         bicubic_4x->vkdev = net.vulkan_device();
 
         ncnn::ParamDict pd;
         pd.set(0, 3);// bicubic
         pd.set(1, 4.f);
         pd.set(2, 4.f);
-        bicubic_4x->load_param(pd);
+        const int param_result_4x = bicubic_4x->load_param(pd);
+        if (param_result_4x != 0) return param_result_4x;
 
-        bicubic_4x->create_pipeline(net.opt);
+        const int pipeline_result_4x = bicubic_4x->create_pipeline(net.opt);
+        if (pipeline_result_4x != 0) return pipeline_result_4x;
     }
 
     return 0;
