@@ -71,6 +71,8 @@ private fun VobConverterApp() {
     var aiUpscale by remember { mutableStateOf(false) }
     var upscaleFactor by remember { mutableStateOf("4x") }
     var aiModelProfile by remember { mutableStateOf("GENERAL") }
+    var aiEnhancementProfile by remember { mutableStateOf("BALANCED") }
+    var aiEnhancementExpanded by remember { mutableStateOf(false) }
     var vulkanStatus by remember { mutableStateOf("GPU ainda não verificada.") }
     var checkingVulkan by remember { mutableStateOf(false) }
     var ncnnStatus by remember { mutableStateOf("Runtime NCNN ainda não verificado.") }
@@ -578,6 +580,23 @@ private fun VobConverterApp() {
                                 Text("Real-ESRGAN AnimeVideo-v3", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                             }
                         }
+                        Text("TRATAMENTO DA IMAGEM", style = MaterialTheme.typography.labelLarge)
+                        ExposedDropdownMenuBox(expanded = aiEnhancementExpanded, onExpandedChange = { aiEnhancementExpanded = it }) {
+                            OutlinedTextField(
+                                value = AiEnhancementProfile.label(aiEnhancementProfile), onValueChange = {}, readOnly = true,
+                                label = { Text("Perfil de melhoria") },
+                                supportingText = { Text(AiEnhancementProfile.description(aiEnhancementProfile)) },
+                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(aiEnhancementExpanded) },
+                                modifier = Modifier.menuAnchor().fillMaxWidth()
+                            )
+                            ExposedDropdownMenu(expanded = aiEnhancementExpanded, onDismissRequest = { aiEnhancementExpanded = false }) {
+                                listOf("BALANCED", "DENOISE", "DETAIL").forEach { profile ->
+                                    DropdownMenuItem(text = { Text(AiEnhancementProfile.label(profile)) }, onClick = {
+                                        aiEnhancementProfile = profile; aiEnhancementExpanded = false
+                                    })
+                                }
+                            }
+                        }
                         Text("FATOR DE AMPLIAÇÃO", style = MaterialTheme.typography.labelLarge)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             listOf("2x", "3x", "4x").forEach { factor ->
@@ -827,6 +846,7 @@ private fun VobConverterApp() {
                                                                                             outputFormat = outputFormat,
                                                                                             videoCodec = videoCodec,
                                                                                             audioCodec = audioCodec,
+                                                                                            enhancementProfile = aiEnhancementProfile,
                                                                                             onProgress = { processed, total, fps ->
                                                                                                 scope.launch {
                                                                                                     processedMs = processed.toLong()

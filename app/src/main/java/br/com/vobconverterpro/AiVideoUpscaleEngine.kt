@@ -50,6 +50,7 @@ object AiVideoUpscaleEngine {
         outputFormat: String = "MP4",
         videoCodec: String = "H264",
         audioCodec: String = "AAC",
+        enhancementProfile: String = "BALANCED",
         onProgress: (Int, Int, Double) -> Unit = { _, _, _ -> }
     ): ConversionResult {
         cancelled = false
@@ -73,6 +74,7 @@ object AiVideoUpscaleEngine {
         try {
             val normalizedVideoCodec = videoCodec.uppercase(Locale.ROOT)
             val normalizedAudioCodec = audioCodec.uppercase(Locale.ROOT)
+            val normalizedEnhancement = AiEnhancementProfile.normalize(enhancementProfile)
             val videoCandidates = CodecProfiles.videoEncoders(normalizedVideoCodec)
             val audioEncoder = CodecProfiles.audioEncoder(normalizedAudioCodec)
             require(videoCandidates.isNotEmpty() && audioEncoder != null) { "Codec de vídeo ou áudio não reconhecido." }
@@ -81,6 +83,7 @@ object AiVideoUpscaleEngine {
             }
             diagnosticLog.appendLine("Motor: Real-ESRGAN / NCNN")
                 .appendLine("Codecs de saída: $normalizedVideoCodec / $normalizedAudioCodec")
+                .appendLine("Tratamento de imagem: ${AiEnhancementProfile.label(normalizedEnhancement)}")
                 .appendLine("Inferência Real-ESRGAN: ${MODEL_INFERENCE_SCALE}x • Saída final: ${scale}x • Bitrate: ${videoBitrateKbps} kbps")
                 .appendLine("Prévia: ${previewDurationSeconds}s a partir de ${previewStartSeconds}s")
                 .appendLine("Lote: ${CHUNK_FRAMES} quadros • Limite: ${MAX_OUTPUT_PIXELS} pixels")
@@ -161,6 +164,9 @@ object AiVideoUpscaleEngine {
                 }
                 "PRESERVE" -> diagnosticLog.appendLine("Cadência IA: FPS original preservado, sem filtro temporal.")
                 "IVTC" -> error("IVTC ainda não está disponível na prévia com IA. Selecione Automático, Desentrelaçar ou Manter FPS original.")
+            }
+            if (normalizedEnhancement == "DENOISE") {
+                inputFilters.add(AiEnhancementProfile.inputFilter(normalizedEnhancement))
             }
             if (colorMode == "BT709_FROM_BT601") inputFilters.add("scale=iw:ih:in_color_matrix=bt601:out_color_matrix=bt709")
             val extractionFilter = if (inputFilters.isEmpty()) "" else " -vf " + quote(inputFilters.joinToString(","))
@@ -378,7 +384,8 @@ object AiVideoUpscaleEngine {
                             " -frames:v ${frames.size}" +
                             (resolvedOutputSize?.let { size ->
                                 " -vf scale=${size.width}:${size.height}:force_original_aspect_ratio=decrease:flags=lanczos," +
-                                    "pad=${size.width}:${size.height}:(ow-iw)/2:(oh-ih)/2,setsar=1"
+                                    "pad=${size.width}:${size.height}:(ow-iw)/2:(oh-ih)/2,setsar=1" +
+                                    AiEnhancementProfile.outputFilter(normalizedEnhancement).let { if (it.isBlank()) "" else ",$it" }
                             } ?: "") +
                             " -an -c:v $candidate " +
                             (if (rateControlMode == "CBR") {
