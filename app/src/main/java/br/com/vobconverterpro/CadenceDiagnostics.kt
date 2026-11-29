@@ -10,6 +10,39 @@ internal object CadenceDiagnostics {
         RegexOption.IGNORE_CASE
     )
 
+    private val classificationPattern = Regex(
+        """lavfi\\.idet\\.single\\.current_frame=(tff|bff|progressive|undetermined)""",
+        RegexOption.IGNORE_CASE
+    )
+
+    fun summarizeFrameClassification(log: String, windowSize: Int = 45): String {
+        val sequence = classificationPattern.findAll(log)
+            .map { it.groupValues[1].lowercase(Locale.ROOT) }
+            .toList()
+        if (sequence.size < 20) return "classificação quadro a quadro indisponível ou curta"
+        val safeWindowSize = windowSize.coerceAtLeast(20)
+        val windows = sequence.chunked(safeWindowSize).filter { it.size >= 20 }
+        val details = windows.mapIndexed { index, frames ->
+            val classified = frames.count { it == "tff" || it == "bff" || it == "progressive" }
+            val interlaced = frames.count { it == "tff" || it == "bff" }
+            val ratio = if (classified == 0) 0.0 else interlaced.toDouble() / classified
+            val pct = (ratio * 100).roundToInt()
+            (index + 1).toString() + "ª " + pct + "% entrelaçados"
+        }
+        val interlacedTotal = sequence.count { it == "tff" || it == "bff" }
+        val progressiveTotal = sequence.count { it == "progressive" }
+        val undeterminedTotal = sequence.count { it == "undetermined" }
+        val variation = if (windows.size >= 2) {
+            val ratios = windows.map { frames ->
+                val count = frames.count { it == "tff" || it == "bff" || it == "progressive" }
+                if (count == 0) 0.0 else frames.count { it == "tff" || it == "bff" }.toDouble() / count
+            }
+            if (ratios.maxOrNull()!! - ratios.minOrNull()!! >= 0.20) " • variação relevante entre janelas" else ""
+        } else ""
+        return "classificação por quadro: TFF/BFF $interlacedTotal, progressivos $progressiveTotal, indeterminados $undeterminedTotal" +
+            (if (details.isNotEmpty()) " • janelas: " + details.joinToString(", ") else "") + variation
+    }
+
     fun summarizeRepeatedFieldSequence(log: String, windowSize: Int = 45): String {
         val sequence = framePattern.findAll(log)
             .map { it.groupValues[1].lowercase(Locale.ROOT) }
