@@ -135,16 +135,16 @@ object VobConversionEngine {
         val bottom = repeated.groupValues[3].toIntOrNull() ?: 0
         val total = neither + top + bottom
         if (total < 40) {
-            return false to "amostra curta para avaliar cadência (\$total campos classificados)"
+            return false to "amostra curta para avaliar cadência ($total campos classificados)"
         }
         val repeatedCount = top + bottom
         val repeatedRatio = repeatedCount.toDouble() / total.toDouble()
         val percentage = (repeatedRatio * 100).toInt()
-        val counts = "campos repetidos \$repeatedCount/\$total (\$percentage%; Top \$top, Bottom \$bottom)"
+        val counts = "campos repetidos $repeatedCount/$total ($percentage%; Top $top, Bottom $bottom)"
         return if (repeatedRatio >= 0.14) {
-            true to "\$counts; padrão compatível com telecine 3:2, não confirmação definitiva"
+            true to "$counts; padrão compatível com telecine 3:2, não confirmação definitiva"
         } else {
-            false to "\$counts; abaixo do limiar heurístico de 14%"
+            false to "$counts; abaixo do limiar heurístico de 14%"
         }
     }
 
