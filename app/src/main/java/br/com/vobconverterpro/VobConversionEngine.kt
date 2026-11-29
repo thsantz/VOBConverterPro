@@ -180,7 +180,7 @@ object VobConversionEngine {
                 val detection = detectInterlacing(idetLog)
                 mediaInfo += " • Detector de entrelaçamento: ${detection.second}"
                 if (detection.first == true) {
-                    filters.add("bwdif=mode=send_field:parity=auto:deint=interlaced")
+                    filters.add("bwdif=mode=send_field:parity=auto:deint=all")
                 }
             }
             if (!crop.isNullOrBlank() && Regex("""^\d+:\d+:\d+:\d+$""").matches(crop)) {
