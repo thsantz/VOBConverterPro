@@ -107,6 +107,28 @@ class CadenceDiagnosticsTest {
     }
 
     @Test
+    fun stableFiveFrameRepeatCadenceIsRecognizedConservatively() {
+        val sequence = List(90) { if (it % 5 == 0) "top" else "neither" }
+        val result = CadenceDiagnostics.classifyTelecine3To2(logFor(sequence))
+        assertTrue(result.first)
+        assertTrue(result.second.contains("cadência 3:2 consistente"))
+    }
+
+    @Test
+    fun occasionalRepeatsDoNotTriggerTelecine() {
+        val sequence = MutableList(90) { "neither" }
+        sequence[8] = "top"; sequence[37] = "bottom"; sequence[71] = "top"
+        val result = CadenceDiagnostics.classifyTelecine3To2(logFor(sequence))
+        assertFalse(result.first)
+        assertTrue(result.second.contains("não confirmado"))
+    }
+
+    @Test
+    fun inconsistentTemporalWindowsDoNotTriggerTelecine() {
+        val sequence = List(45) { if (it % 5 == 0) "top" else "neither" } + List(45) { "neither" }
+        assertFalse(CadenceDiagnostics.classifyTelecine3To2(logFor(sequence)).first)
+    }
+    @Test
     fun alternatingSyntheticSequenceReportsShortPeriod() {
         val sequence = List(60) { if (it % 2 == 0) "top" else "bottom" }
         val result = CadenceDiagnostics.summarizeRepeatedFieldSequence(logFor(sequence))
