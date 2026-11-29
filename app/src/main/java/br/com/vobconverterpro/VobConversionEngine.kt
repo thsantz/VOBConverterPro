@@ -51,7 +51,7 @@ object VobConversionEngine {
 
     private fun detectStableCrop(sampleLogs: List<String>, sourceLog: String): String? {
         if (sampleLogs.isEmpty()) return null
-        val cropPattern = Regex("""crop=(\\d+:\\d+:\\d+:\\d+)""")
+        val cropPattern = Regex("""crop=(\d+:\d+:\d+:\d+)""")
         // Pick the dominant crop inside each temporal sample before comparing scenes.
         val perSample = sampleLogs.mapNotNull { sample ->
             val candidates = cropPattern.findAll(sample).map { it.groupValues[1] }.toList()
@@ -68,7 +68,7 @@ object VobConversionEngine {
         val (width, height, x, y) = values
         if (width < 320 || height < 200 || x < 0 || y < 0) return null
         val sourceLine = sourceLog.lineSequence().firstOrNull { it.contains("Video:") }.orEmpty()
-        val sourceSize = Regex("""(\\d{3,5})x(\\d{3,5})""").find(sourceLine)
+        val sourceSize = Regex("""(\d{3,5})x(\d{3,5})""").find(sourceLine)
         val sourceWidth = sourceSize?.groupValues?.get(1)?.toIntOrNull()
         val sourceHeight = sourceSize?.groupValues?.get(2)?.toIntOrNull()
         if (sourceWidth != null && sourceHeight != null &&
