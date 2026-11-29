@@ -25,7 +25,8 @@ A primeira integração do motor FFmpeg foi enviada ao branch `main`. A interfac
 - Saída MP4 com vídeo H.264 MediaCodec e áudio AAC.
 - Preservar FPS original.
 - IVTC com `fieldmatch,decimate` para NTSC telecinado.
-- Desentrelaçamento com `bwdif=mode=send_field` para fontes realmente entrelaçadas, preservando a cadência temporal dos campos.
+- Modo automático de detecção com FFmpeg `idet` (amostra de até 600 quadros); quando há maioria clara de campos TFF/BFF, aplica `bwdif` seletivamente (`deint=interlaced`) para remover artefatos sem filtrar material progressivo.
+- Desentrelaçamento manual com `bwdif=mode=send_field` para fontes realmente entrelaçadas, preservando a cadência temporal dos campos.
 - Exportação do MP4 por seletor de destino do Android, com verificação do tamanho copiado.
 - Conversão assíncrona com indicador de progresso baseado nas estatísticas do FFmpeg e botão de cancelamento.
 - Verificação de espaço livre durante a preparação dos VOBs, com reserva mínima de 128 MB.
@@ -37,6 +38,7 @@ A primeira integração do motor FFmpeg foi enviada ao branch `main`. A interfac
 - A seleção de áudio usa os índices de stream reportados pelo diagnóstico do FFmpeg. A análise depende do formato dos logs e precisa ser validada com VOBs de diferentes DVDs.
 - As partes VOB são concatenadas na ordem selecionada; não misture títulos/conjuntos diferentes nem selecione fora de ordem. A ordenação automática ainda não foi implementada.
 - Legendas DVD (subpicture/VobSub) ainda não são exportadas. MP4 não oferece suporte universal às legendas bitmap de DVD; será necessário definir uma estratégia de extração/conversão.
+- A detecção automática de entrelaçamento usa uma amostra inicial de até 600 quadros (`idet`); conteúdo misto, telecine irregular, ruído ou amostra insuficiente podem gerar resultado inconclusivo. Nesses casos, o modo automático não aplica filtro; para telecine NTSC, use IVTC.
 - A detecção de letterbox usa amostragem limitada de quadros com `cropdetect`; cenas escuras, créditos, fades e barras que mudam ao longo do vídeo podem afetar o resultado. O recorte sugerido deve ser conferido visualmente antes de processar um filme inteiro.
 - O aspecto de tela usa DAR/SAR informados pelo FFmpeg quando disponíveis e calcula a proporção da área recortada; alguns DVDs não declaram corretamente seus metadados de proporção.
 - A leitura de metadados é preliminar e depende do texto de diagnóstico do FFmpeg; o app informa quando a resolução é compatível com DVD NTSC (720×480) ou PAL (720×576), além de SAR/DAR quando o FFmpeg os reporta. Isso não substitui a validação completa de telecine nem garante a proporção exibida em todos os VOBs.
