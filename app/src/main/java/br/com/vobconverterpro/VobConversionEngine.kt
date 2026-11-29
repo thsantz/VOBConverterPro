@@ -295,6 +295,12 @@ object VobConversionEngine {
             val videoCandidates = CodecProfiles.videoEncoders(normalizedVideoCodec)
             val audioEncoder = CodecProfiles.audioEncoder(normalizedAudioCodec)
             require(videoCandidates.isNotEmpty() && audioEncoder != null) { "Codec de vídeo ou áudio não reconhecido." }
+            val audioEncoderAvailable = encoderList.lineSequence().any { line ->
+                Regex("""^\\s*[VAS.]{6}\\s+${Regex.escape(audioEncoder)}(?:\\s|$)""").containsMatchIn(line)
+            }
+            require(audioEncoderAvailable) {
+                "O encoder de áudio $normalizedAudioCodec não está disponível nesta compilação do FFmpeg. Escolha outro codec."
+            }
             require(CodecProfiles.isCompatible(normalizedFormat, normalizedVideoCodec, normalizedAudioCodec)) {
                 "$normalizedVideoCodec + $normalizedAudioCodec não é uma combinação recomendada para $normalizedFormat. Use MKV para maior compatibilidade."
             }
@@ -459,7 +465,9 @@ object VobConversionEngine {
             var lastError = ""
             for (encoder in encoderOrder) {
                 output.delete()
-                val rateOptions = listOf("-b:v ${videoBitrateKbps}k")
+                val rateOptions = if (normalizedVideoCodec == "H264" && rateControlMode == "CBR") {
+                    listOf("-b:v ${videoBitrateKbps}k", "-minrate ${videoBitrateKbps}k", "-maxrate ${videoBitrateKbps}k", "-bufsize ${videoBitrateKbps * 2}k")
+                } else listOf("-b:v ${videoBitrateKbps}k")
                 val colorMetadata = if (colorMode == "BT709_FROM_BT601") "-colorspace bt709" else ""
                 val command = listOf(
                     "-y", "-hide_banner",

@@ -872,7 +872,7 @@ private fun VobConverterApp() {
                                                                             context, inputUris, kbps, fpsMode.name, selectedAudioIndex,
                                                                             audioBitrate, if (autoCropEnabled && aspectMode == "AUTO") detectedCrop else null,
                                                                             rateControl, colorMode, aspectMode, manualCrop,
-                                                                            outputWidth.toIntOrNull() ?: 0, outputHeight.toIntOrNull() ?: 0, outputAspect,,
+                                                                            outputWidth.toIntOrNull() ?: 0, outputHeight.toIntOrNull() ?: 0, outputAspect,
                                                                             outputFormat = outputFormat,
                                                                             videoCodec = videoCodec,
                                                                             audioCodec = audioCodec,
