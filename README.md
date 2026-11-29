@@ -19,6 +19,8 @@ A primeira integração do motor FFmpeg foi enviada ao branch `main`. A interfac
 - Inspeção das faixas de áudio detectadas e seleção da faixa desejada antes da conversão; opção automática usa a primeira faixa disponível.
 - Leitura inicial dos metadados da fonte via FFmpeg: duração, codec, resolução, FPS e indicação de ordem dos campos quando informada; os dados são exibidos na tela após a análise.
 - Bitrates de vídeo predefinidos de 2 a 16 Mbps e valor personalizado (500–50000 kbps).
+- Controle de taxa selecionável: VBR (variável, padrão) ou CBR (taxa constante-alvo com bitrate/minrate/maxrate/buffer; a estabilidade exata depende do encoder MediaCodec do aparelho).
+- Conversão opcional da matriz de cor BT.601 para BT.709 pelo filtro `scale` do FFmpeg, com opção para preservar a matriz original. A conversão de matriz não cria HDR nem altera intencionalmente transferência/primárias.
 - Bitrate de áudio AAC selecionável: 64, 96, 128, 160, 192, 224, 256, 320, 384 ou 448 kbps.
 - Análise automática de barras pretas com FFmpeg `cropdetect`, sugestão de recorte e opção para aplicar/desativar o corte antes da codificação.
 - Exibição da resolução, SAR/DAR reportados e proporção estimada da área útil após o recorte.
@@ -38,6 +40,7 @@ A primeira integração do motor FFmpeg foi enviada ao branch `main`. A interfac
 - A seleção de áudio usa os índices de stream reportados pelo diagnóstico do FFmpeg. A análise depende do formato dos logs e precisa ser validada com VOBs de diferentes DVDs.
 - As partes VOB são concatenadas na ordem selecionada; não misture títulos/conjuntos diferentes nem selecione fora de ordem. A ordenação automática ainda não foi implementada.
 - Legendas DVD (subpicture/VobSub) ainda não são exportadas. MP4 não oferece suporte universal às legendas bitmap de DVD; será necessário definir uma estratégia de extração/conversão.
+- A conversão BT.601 → BT.709 deve ser usada em fontes DVD cuja matriz de entrada seja BT.601/SMPTE 170M. Não a aplique em material que já esteja em BT.709; confira a sinalização e a aparência em uma amostra curta.
 - A detecção automática usa uma amostra inicial de até 900 quadros (`idet`). A identificação de telecine 3:2 é heurística baseada em campos repetidos e restrita a NTSC 720×480/29,97; conteúdo misto, telecine irregular, ruído ou amostra insuficiente podem gerar resultado inconclusivo ou classificação incorreta. Confira o resultado visualmente; o modo IVTC manual continua disponível.
 - A detecção de letterbox usa amostragem limitada de quadros com `cropdetect`; cenas escuras, créditos, fades e barras que mudam ao longo do vídeo podem afetar o resultado. O recorte sugerido deve ser conferido visualmente antes de processar um filme inteiro.
 - O aspecto de tela usa DAR/SAR informados pelo FFmpeg quando disponíveis e calcula a proporção da área recortada; alguns DVDs não declaram corretamente seus metadados de proporção.
