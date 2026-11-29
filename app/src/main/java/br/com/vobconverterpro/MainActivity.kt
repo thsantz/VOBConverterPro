@@ -890,35 +890,40 @@ private fun VobConverterApp() {
                                     comparisonLoading = true
                                     comparisonError = ""
                                     scope.launch {
-                                        val result = runCatching {
+                                        val result: Result<ComparisonCapture> = runCatching {
                                             withContext(Dispatchers.IO) {
-                                            var originalFile: File? = null
-                                            var processedFrameFile: File? = null
-                                            try {
-                                                originalFile = VobConversionEngine.createPreviewFrame(context, selectedUris, selectedSecond)
-                                                processedFrameFile = VobConversionEngine.createProcessedPreviewFrame(context, processedFile)
-                                                val originalBitmap = decodeComparisonBitmap(originalFile)
-                                                    ?: error("Não foi possível abrir o quadro original.")
-                                                val processedBitmap = decodeComparisonBitmap(processedFrameFile)
-                                                    ?: error("Não foi possível abrir o quadro processado.")
-                                                val sourceMetrics = analyzeImageQuality(originalBitmap)
-                                                val outputMetrics = analyzeImageQuality(processedBitmap)
-                                                Triple(originalFile, processedFrameFile, Triple(originalBitmap to processedBitmap, sourceMetrics to outputMetrics))
-                                            } catch (error: Exception) {
-                                                originalFile?.delete()
-                                                processedFrameFile?.delete()
-                                                throw error
-                                            }
+                                                var originalFile: File? = null
+                                                var processedFrameFile: File? = null
+                                                try {
+                                                    originalFile = VobConversionEngine.createPreviewFrame(context, selectedUris, selectedSecond)
+                                                    processedFrameFile = VobConversionEngine.createProcessedPreviewFrame(context, processedFile)
+                                                    val originalBitmap = decodeComparisonBitmap(originalFile)
+                                                        ?: error("Não foi possível abrir o quadro original.")
+                                                    val processedBitmap = decodeComparisonBitmap(processedFrameFile)
+                                                        ?: error("Não foi possível abrir o quadro processado.")
+                                                    ComparisonCapture(
+                                                        originalFile = originalFile,
+                                                        processedFile = processedFrameFile,
+                                                        originalBitmap = originalBitmap,
+                                                        processedBitmap = processedBitmap,
+                                                        originalMetrics = analyzeImageQuality(originalBitmap),
+                                                        processedMetrics = analyzeImageQuality(processedBitmap)
+                                                    )
+                                                } catch (error: Exception) {
+                                                    originalFile?.delete()
+                                                    processedFrameFile?.delete()
+                                                    throw error
+                                                }
                                             }
                                         }
                                         comparisonLoading = false
-                                        result.onSuccess { (originalFile, processedFrameFile, bitmaps) ->
-                                            comparisonOriginalFile = originalFile
-                                            comparisonProcessedFile = processedFrameFile
-                                            comparisonOriginal = bitmaps.first.first
-                                            comparisonProcessed = bitmaps.first.second
-                                            originalMetrics = bitmaps.second.first
-                                            processedMetrics = bitmaps.second.second
+                                        result.onSuccess { capture ->
+                                            comparisonOriginalFile = capture.originalFile
+                                            comparisonProcessedFile = capture.processedFile
+                                            comparisonOriginal = capture.originalBitmap
+                                            comparisonProcessed = capture.processedBitmap
+                                            originalMetrics = capture.originalMetrics
+                                            processedMetrics = capture.processedMetrics
                                             showPreviewComparison = true
                                         }.onFailure { error ->
                                             comparisonError = error.localizedMessage ?: "Falha ao gerar comparação."
@@ -1157,6 +1162,15 @@ private fun buildConversionDiagnosticReport(
         appendLine(ffmpegDetails.ifBlank { "O FFmpeg não retornou detalhes adicionais." })
     }
 }
+
+private data class ComparisonCapture(
+    val originalFile: File,
+    val processedFile: File,
+    val originalBitmap: Bitmap,
+    val processedBitmap: Bitmap,
+    val originalMetrics: ImageQualityMetrics,
+    val processedMetrics: ImageQualityMetrics
+)
 
 private data class ImageQualityMetrics(
     val sharpness: Double,
