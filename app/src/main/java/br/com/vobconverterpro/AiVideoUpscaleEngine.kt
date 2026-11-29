@@ -133,7 +133,8 @@ object AiVideoUpscaleEngine {
             }
             when (fpsMode) {
                 "DEINTERLACE" -> inputFilters.add("bwdif=mode=send_frame:parity=auto:deint=all")
-                "IVTC" -> error("IVTC por IA ainda não está habilitado: é necessário validar a nova cadência antes de ampliar os quadros.")
+                "IVTC" -> error("IVTC por IA ainda não está habilitado: este VOB apresenta cadência variável e trechos entrelaçados. Para gerar a prévia com segurança, selecione DEINTERLACE (bwdif), que mantém 29,97 fps.")
+                "AUTO_DETECT" -> error("A detecção automática de cadência ainda não está integrada ao motor de IA. Para gerar a prévia com segurança, selecione DEINTERLACE (bwdif) ou PRESERVE.")
             }
             if (colorMode == "BT709_FROM_BT601") inputFilters.add("scale=iw:ih:in_color_matrix=bt601:out_color_matrix=bt709")
             val extractionFilter = if (inputFilters.isEmpty()) "" else " -vf " + quote(inputFilters.joinToString(","))

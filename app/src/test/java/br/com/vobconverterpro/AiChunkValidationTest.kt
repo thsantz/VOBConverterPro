@@ -2,6 +2,7 @@ package br.com.vobconverterpro
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotNull
 import org.junit.Test
 
 class AiChunkValidationTest {
@@ -13,7 +14,7 @@ class AiChunkValidationTest {
     @Test
     fun rejectsBatchWithMissingFrame() {
         val error = AiChunkValidation.frameCountError(12, 11, 2)
-        org.junit.Assert.assertNotNull(error)
+        assertNotNull(error)
         org.junit.Assert.assertTrue(error!!.contains("esperados 12 quadros"))
         org.junit.Assert.assertTrue(error.contains("extraídos 11"))
     }
