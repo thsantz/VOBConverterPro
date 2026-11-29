@@ -48,10 +48,29 @@ Java_br_com_vobconverterpro_AiUpscaleNative_nativeProbeVulkan(JNIEnv* env, jobje
 extern "C" JNIEXPORT jstring JNICALL
 Java_br_com_vobconverterpro_AiUpscaleNative_nativeProbeNcnn(JNIEnv* env, jobject /* thiz */) {
 #if defined(VOB_NCNN_LINKED)
-    const int count = ncnn::get_gpu_count();
     std::ostringstream out;
-    out << "NCNN Android foi vinculado ao módulo nativo. GPUs reconhecidas pelo NCNN: "
-        << count << ". Esta verificação ainda não carrega modelo nem executa inferência.";
+#if defined(VOB_REALESRGAN_CORE_COMPILED)
+    {
+        std::lock_guard<std::mutex> lock(g_upscaleMutex);
+        if (g_gpuInstanceCreated) {
+            out << "NCNN vinculado e instância Vulkan ativa. GPUs reconhecidas: "
+                << ncnn::get_gpu_count() << ". A verificação não executa inferência.";
+        } else {
+            const int initResult = ncnn::create_gpu_instance();
+            if (initResult != 0) {
+                out << "NCNN vinculado, mas a inicialização Vulkan falhou (código "
+                    << initResult << ").";
+            } else {
+                const int count = ncnn::get_gpu_count();
+                ncnn::destroy_gpu_instance();
+                out << "NCNN vinculado. GPUs Vulkan reconhecidas: " << count
+                    << ". A verificação não carrega modelo nem executa inferência.";
+            }
+        }
+    }
+#else
+    out << "NCNN vinculado sem núcleo Real-ESRGAN nesta arquitetura.";
+#endif
     return env->NewStringUTF(out.str().c_str());
 #else
     return env->NewStringUTF(
