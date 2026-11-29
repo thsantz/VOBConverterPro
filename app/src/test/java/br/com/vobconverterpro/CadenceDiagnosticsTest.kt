@@ -5,6 +5,31 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CadenceDiagnosticsTest {
+    @Test
+    fun sparseClassifiedFramesDoNotTriggerDeinterlacing() {
+        val result = CadenceDiagnostics.classifyInterlacing(
+            tff = 12, bff = 0, progressive = 0, undetermined = 168
+        )
+        assertTrue(result.first == null)
+        assertTrue(result.second.contains("indeterminados"))
+    }
+
+    @Test
+    fun enoughClassifiedFramesCanConfirmInterlacing() {
+        val result = CadenceDiagnostics.classifyInterlacing(
+            tff = 80, bff = 0, progressive = 20, undetermined = 80
+        )
+        assertTrue(result.first == true)
+    }
+
+    @Test
+    fun enoughClassifiedFramesCanConfirmProgressiveContent() {
+        val result = CadenceDiagnostics.classifyInterlacing(
+            tff = 0, bff = 0, progressive = 80, undetermined = 20
+        )
+        assertTrue(result.first == false)
+    }
+
     private fun logFor(sequence: List<String>): String =
         sequence.joinToString("\n") { "lavfi.idet.repeated.current_frame=" + it }
 
