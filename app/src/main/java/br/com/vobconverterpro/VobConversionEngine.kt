@@ -30,34 +30,51 @@ object VobConversionEngine {
         return try {
             prepareInput(context, inputUris, input)
             val log = FFmpegKit.execute("-hide_banner -i ${quote(input.absolutePath)}").allLogsAsString.orEmpty()
-            val cropLog = FFmpegKit.execute(
-                "-hide_banner -i ${quote(input.absolutePath)} -vf cropdetect=limit=0.08:round=2:reset=0 -frames:v 180 -an -f null -"
-            ).allLogsAsString.orEmpty()
-            val crop = detectStableCrop(cropLog, log)
+            val durationMs = parseDurationMillis(log)
+            val cropFractions = if (durationMs >= 45_000L) listOf(0.08, 0.28, 0.48, 0.68, 0.88) else listOf(0.0)
+            val cropSamples = mutableListOf<String>()
+            cropFractions.forEach { fraction ->
+                val seekSeconds = durationMs * fraction / 1000.0
+                val seek = if (seekSeconds > 0.0) "-ss ${String.format(java.util.Locale.US, "%.3f", seekSeconds)} " else ""
+                cropSamples.add(
+                    FFmpegKit.execute(
+                        "-hide_banner ${seek}-i ${quote(input.absolutePath)} -vf cropdetect=limit=0.08:round=2:reset=0 -frames:v 120 -an -f null -"
+                    ).allLogsAsString.orEmpty()
+                )
+            }
+            val crop = detectStableCrop(cropSamples, log)
             MediaInspection(parseAudioTracks(log), summarizeMedia(log, crop), crop)
         } finally {
             input.delete()
         }
     }
 
-    private fun detectStableCrop(log: String, sourceLog: String): String? {
-        val candidates = Regex("""crop=(\d+:\d+:\d+:\d+)""")
-            .findAll(log).map { it.groupValues[1] }.toList()
-        if (candidates.isEmpty()) return null
-        val selected = candidates.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key ?: return null
+    private fun detectStableCrop(sampleLogs: List<String>, sourceLog: String): String? {
+        if (sampleLogs.isEmpty()) return null
+        val cropPattern = Regex("""crop=(\\d+:\\d+:\\d+:\\d+)""")
+        // Pick the dominant crop inside each temporal sample before comparing scenes.
+        val perSample = sampleLogs.mapNotNull { sample ->
+            val candidates = cropPattern.findAll(sample).map { it.groupValues[1] }.toList()
+            candidates.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
+        }
+        if (perSample.isEmpty()) return null
+        val stable = perSample.groupingBy { it }.eachCount().maxByOrNull { it.value } ?: return null
+        val required = if (sampleLogs.size == 1) 1 else kotlin.math.ceil(sampleLogs.size * 0.8).toInt()
+        // A crop present in only a minority of the film is unsafe as a global crop.
+        if (stable.value < required || perSample.size < required) return null
+        val selected = stable.key
         val values = selected.split(':').mapNotNull { it.toIntOrNull() }
         if (values.size != 4) return null
         val (width, height, x, y) = values
         if (width < 320 || height < 200 || x < 0 || y < 0) return null
         val sourceLine = sourceLog.lineSequence().firstOrNull { it.contains("Video:") }.orEmpty()
-        val sourceSize = Regex("""(\d{3,5})x(\d{3,5})""").find(sourceLine)
+        val sourceSize = Regex("""(\\d{3,5})x(\\d{3,5})""").find(sourceLine)
         val sourceWidth = sourceSize?.groupValues?.get(1)?.toIntOrNull()
         val sourceHeight = sourceSize?.groupValues?.get(2)?.toIntOrNull()
         if (sourceWidth != null && sourceHeight != null &&
             width >= sourceWidth * 0.98 && height >= sourceHeight * 0.98 && x <= 2 && y <= 2) return null
         return selected
     }
-
     /**
      * FFmpeg idet classifies sampled frames. Only enable automatic deinterlacing
      * when multi-frame detection has a clear TFF/BFF majority; uncertain sources
