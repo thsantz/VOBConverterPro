@@ -121,18 +121,28 @@ object VobConversionEngine {
         val videoLine = log.lineSequence().firstOrNull { it.contains("Video:") }.orEmpty()
         val resolution = Regex("""(\\d{3,5}x\\d{3,5})""").find(videoLine)?.groupValues?.get(1)
         val fps = Regex("""([0-9]+(?:\\.[0-9]+)?)\\s+fps""").find(videoLine)?.groupValues?.get(1)
-        val codec = Regex("""Video:\\s*([^,\\s]+)""").find(videoLine)?.groupValues?.get(1)
+        val codec = Regex("""Video:\s*([^,\s]+)""").find(videoLine)?.groupValues?.get(1)
+        val sar = Regex("""SAR\s+(\d+:\d+)""").find(videoLine)?.groupValues?.get(1)
+        val dar = Regex("""DAR\s+(\d+:\d+)""").find(videoLine)?.groupValues?.get(1)
         val fieldOrder = when {
             videoLine.contains("top first", ignoreCase = true) -> "entrelaçado (campo superior primeiro)"
             videoLine.contains("bottom first", ignoreCase = true) -> "entrelaçado (campo inferior primeiro)"
             videoLine.contains("progressive", ignoreCase = true) -> "progressivo"
             else -> "não identificado"
         }
+        val standard = when {
+            resolution == "720x480" -> "Compatível com DVD NTSC"
+            resolution == "720x576" -> "Compatível com DVD PAL"
+            else -> "Padrão de vídeo não determinado"
+        }
         return listOfNotNull(
             duration?.let { "Duração: $it" },
             codec?.let { "Vídeo: $it" },
             resolution?.let { "Resolução: $it" },
             fps?.let { "FPS informado: $it" },
+            "Sistema: $standard",
+            sar?.let { "SAR: $it" },
+            dar?.let { "DAR: $it" },
             "Campo: $fieldOrder"
         ).joinToString(" • ").ifBlank { "Não foi possível identificar todos os dados do vídeo." }
     }
