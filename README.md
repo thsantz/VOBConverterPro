@@ -68,3 +68,10 @@ Após o FFmpeg informar sucesso, o aplicativo abre o MP4 gerado novamente para c
 ### Detecção adaptativa de entrelaçamento
 
 O modo automático analisa até sete trechos distribuídos do vídeo e exibe a classificação e as contagens de campos de cada trecho. Em conteúdo misto, exige confirmação em pelo menos dois trechos quando há várias amostras e pode aplicar `bwdif` apenas aos quadros marcados como entrelaçados (`deint=interlaced`). O IVTC continua reservado a fontes NTSC com cadência compatível com telecine e concordância suficiente entre as amostras.
+
+
+### Recorte manual e formato de saída
+- Captura de um quadro do VOB no instante informado e seleção tátil de uma região retangular por arraste; o recorte escolhido é aplicado ao vídeo completo.
+- Formatos de tela selecionáveis: original, 16:9, 4:3, 1:1, 21:9 ou proporção personalizada pela resolução.
+- Largura e altura de saída podem ser definidas livremente (160–7680 × 120–4320); se os campos ficarem vazios, a resolução resultante da fonte/recorte é preservada.
+- A seleção manual é alinhada a coordenadas pares para manter compatibilidade com H.264 em YUV 4:2:0.
