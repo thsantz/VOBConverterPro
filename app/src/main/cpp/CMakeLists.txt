@@ -65,7 +65,10 @@ if(NCNN_INCLUDE_DIR AND NCNN_LIBRARY)
     target_compile_features(realesrgan_core PRIVATE cxx_std_17)
     target_link_libraries(realesrgan_core PUBLIC ${NCNN_LIBRARY})
 
-    target_include_directories(ai_upscale_native PRIVATE "${NCNN_INCLUDE_DIR}")
+    target_include_directories(ai_upscale_native PRIVATE
+        "${NCNN_INCLUDE_DIR}"
+        "${REALESRGAN_DIR}"
+    )
     target_link_libraries(ai_upscale_native PRIVATE ${NCNN_LIBRARY} realesrgan_core)
     target_compile_definitions(ai_upscale_native PRIVATE VOB_NCNN_LINKED=1 VOB_REALESRGAN_CORE_COMPILED=1)
     message(STATUS "VOBConverterPro: NCNN and Real-ESRGAN core linked for ${ANDROID_ABI}")
