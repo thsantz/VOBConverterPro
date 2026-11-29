@@ -1,8 +1,8 @@
 package br.com.vobconverterpro
 
 /**
- * Native Vulkan capability probe used to identify Android devices that may run
- * the future NCNN/Real-ESRGAN backend. This does not perform AI inference.
+ * Native capability probes for the staged NCNN/Real-ESRGAN Android backend.
+ * A successful probe is not an AI inference test.
  */
 object AiUpscaleNative {
     private val libraryLoaded: Boolean = runCatching {
@@ -17,5 +17,14 @@ object AiUpscaleNative {
             .getOrElse { "Falha ao consultar Vulkan: ${it.localizedMessage ?: it.javaClass.simpleName}" }
     }
 
+    fun probeNcnn(): String {
+        if (!libraryLoaded) {
+            return "Módulo nativo indisponível nesta instalação."
+        }
+        return runCatching { nativeProbeNcnn() }
+            .getOrElse { "Falha ao consultar NCNN: ${it.localizedMessage ?: it.javaClass.simpleName}" }
+    }
+
     private external fun nativeProbeVulkan(): String
+    private external fun nativeProbeNcnn(): String
 }
