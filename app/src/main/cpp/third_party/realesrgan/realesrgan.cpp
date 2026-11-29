@@ -288,12 +288,15 @@ int RealESRGAN::process(const ncnn::Mat& inimage, ncnn::Mat& outimage) const
             }
         }
 
+        if (in.empty()) { inference_error = -53; break; }
+
         ncnn::VkCompute cmd(net.vulkan_device());
 
         // upload
         ncnn::VkMat in_gpu;
         {
             cmd.record_clone(in, in_gpu, opt);
+            if (in_gpu.empty()) { inference_error = -54; break; }
 
             if (xtiles > 1)
             {
@@ -315,6 +318,7 @@ int RealESRGAN::process(const ncnn::Mat& inimage, ncnn::Mat& outimage) const
         {
             out_gpu.create(w * scale, (out_tile_y1 - out_tile_y0) * scale, channels, (size_t)4u, 1, blob_vkallocator);
         }
+        if (out_gpu.empty()) { inference_error = -55; break; }
 
         for (int xi = 0; xi < xtiles; xi++)
         {
@@ -628,6 +632,7 @@ int RealESRGAN::process(const ncnn::Mat& inimage, ncnn::Mat& outimage) const
                 }
             }
         }
+        if (inference_error != 0) break;
     }
 
     net.vulkan_device()->reclaim_blob_allocator(blob_vkallocator);
