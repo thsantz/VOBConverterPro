@@ -434,7 +434,7 @@ private fun VobConverterApp() {
             AlertDialog(
                 onDismissRequest = { sequenceWarning = null },
                 title = { Text("Verifique a sequência dos VOBs") },
-                text = { Text(warning + "\\n\\nA concatenação incorreta pode causar cortes, saltos ou mistura de partes de títulos diferentes.") },
+                text = { Text(warning + "\n\nA concatenação incorreta pode causar cortes, saltos ou mistura de partes de títulos diferentes.") },
                 confirmButton = {
                     TextButton(onClick = { sequenceWarning = null }) { Text("Continuar mesmo assim") }
                 },
