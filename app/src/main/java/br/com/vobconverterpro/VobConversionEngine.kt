@@ -25,6 +25,24 @@ object VobConversionEngine {
         activeSession?.cancel()
     }
 
+    suspend fun createPreviewFrame(context: Context, inputUris: List<Uri>, seconds: Int): File {
+        val stamp = System.currentTimeMillis()
+        val input = File(context.cacheDir, "crop_preview_source_$stamp.vob")
+        val frame = File(context.cacheDir, "crop_preview_$stamp.jpg")
+        try {
+            prepareInput(context, inputUris, input)
+            val seek = seconds.coerceAtLeast(0)
+            val command = "-y -hide_banner -ss $seek -i ${quote(input.absolutePath)} -frames:v 1 -q:v 2 ${quote(frame.absolutePath)}"
+            val session = FFmpegKit.execute(command)
+            check(ReturnCode.isSuccess(session.returnCode) && frame.exists() && frame.length() > 0L) {
+                "Não foi possível capturar o quadro para o recorte. Tente outro instante do vídeo."
+            }
+            return frame
+        } finally {
+            input.delete()
+        }
+    }
+
     suspend fun inspectMedia(context: Context, inputUris: List<Uri>): MediaInspection {
         val input = File(context.cacheDir, "inspect_${System.currentTimeMillis()}.vob")
         return try {
@@ -172,6 +190,10 @@ object VobConversionEngine {
         rateControlMode: String = "VBR",
         colorMode: String = "BT709_FROM_BT601",
         aspectMode: String = "AUTO",
+        manualCrop: String? = null,
+        outputWidth: Int = 0,
+        outputHeight: Int = 0,
+        outputAspect: String = "SOURCE",
         onProgress: (processedMs: Long, totalMs: Long) -> Unit = { _, _ -> }
     ): ConversionResult {
         cancelRequested = false
@@ -271,24 +293,52 @@ object VobConversionEngine {
                 // Keep the source frame rate; send_field would double 29.97i to 59.94p.
                 "DEINTERLACE" -> filters.add("bwdif=mode=send_frame:parity=auto:deint=all")
             }
-            when (aspectMode) {
-                "CROP_16_9", "OUTPUT_848_480" -> {
-                    // Center-crop 25% of frame height for 4:3 letterboxed DVDs.
-                    filters.add("crop=iw:trunc(ih*0.75/2)*2:(iw-ow)/2:(ih-oh)/2")
-                    if (aspectMode == "OUTPUT_848_480") {
-                        // Exact 848x480 frame with 16:9 display aspect.
-                        // The small 160:159 SAR correction avoids an odd 477px
-                        // height, which would be incompatible with yuv420p.
-                        filters.add("scale=848:480:flags=lanczos")
-                        filters.add("setsar=160/159")
+            val selectedCrop = when {
+                !manualCrop.isNullOrBlank() && Regex("""^\d+:\d+:\d+:\d+$""").matches(manualCrop) -> manualCrop
+                aspectMode == "CROP_16_9" || aspectMode == "OUTPUT_848_480" ->
+                    "iw:trunc(ih*0.75/2)*2:(iw-ow)/2:(ih-oh)/2"
+                !crop.isNullOrBlank() && Regex("""^\d+:\d+:\d+:\d+$""").matches(crop) -> crop
+                else -> null
+            }
+            if (selectedCrop != null) {
+                filters.add("crop=$selectedCrop")
+                mediaInfo += if (manualCrop != null) " • Recorte manual aplicado" else " • Recorte de imagem aplicado"
+            }
+
+            // Crop to the requested display aspect ratio while accounting for DVD non-square pixels.
+            val targetRatio = when (outputAspect) {
+                "16:9" -> 16.0 / 9.0
+                "4:3" -> 4.0 / 3.0
+                "1:1" -> 1.0
+                "21:9" -> 21.0 / 9.0
+                "CUSTOM" -> if (outputWidth > 0 && outputHeight > 0) outputWidth.toDouble() / outputHeight else null
+                else -> null
+            }
+            if (targetRatio != null && targetRatio.isFinite() && targetRatio > 0.0) {
+                val sarMatch = Regex("""SAR\s+(\d+):(\d+)""").find(videoLine)
+                val sar = if (sarMatch != null) {
+                    sarMatch.groupValues[1].toDouble() / sarMatch.groupValues[2].toDouble()
+                } else 1.0
+                val ratioText = String.format(java.util.Locale.US, "%.8f", targetRatio)
+                val sarText = String.format(java.util.Locale.US, "%.8f", sar)
+                filters.add("crop=w='if(gt(iw*\${sarText}/ih,\${ratioText}),ih*\${ratioText}/\${sarText},iw)':h='if(gt(iw*\${sarText}/ih,\${ratioText}),ih,iw*\${sarText}/\${ratioText})':x='(iw-ow)/2':y='(ih-oh)/2'")
+                mediaInfo += " • Formato de tela de saída $outputAspect"
+            }
+            if (outputWidth > 0 || outputHeight > 0) {
+                require(outputWidth in 160..7680 && outputHeight in 120..4320) {
+                    "Informe largura e altura válidas (160–7680 × 120–4320)."
+                }
+                require(outputWidth % 2 == 0 && outputHeight % 2 == 0) {
+                    "Para H.264 4:2:0, use largura e altura pares."
+                }
+                if (targetRatio != null) {
+                    require(kotlin.math.abs(outputWidth.toDouble() / outputHeight - targetRatio) / targetRatio < 0.015) {
+                        "A resolução escolhida não corresponde ao formato de tela selecionado."
                     }
-                    mediaInfo += if (aspectMode == "OUTPUT_848_480")
-                        " • Corte central 16:9 e saída widescreen 848×480"
-                    else " • Corte central para área 16:9"
                 }
-                else -> if (!crop.isNullOrBlank() && Regex("""^\d+:\d+:\d+:\d+$""").matches(crop)) {
-                    filters.add("crop=$crop")
-                }
+                filters.add("scale=$outputWidth:$outputHeight:flags=lanczos")
+                filters.add("setsar=1")
+                mediaInfo += " • Resolução de saída \${outputWidth}×\${outputHeight}"
             }
             // DVD sources normally use BT.601 matrix coefficients. Convert matrix only.
             if (colorMode == "BT709_FROM_BT601") {
