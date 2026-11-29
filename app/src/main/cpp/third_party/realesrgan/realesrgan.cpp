@@ -45,6 +45,9 @@ static const uint32_t realesrgan_postproc_tta_int8s_spv_data[] = {
 
 RealESRGAN::RealESRGAN(int gpuid, bool _tta_mode)
 {
+    scale = 4;
+    tilesize = 128;
+    prepadding = 10;
     net.opt.use_vulkan_compute = true;
     net.opt.use_fp16_packed = true;
     net.opt.use_fp16_storage = true;
@@ -70,14 +73,21 @@ RealESRGAN::~RealESRGAN()
         delete realesrgan_postproc;
     }
 
-    bicubic_2x->destroy_pipeline(net.opt);
-    delete bicubic_2x;
-
-    bicubic_3x->destroy_pipeline(net.opt);
-    delete bicubic_3x;
-
-    bicubic_4x->destroy_pipeline(net.opt);
-    delete bicubic_4x;
+    if (bicubic_2x)
+    {
+        bicubic_2x->destroy_pipeline(net.opt);
+        delete bicubic_2x;
+    }
+    if (bicubic_3x)
+    {
+        bicubic_3x->destroy_pipeline(net.opt);
+        delete bicubic_3x;
+    }
+    if (bicubic_4x)
+    {
+        bicubic_4x->destroy_pipeline(net.opt);
+        delete bicubic_4x;
+    }
 }
 
 #if _WIN32
@@ -110,8 +120,10 @@ int RealESRGAN::load(const std::string& parampath, const std::string& modelpath)
         fclose(fp);
     }
 #else
-    net.load_param(parampath.c_str());
-    net.load_model(modelpath.c_str());
+    const int param_result = net.load_param(parampath.c_str());
+    if (param_result != 0) return param_result;
+    const int model_result = net.load_model(modelpath.c_str());
+    if (model_result != 0) return model_result;
 #endif
 
     // initialize preprocess and postprocess pipeline
