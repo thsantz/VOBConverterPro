@@ -209,7 +209,8 @@ object VobConversionEngine {
         outputWidth: Int = 0,
         outputHeight: Int = 0,
         outputAspect: String = "SOURCE",
-        onProgress: (processedMs: Long, totalMs: Long) -> Unit = { _, _ -> }
+        onProgress: (processedMs: Long, totalMs: Long) -> Unit = { _, _ -> },
+        previewDurationSeconds: Int = 0
     ): ConversionResult {
         cancelRequested = false
         val stamp = System.currentTimeMillis()
@@ -384,6 +385,7 @@ object VobConversionEngine {
                     "-map 0:v:0", if (audioStreamIndex == null) "-map 0:a:0?" else "-map 0:$audioStreamIndex?", "-c:v $encoder",
                     rateOptions.joinToString(" "), "-pix_fmt yuv420p", colorMetadata, filter,
                     "-c:a aac", "-b:a ${audioBitrateKbps}k", "-map_metadata 0", "-movflags +faststart",
+                    if (previewDurationSeconds in 1..300) "-t $previewDurationSeconds" else "",
                     quote(output.absolutePath)
                 ).filter { it.isNotBlank() }.joinToString(" ")
                 diagnosticLog.appendLine("\n=== TENTATIVA COM $encoder ===")
@@ -392,9 +394,12 @@ object VobConversionEngine {
                 val session = executeAsync(command, totalDurationMs, onProgress)
                 if (ReturnCode.isSuccess(session.returnCode) && output.exists() && output.length() > 0L) {
                     val outputProbe = FFmpegKit.execute("-hide_banner -i ${quote(output.absolutePath)}").allLogsAsString.orEmpty()
+                    val expectedDurationMs = if (previewDurationSeconds > 0) {
+                        minOf(previewDurationSeconds * 1000L, parseDurationMillis(probeText))
+                    } else parseDurationMillis(probeText)
                     val validation = validateOutput(
                         outputProbe,
-                        parseDurationMillis(probeText),
+                        expectedDurationMs,
                         audioStreamIndex != null || probeText.contains("Audio:")
                     )
                     if (validation != null) {
@@ -405,7 +410,8 @@ object VobConversionEngine {
                     }
                     input.delete()
                     return ConversionResult(true, output,
-                        "Conversão concluída e validada usando $encoder. ${inputUris.size} arquivo(s) processado(s).",
+                        if (previewDurationSeconds > 0) "Prévia de até $previewDurationSeconds segundos gerada e validada usando $encoder."
+                        else "Conversão concluída e validada usando $encoder. ${inputUris.size} arquivo(s) processado(s).",
                         mediaInfo + " • Verificação final: MP4 com vídeo H.264" +
                             if (outputProbe.contains("Audio:")) " e áudio presente." else "; sem faixa de áudio.")
                 }
