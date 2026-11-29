@@ -541,8 +541,10 @@ private fun VobConverterApp() {
                                                 frame[index + 2] = (((x xor y) and 1) * 255).toByte()
                                             }
                                             val output = AiUpscaleNative.upscaleRgbFrame(frame, 64, 64)
-                                            if (output?.size == 256 * 256 * 3) {
-                                                "Inferência concluída: frame 64×64 gerou saída RGB 256×256 (4x)."
+                                            val scale = AiUpscaleNative.currentScale()
+                                            val expectedSide = 64 * scale
+                                            if (output?.size == expectedSide * expectedSide * 3) {
+                                                "Inferência concluída: frame 64×64 gerou saída RGB ${expectedSide}×${expectedSide} (${scale}x)."
                                             } else AiUpscaleNative.lastUpscaleError()
                                         }
                                         ncnnStatus = result
