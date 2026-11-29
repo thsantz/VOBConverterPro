@@ -205,7 +205,15 @@ object AiVideoUpscaleEngine {
                 }
                 val frames = decoded.listFiles()?.filter { it.isFile && it.extension.equals("png", true) }
                     ?.sortedBy { it.name }.orEmpty()
-                if (frames.isEmpty()) break
+                AiChunkValidation.frameCountError(framesToExtract, frames.size, segmentIndex + 1)?.let { message ->
+                    recordStage(
+                        "CONTAGEM INCORRETA DE QUADROS NO LOTE ${segmentIndex + 1}",
+                        "Esperados: $framesToExtract • Extraídos: ${frames.size}\n$message\n" +
+                            extract.allLogsAsString.orEmpty()
+                    )
+                    error(message)
+                }
+                diagnosticLog.appendLine("Lote ${segmentIndex + 1}: ${frames.size}/$framesToExtract quadros extraídos.")
 
                 frames.forEachIndexed { localIndex, frame ->
                     checkCancelled()
