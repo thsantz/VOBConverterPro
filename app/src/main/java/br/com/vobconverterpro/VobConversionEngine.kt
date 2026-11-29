@@ -82,7 +82,7 @@ object VobConversionEngine {
      */
     private fun parseIdetFieldStats(log: String): String {
         val match = Regex(
-            """Multi frame detection:\\s*TFF:\\s*(\\d+)\\s+BFF:\\s*(\\d+)\\s+Progressive:\\s*(\\d+)\\s+Undetermined:\\s*(\\d+)""",
+            """Multi frame detection:\s*TFF:\s*(\d+)\s+BFF:\s*(\d+)\s+Progressive:\s*(\d+)\s+Undetermined:\s*(\d+)""",
             RegexOption.IGNORE_CASE
         ).findAll(log).lastOrNull() ?: return ""
         val tff = match.groupValues[1].toIntOrNull() ?: return ""
