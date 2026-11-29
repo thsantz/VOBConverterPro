@@ -90,6 +90,28 @@ object VobConversionEngine {
         }
     }
 
+    /**
+     * idet reports repeated top/bottom fields for cadence patterns such as 3:2.
+     * Require a substantial repeated-field ratio and enough samples to avoid
+     * mistaking occasional duplicate fields for telecine.
+     */
+    private fun detectTelecine(log: String): Pair<Boolean, String> {
+        val repeated = Regex(
+            """Repeated Fields:\s*Neither:\s*(\d+)\s+Top:\s*(\d+)\s+Bottom:\s*(\d+)""",
+            RegexOption.IGNORE_CASE
+        ).findAll(log).lastOrNull() ?: return false to "cadência 3:2 não confirmada"
+        val neither = repeated.groupValues[1].toIntOrNull() ?: 0
+        val top = repeated.groupValues[2].toIntOrNull() ?: 0
+        val bottom = repeated.groupValues[3].toIntOrNull() ?: 0
+        val total = neither + top + bottom
+        val repeatedRatio = (top + bottom).toDouble() / total.coerceAtLeast(1).toDouble()
+        return if (total >= 40 && repeatedRatio >= 0.14) {
+            true to "padrão de campos repetidos compatível com telecine 3:2 (\${(repeatedRatio * 100).toInt()}%)"
+        } else {
+            false to "cadência 3:2 não confirmada"
+        }
+    }
+
     private fun parseAudioTracks(log: String): List<AudioTrack> {
         val pattern = Regex("""Stream #0:(\d+)(?:\[[^]]+\])?(?:\(([^)]+)\))?:\s*Audio:\s*([^,\s]+),\s*(.*)""")
         return log.lineSequence().mapNotNull { line ->
@@ -175,12 +197,22 @@ object VobConversionEngine {
             val filters = mutableListOf<String>()
             if (mode == "AUTO_DETECT") {
                 val idetLog = FFmpegKit.execute(
-                    "-hide_banner -i ${quote(input.absolutePath)} -vf idet -frames:v 600 -an -f null -"
+                    "-hide_banner -i ${quote(input.absolutePath)} -vf idet -frames:v 900 -an -f null -"
                 ).allLogsAsString.orEmpty()
+                val telecine = if (ntscLike) detectTelecine(idetLog) else false to "fonte fora do padrão NTSC 29,97"
                 val detection = detectInterlacing(idetLog)
-                mediaInfo += " • Detector de entrelaçamento: ${detection.second}"
-                if (detection.first == true) {
-                    filters.add("bwdif=mode=send_field:parity=auto:deint=all")
+                when {
+                    telecine.first -> {
+                        filters.add("fieldmatch=order=auto:combmatch=full,decimate")
+                        mediaInfo += " • Detector: telecine 3:2 provável; IVTC automático aplicado (${telecine.second})"
+                    }
+                    detection.first == true -> {
+                        filters.add("bwdif=mode=send_field:parity=auto:deint=all")
+                        mediaInfo += " • Detector: entrelaçamento real provável; bwdif automático aplicado (${detection.second})"
+                    }
+                    else -> {
+                        mediaInfo += " • Detector: ${detection.second}; ${telecine.second}"
+                    }
                 }
             }
             if (!crop.isNullOrBlank() && Regex("""^\d+:\d+:\d+:\d+$""").matches(crop)) {
