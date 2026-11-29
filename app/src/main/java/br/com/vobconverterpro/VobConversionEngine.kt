@@ -569,7 +569,7 @@ object VobConversionEngine {
                 onProgress(
                     statistics.time.toLong().coerceAtLeast(0L),
                     totalDurationMs,
-                    statistics.videoFps.takeIf { it.isFinite() && it > 0.0 } ?: 0.0
+                    statistics.videoFps.toDouble().takeIf { it.isFinite() && it > 0.0 } ?: 0.0
                 )
             }
         )
