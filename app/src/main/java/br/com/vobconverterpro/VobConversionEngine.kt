@@ -226,6 +226,8 @@ object VobConversionEngine {
                     mediaInfo)
             }
             val filters = mutableListOf<String>()
+            val finalOutputWidth = if (aspectMode == "OUTPUT_848_480") 848 else outputWidth
+            val finalOutputHeight = if (aspectMode == "OUTPUT_848_480") 480 else outputHeight
             if (mode == "AUTO_DETECT") {
                 // Sample up to seven separated portions so one scene does not
                 // determine the cadence policy for an entire DVD title.
@@ -311,7 +313,7 @@ object VobConversionEngine {
                 "4:3" -> 4.0 / 3.0
                 "1:1" -> 1.0
                 "21:9" -> 21.0 / 9.0
-                "CUSTOM" -> if (outputWidth > 0 && outputHeight > 0) outputWidth.toDouble() / outputHeight else null
+                "CUSTOM" -> if (finalOutputWidth > 0 && finalOutputHeight > 0) finalOutputWidth.toDouble() / finalOutputHeight else null
                 else -> null
             }
             if (targetRatio != null && targetRatio.isFinite() && targetRatio > 0.0) {
@@ -324,21 +326,21 @@ object VobConversionEngine {
                 filters.add("crop=w='if(gt(iw*${sarText}/ih,${ratioText}),ih*${ratioText}/${sarText},iw)':h='if(gt(iw*${sarText}/ih,${ratioText}),ih,iw*${sarText}/${ratioText})':x='(iw-ow)/2':y='(ih-oh)/2'")
                 mediaInfo += " • Formato de tela de saída $outputAspect"
             }
-            if (outputWidth > 0 || outputHeight > 0) {
-                require(outputWidth in 160..7680 && outputHeight in 120..4320) {
+            if (finalOutputWidth > 0 || finalOutputHeight > 0) {
+                require(finalOutputWidth in 160..7680 && finalOutputHeight in 120..4320) {
                     "Informe largura e altura válidas (160–7680 × 120–4320)."
                 }
-                require(outputWidth % 2 == 0 && outputHeight % 2 == 0) {
+                require(finalOutputWidth % 2 == 0 && finalOutputHeight % 2 == 0) {
                     "Para H.264 4:2:0, use largura e altura pares."
                 }
                 if (targetRatio != null) {
-                    require(kotlin.math.abs(outputWidth.toDouble() / outputHeight - targetRatio) / targetRatio < 0.015) {
+                    require(kotlin.math.abs(finalOutputWidth.toDouble() / finalOutputHeight - targetRatio) / targetRatio < 0.015) {
                         "A resolução escolhida não corresponde ao formato de tela selecionado."
                     }
                 }
-                filters.add("scale=$outputWidth:$outputHeight:flags=lanczos")
-                filters.add("setsar=1")
-                mediaInfo += " • Resolução de saída ${outputWidth}×${outputHeight}"
+                filters.add("scale=$finalOutputWidth:$finalOutputHeight:flags=lanczos")
+                filters.add(if (aspectMode == "OUTPUT_848_480") "setsar=160/159" else "setsar=1")
+                mediaInfo += " • Resolução de saída ${finalOutputWidth}×${finalOutputHeight}"
             }
             // DVD sources normally use BT.601 matrix coefficients. Convert matrix only.
             if (colorMode == "BT709_FROM_BT601") {
