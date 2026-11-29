@@ -323,7 +323,7 @@ object VobConversionEngine {
                 } else 1.0
                 val ratioText = String.format(java.util.Locale.US, "%.8f", targetRatio)
                 val sarText = String.format(java.util.Locale.US, "%.8f", sar)
-                filters.add("crop=w='if(gt(iw*${sarText}/ih,${ratioText}),ih*${ratioText}/${sarText},iw)':h='if(gt(iw*${sarText}/ih,${ratioText}),ih,iw*${sarText}/${ratioText})':x='(iw-ow)/2':y='(ih-oh)/2'")
+                filters.add("crop=w='trunc(if(gt(iw*${sarText}/ih,${ratioText}),ih*${ratioText}/${sarText},iw)/2)*2':h='trunc(if(gt(iw*${sarText}/ih,${ratioText}),ih,iw*${sarText}/${ratioText})/2)*2':x='trunc((iw-ow)/4)*2':y='trunc((ih-oh)/4)*2'")
                 mediaInfo += " • Formato de tela de saída $outputAspect"
             }
             if (finalOutputWidth > 0 || finalOutputHeight > 0) {
