@@ -21,7 +21,8 @@ internal object CadenceDiagnostics {
         val bottom = sequence.count { it == "bottom" }
         val repeated = top + bottom
         val periodicity = estimateShortPeriod(sequence)
-        val windows = sequence.chunked(windowSize)
+        val safeWindowSize = windowSize.coerceAtLeast(20)
+        val windows = sequence.chunked(safeWindowSize)
             .filter { it.size >= 20 }
             .mapIndexed { index, frames ->
                 val repeatedInWindow = frames.count { it == "top" || it == "bottom" }
@@ -30,12 +31,14 @@ internal object CadenceDiagnostics {
         val windowReport = if (windows.size >= 2) {
             val range = windows.maxOf { it.ratio } - windows.minOf { it.ratio }
             val details = windows.joinToString(", ") {
-                "\u0024{it.index}ª \u0024{(it.ratio * 100).roundToInt()}%"
+                it.index.toString() + "ª " + (it.ratio * 100).roundToInt() + "%"
             }
             val variation = if (range >= 0.20) " • variação relevante entre janelas" else ""
-            " • janelas de \u0024windowSize quadros: \u0024details\u0024variation"
+            " • janelas de " + safeWindowSize + " quadros: " + details + variation
         } else ""
-        return "sequência por quadro: \u0024repeated/\u0024{sequence.size} repetidos (Top \u0024top, Bottom \u0024bottom, nenhum \u0024neither); \u0024periodicity\u0024windowReport"
+        return "sequência por quadro: " + repeated + "/" + sequence.size +
+            " repetidos (Top " + top + ", Bottom " + bottom + ", nenhum " + neither +
+            "); " + periodicity + windowReport
     }
 
     private fun estimateShortPeriod(sequence: List<String>): String {
@@ -56,7 +59,8 @@ internal object CadenceDiagnostics {
             }
         }
         return if (bestPeriod > 0 && bestScore >= 0.75) {
-            "periodicidade aproximada de \u0024bestPeriod quadros (\u0024{(bestScore * 100).roundToInt()}% de repetição)"
+            "periodicidade aproximada de " + bestPeriod + " quadros (" +
+                (bestScore * 100).roundToInt() + "% de repetição)"
         } else "sem periodicidade curta consistente"
     }
 
