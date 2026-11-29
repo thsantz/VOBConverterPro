@@ -29,7 +29,8 @@ A primeira integração do motor FFmpeg foi enviada ao branch `main`. A interfac
 - O motor consulta a tabela de encoders do FFmpeg e tenta, em ordem, os encoders H.264 anunciados (`h264_mediacodec`, `libopenh264` e `libx264`). A disponibilidade na compilação não garante que o encoder funcione no aparelho; a validação em dispositivos reais continua pendente.
 - IVTC deve ser usado somente em NTSC telecinado. Não aplicar em PAL 25 fps ou vídeo entrelaçado real.
 - A seleção atual processa a primeira faixa de vídeo e a primeira faixa de áudio; seleção de faixas, legendas e processamento de DVDs com múltiplos VOBs ainda precisam ser implementados.
-- A leitura de metadados é preliminar e depende do texto de diagnóstico do FFmpeg; detecção confiável de telecine, proporção anamórfica DVD/SAR/DAR e classificação automática NTSC/PAL ainda precisam de validação.
+- A leitura de metadados é preliminar e depende do texto de diagnóstico do FFmpeg; o app informa quando a resolução é compatível com DVD NTSC (720×480) ou PAL (720×576), além de SAR/DAR quando o FFmpeg os reporta. Isso não substitui a validação completa de telecine nem garante a proporção exibida em todos os VOBs.
+- O modo IVTC agora exige uma fonte identificada como 720×480 com aproximadamente 29,97 FPS e não força mais `-r 24000/1001`: `fieldmatch,decimate` determina a cadência de saída. A detecção ainda é conservadora e pode recusar material NTSC válido se o diagnóstico do FFmpeg não apresentar esses dados.
 - Ainda faltam progresso detalhado, cancelamento, gerenciamento robusto de espaço em disco e testes com amostras NTSC/PAL.
 - O upscale por IA (2x/4x) permanece desativado para processamento: a interface informa que o modelo real ainda não foi integrado. Não é um filtro de nitidez disfarçado de IA.
 
