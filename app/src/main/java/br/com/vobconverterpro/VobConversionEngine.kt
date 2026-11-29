@@ -27,37 +27,60 @@ object VobConversionEngine {
                 return ConversionResult(false, null, "O arquivo de origem está vazio ou não pôde ser lido.")
             }
 
+            // Probe the actual FFmpeg build instead of assuming a particular H.264 encoder exists.
+            val probe = FFmpegKit.execute("-hide_banner -encoders")
+            val encoderList = probe.allLogsAsString.orEmpty()
+            val availableEncoders = listOf("h264_mediacodec", "libopenh264", "libx264")
+                .filter { encoder -> encoderList.contains(encoder) }
+
+            if (availableEncoders.isEmpty()) {
+                input.delete()
+                return ConversionResult(
+                    false, null,
+                    "Esta versão do FFmpeg não anunciou um encoder H.264 compatível. Nenhuma conversão foi iniciada."
+                )
+            }
+
             val filter = when (mode) {
                 "IVTC" -> "-vf fieldmatch=order=auto:combmatch=full,decimate"
                 "DEINTERLACE" -> "-vf bwdif=mode=send_frame:parity=auto:deint=all"
                 else -> ""
             }
             val fps = if (mode == "IVTC") "-r 24000/1001" else ""
-            val command = listOf(
-                "-y", "-hide_banner", "-i", quote(input.absolutePath),
-                "-map 0:v:0", "-map 0:a:0?",
-                "-c:v h264_mediacodec",
-                "-b:v " + videoBitrateKbps + "k",
-                "-maxrate " + videoBitrateKbps + "k",
-                "-bufsize " + (videoBitrateKbps * 2) + "k",
-                "-pix_fmt yuv420p",
-                filter, fps,
-                "-c:a aac", "-b:a 192k",
-                "-movflags +faststart",
-                quote(output.absolutePath)
-            ).filter { it.isNotBlank() }.joinToString(" ")
+            var lastError = ""
 
-            val session = FFmpegKit.execute(command)
-            if (ReturnCode.isSuccess(session.returnCode) && output.exists() && output.length() > 0L) {
-                input.delete()
-                ConversionResult(true, output, "Conversão concluída.")
-            } else {
-                val details = session.allLogsAsString.orEmpty().takeLast(1400)
-                input.delete()
+            for (encoder in availableEncoders) {
                 output.delete()
-                ConversionResult(false, null,
-                    "O FFmpeg não conseguiu concluir. Este aparelho precisa oferecer o encoder H.264 MediaCodec. " + details)
+                val command = listOf(
+                    "-y", "-hide_banner", "-i", quote(input.absolutePath),
+                    "-map 0:v:0", "-map 0:a:0?",
+                    "-c:v $encoder",
+                    "-b:v ${videoBitrateKbps}k",
+                    "-maxrate ${videoBitrateKbps}k",
+                    "-bufsize ${videoBitrateKbps * 2}k",
+                    "-pix_fmt yuv420p",
+                    filter, fps,
+                    "-c:a aac", "-b:a 192k",
+                    "-map_metadata 0",
+                    "-movflags +faststart",
+                    quote(output.absolutePath)
+                ).filter { it.isNotBlank() }.joinToString(" ")
+
+                val session = FFmpegKit.execute(command)
+                if (ReturnCode.isSuccess(session.returnCode) && output.exists() && output.length() > 0L) {
+                    input.delete()
+                    return ConversionResult(true, output, "Conversão concluída usando $encoder.")
+                }
+
+                lastError = session.allLogsAsString.orEmpty().takeLast(1200)
             }
+
+            input.delete()
+            output.delete()
+            ConversionResult(
+                false, null,
+                "Todos os encoders H.264 disponíveis falharam neste aparelho. Verifique suporte do dispositivo e espaço livre. $lastError"
+            )
         } catch (error: Exception) {
             input.delete()
             output.delete()
