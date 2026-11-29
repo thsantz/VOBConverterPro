@@ -18,7 +18,9 @@ data class InstalledAiModel(val param: File, val weights: File)
  */
 object AiModelManager {
     private const val MODEL_BASE = "realesrgan-x4plus"
-    private const val ANIME_MODEL_BASE = "realesr-animevideov3"
+    // NCNN release stores AnimeVideo-v3 as scale-specific model pairs.
+    // The video engine runs x4 inference and downsamples for 2x/3x output.
+    private const val ANIME_MODEL_BASE = "realesr-animevideov3-x4"
     private const val RELEASE_URL =
         "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-windows.zip"
     private const val MAX_ARCHIVE_BYTES = 64L * 1024 * 1024
