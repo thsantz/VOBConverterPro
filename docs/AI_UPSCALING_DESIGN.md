@@ -25,6 +25,9 @@ O pacote precisa incluir os arquivos de parâmetros e pesos NCNN correspondentes
 ## Requisitos nativos
 
 - Android NDK e CMake para compilar o runtime NCNN.
+- Base técnica verificada: pacote oficial NCNN Android Vulkan `ncnn-20261020-android-vulkan.zip`, release `Tencent/ncnn` tag `20261020`. SHA-256 publicado pelo release: `6e0c5f9b397faf32b923de2ef6210af9bf375851869dceff06a8005331981086`. O CI deverá baixar esse artefato por URL fixa e validar o hash antes de extrair headers e bibliotecas.
+- O release público do executável `Real-ESRGAN-ncnn-vulkan` está na versão `v0.2.0` (2022) e não publica um pacote Android pronto. Portanto, não copiar um executável desktop nem presumir compatibilidade binária: integrar os fontes C++ do projeto como biblioteca JNI e vinculá-los ao pacote Android NCNN escolhido.
+- O projeto `Real-ESRGAN-ncnn-vulkan` declara licença MIT; a implementação deverá preservar os avisos de copyright/licença do código incorporado. A licença e a origem dos pesos do modelo devem ser verificadas separadamente antes de distribuir o modelo.
 - Vulkan habilitado no build e verificado em runtime.
 - Biblioteca nativa isolada em módulo JNI, sem bloquear a thread principal.
 - ABI inicial: arm64-v8a. Outras ABIs só serão adicionadas depois de validar binários e desempenho.
