@@ -52,7 +52,7 @@ A primeira integração do motor FFmpeg foi enviada ao branch `main`. A interfac
 ## Motor FFmpeg
 
 - Dependência: `dev.ffmpegkit-maintained:ffmpeg-kit-full:8.1.9` (artefato LGPL).
-- O encoder H.264 usado nesta primeira versão é `h264_mediacodec`; não se presume a presença de `libx264` no artefato LGPL.
+- O motor consulta dinamicamente os encoders H.264 anunciados pela compilação do FFmpeg e tenta os compatíveis (`h264_mediacodec`, `libopenh264` e `libx264`) em sequência. A presença na lista não garante suporte funcional no aparelho: cada tentativa é validada após a codificação. O controle CBR envia `-b:v`, `-minrate`, `-maxrate` e `-bufsize`, mas a aderência ao bitrate constante depende do encoder e do dispositivo.
 - Projeto independente: [ffmpegkit-maintained/ffmpeg](https://github.com/ffmpegkit-maintained/ffmpeg).
 
 ## Build
