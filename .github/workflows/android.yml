@@ -31,9 +31,15 @@ jobs:
             "https://github.com/Tencent/ncnn/releases/download/20261020/ncnn-20261020-android-vulkan.zip" \
             --output "$archive"
           echo "6e0c5f9b397faf32b923de2ef6210af9bf375851869dceff06a8005331981086  $archive" | sha256sum --check
-          echo "NCNN SDK archive layout (first 120 entries):"
-          unzip -Z1 "$archive" | head -n 120
-          echo "Archive verified; layout inspection only. No AI inference is linked yet."
+          sdk_dir="$RUNNER_TEMP/ncnn-sdk"
+          mkdir -p "$sdk_dir"
+          unzip -q "$archive" -d "$sdk_dir"
+          sdk_root="$sdk_dir/ncnn-20261020-android-vulkan"
+          test -d "$sdk_root/arm64-v8a/include/ncnn"
+          test -f "$sdk_root/arm64-v8a/lib/libncnn.a"
+          echo "Verified ARM64 NCNN headers and static library:"
+          find "$sdk_root/arm64-v8a" -maxdepth 4 -type f | sort | head -n 160
+          echo "NCNN SDK verified and extracted for inspection. It is not linked to the app yet."
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
