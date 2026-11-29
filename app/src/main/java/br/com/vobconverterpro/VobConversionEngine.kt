@@ -9,7 +9,8 @@ import java.io.File
 data class ConversionResult(
     val success: Boolean,
     val outputFile: File?,
-    val message: String
+    val message: String,
+    val mediaInfo: String = ""
 )
 
 object VobConversionEngine {
@@ -26,6 +27,12 @@ object VobConversionEngine {
             if (!input.exists() || input.length() == 0L) {
                 return ConversionResult(false, null, "O arquivo de origem está vazio ou não pôde ser lido.")
             }
+
+            // Read stream metadata before conversion. FFmpeg exits non-zero because no output
+            // was requested; its input diagnostics still contain the stream information.
+            val inputProbe = FFmpegKit.execute("-hide_banner -i ${quote(input.absolutePath)}")
+            val probeText = inputProbe.allLogsAsString.orEmpty()
+            val mediaInfo = summarizeMedia(probeText)
 
             // Probe the actual FFmpeg build instead of assuming a particular H.264 encoder exists.
             val probe = FFmpegKit.execute("-hide_banner -encoders")
@@ -77,7 +84,7 @@ object VobConversionEngine {
                 val session = FFmpegKit.execute(command)
                 if (ReturnCode.isSuccess(session.returnCode) && output.exists() && output.length() > 0L) {
                     input.delete()
-                    return ConversionResult(true, output, "Conversão concluída usando $encoder.")
+                    return ConversionResult(true, output, "Conversão concluída usando $encoder.", mediaInfo)
                 }
 
                 lastError = session.allLogsAsString.orEmpty().takeLast(1200)
@@ -95,6 +102,27 @@ object VobConversionEngine {
             ConversionResult(false, null,
                 "Falha ao converter: " + (error.localizedMessage ?: error.javaClass.simpleName))
         }
+    }
+
+    private fun summarizeMedia(log: String): String {
+        val duration = Regex("""Duration:\\s*([0-9:.]+)""").find(log)?.groupValues?.get(1)
+        val videoLine = log.lineSequence().firstOrNull { it.contains("Video:") }.orEmpty()
+        val resolution = Regex("""(\\d{3,5}x\\d{3,5})""").find(videoLine)?.groupValues?.get(1)
+        val fps = Regex("""([0-9]+(?:\\.[0-9]+)?)\\s+fps""").find(videoLine)?.groupValues?.get(1)
+        val codec = Regex("""Video:\\s*([^,\\s]+)""").find(videoLine)?.groupValues?.get(1)
+        val fieldOrder = when {
+            videoLine.contains("top first", ignoreCase = true) -> "entrelaçado (campo superior primeiro)"
+            videoLine.contains("bottom first", ignoreCase = true) -> "entrelaçado (campo inferior primeiro)"
+            videoLine.contains("progressive", ignoreCase = true) -> "progressivo"
+            else -> "não identificado"
+        }
+        return listOfNotNull(
+            duration?.let { "Duração: $it" },
+            codec?.let { "Vídeo: $it" },
+            resolution?.let { "Resolução: $it" },
+            fps?.let { "FPS informado: $it" },
+            "Campo: $fieldOrder"
+        ).joinToString(" • ").ifBlank { "Não foi possível identificar todos os dados do vídeo." }
     }
 
     private fun quote(path: String): String = "'" + path.replace("'", "'\\''") + "'"
