@@ -643,36 +643,50 @@ private fun VobConverterApp() {
                                     testingAiInference = true
                                     ncnnStatus = "Executando inferência real em um frame de teste..."
                                     scope.launch {
-                                        val result = withContext(Dispatchers.IO) {
-                                            val frame = ByteArray(64 * 64 * 3)
-                                            for (y in 0 until 64) for (x in 0 until 64) {
-                                                val index = (y * 64 + x) * 3
-                                                frame[index] = (x * 4).toByte()
-                                                frame[index + 1] = (y * 4).toByte()
-                                                frame[index + 2] = (((x xor y) and 1) * 255).toByte()
-                                            }
-                                            val output = AiUpscaleNative.upscaleRgbFrame(frame, 64, 64)
-                                            val scale = AiUpscaleNative.currentScale()
-                                            val expectedSide = 64 * scale
-                                            if (output?.size == expectedSide * expectedSide * 3) {
-                                                var minValue = 255
-                                                var maxValue = 0
-                                                var nonZeroSamples = 0
-                                                for (index in output.indices step 97) {
-                                                    val value = output[index].toInt() and 0xFF
-                                                    minValue = minOf(minValue, value)
-                                                    maxValue = maxOf(maxValue, value)
-                                                    if (value != 0) nonZeroSamples++
+                                        try {
+                                            val result = withContext(Dispatchers.IO) {
+                                                val startedAt = System.nanoTime()
+                                                val testSide = 128
+                                                val frame = ByteArray(testSide * testSide * 3)
+                                                for (y in 0 until testSide) for (x in 0 until testSide) {
+                                                    val index = (y * testSide + x) * 3
+                                                    frame[index] = (x * 2).toByte()
+                                                    frame[index + 1] = (y * 2).toByte()
+                                                    frame[index + 2] = ((x * 3 + y * 5) and 255).toByte()
                                                 }
-                                                if (maxValue - minValue >= 8 && nonZeroSamples > 8) {
-                                                    "Inferência concluída: frame 64×64 gerou saída RGB ${expectedSide}×${expectedSide} (${scale}x), com variação de pixels verificada."
+                                                val output = AiUpscaleNative.upscaleRgbFrame(frame, testSide, testSide)
+                                                val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
+                                                val scale = AiUpscaleNative.currentScale()
+                                                val expectedSide = testSide * scale
+                                                if (output?.size == expectedSide * expectedSide * 3) {
+                                                    var minValue = 255
+                                                    var maxValue = 0
+                                                    var nonZeroSamples = 0
+                                                    for (index in output.indices step 97) {
+                                                        val value = output[index].toInt() and 0xFF
+                                                        minValue = minOf(minValue, value)
+                                                        maxValue = maxOf(maxValue, value)
+                                                        if (value != 0) nonZeroSamples++
+                                                    }
+                                                    if (maxValue - minValue >= 8 && nonZeroSamples > 8) {
+                                                        "IA aprovada: quadro sintético ${testSide}×${testSide} → ${expectedSide}×${expectedSide} (${scale}x) em ${elapsedMs} ms; variação RGB confirmada. Tempo de um quadro de teste, não é FPS de vídeo."
+                                                    } else {
+                                                        "A inferência devolveu as dimensões corretas, mas a saída parece vazia ou uniforme. Verifique o driver Vulkan e os pesos do modelo."
+                                                    }
                                                 } else {
-                                                    "O motor devolveu o tamanho esperado, mas a imagem de teste parece vazia ou uniforme. Verifique o driver Vulkan e os arquivos do modelo."
+                                                    "Inferência não concluída: " + AiUpscaleNative.lastUpscaleError() +
+                                                        " • Tempo: ${elapsedMs} ms"
                                                 }
-                                            } else AiUpscaleNative.lastUpscaleError()
+                                            }
+                                            ncnnStatus = result
+                                        } catch (cancel: kotlinx.coroutines.CancellationException) {
+                                            throw cancel
+                                        } catch (error: Exception) {
+                                            ncnnStatus = "Falha no teste de inferência: " +
+                                                (error.localizedMessage ?: error.javaClass.simpleName)
+                                        } finally {
+                                            testingAiInference = false
                                         }
-                                        ncnnStatus = result
-                                        testingAiInference = false
                                     }
                                 },
                                 enabled = !testingAiInference && !loadingAiModel && !converting,
