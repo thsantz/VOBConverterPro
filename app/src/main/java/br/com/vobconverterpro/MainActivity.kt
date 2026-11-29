@@ -635,8 +635,10 @@ private fun VobConverterApp() {
                                 progress = { modelDownloadProgress },
                                 modifier = Modifier.fillMaxWidth()
                             )
-                            Text("O download é feito uma vez e o modelo fica salvo no armazenamento privado do aplicativo.",
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                            Text(
+                                "Download do modelo: ${(modelDownloadProgress * 100).toInt()}% • o AnimeVideo-v3 baixa somente os pesos necessários e fica salvo no aparelho.",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary
+                            )
                         }
                         if (aiModelLoaded) {
                             Text("Modelo pronto para teste neste aparelho.", color = MaterialTheme.colorScheme.secondary)

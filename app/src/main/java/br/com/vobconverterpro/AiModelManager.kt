@@ -34,7 +34,112 @@ object AiModelManager {
     fun installAnimeVideoModel(
         context: Context,
         onProgress: (downloaded: Long, total: Long) -> Unit
-    ): InstalledAiModel = installModel(context, ANIME_MODEL_BASE, onProgress)
+    ): InstalledAiModel {
+        val directory = File(context.filesDir, "ai-models/$ANIME_MODEL_BASE")
+        val param = File(directory, "$ANIME_MODEL_BASE.param")
+        val weights = File(directory, "$ANIME_MODEL_BASE.bin")
+        if (isValidPair(param, weights)) return InstalledAiModel(param, weights)
+        if (!directory.exists() && !directory.mkdirs()) {
+            error("Não foi possível criar a pasta privada do modelo de animação.")
+        }
+        // Baixa somente os dois arquivos necessários (cerca de 1,2 MB), em vez
+        // do pacote Windows completo do NCNN (cerca de 45 MB).
+        val baseUrl = "https://huggingface.co/edgetools/realesrgan/resolve/main/"
+        downloadModelFile(
+            "$baseUrl$ANIME_MODEL_BASE.param?download=true",
+            param,
+            4L * 1024 * 1024
+        ) { fraction -> onProgress((fraction * 10_000).toLong(), 20_000L) }
+        downloadModelFile(
+            "$baseUrl$ANIME_MODEL_BASE.bin?download=true",
+            weights,
+            8L * 1024 * 1024
+        ) { fraction -> onProgress((10_000L + fraction * 10_000L).toLong(), 20_000L) }
+        check(isValidPair(param, weights)) {
+            "O download do AnimeVideo-v3 terminou, mas os arquivos .param/.bin não passaram na validação."
+        }
+        return InstalledAiModel(param, weights)
+    }
+
+    private fun downloadModelFile(
+        url: String,
+        destination: File,
+        maxBytes: Long,
+        onProgress: (Float) -> Unit
+    ) {
+        val temporary = File(destination.parentFile, destination.name + ".download")
+        var lastError: Exception? = null
+        repeat(3) { attempt ->
+            val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 25_000
+                readTimeout = 90_000
+                instanceFollowRedirects = true
+                useCaches = false
+                setRequestProperty("User-Agent", "VOBConverterPro-Android")
+                setRequestProperty("Accept", "application/octet-stream")
+            }
+            try {
+                connection.connect()
+                val response = connection.responseCode
+                check(response in 200..299) {
+                    "Servidor do modelo respondeu HTTP $response."
+                }
+                val expected = connection.contentLengthLong
+                require(expected > 0L && expected <= maxBytes) {
+                    "Tamanho inesperado de ${destination.name} ($expected bytes)."
+                }
+                check((destination.parentFile?.usableSpace ?: 0L) > expected + 2L * 1024 * 1024) {
+                    "Espaço livre insuficiente para instalar o modelo de animação."
+                }
+                var received = 0L
+                connection.inputStream.use { input ->
+                    temporary.outputStream().buffered().use { output ->
+                        val buffer = ByteArray(32 * 1024)
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            received += count
+                            require(received <= maxBytes) {
+                                "O arquivo ${destination.name} excedeu o limite esperado."
+                            }
+                            output.write(buffer, 0, count)
+                            onProgress((received.toFloat() / expected).coerceIn(0f, 1f))
+                        }
+                    }
+                }
+                check(received == expected) {
+                    "Download incompleto de ${destination.name}: $received/$expected bytes."
+                }
+                runCatching {
+                    java.nio.file.Files.move(
+                        temporary.toPath(), destination.toPath(),
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                    )
+                }.getOrElse {
+                    java.nio.file.Files.move(
+                        temporary.toPath(), destination.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                    )
+                }
+                check(destination.isFile && destination.length() == received) {
+                    "Não foi possível gravar ${destination.name} no armazenamento do aplicativo."
+                }
+                return
+            } catch (error: Exception) {
+                temporary.delete()
+                lastError = error
+                if (error.message?.contains("HTTP 4") == true) throw error
+                if (attempt < 2) Thread.sleep(700L * (attempt + 1))
+            } finally {
+                connection.disconnect()
+            }
+        }
+        throw IllegalStateException(
+            "Falha ao baixar ${destination.name} após 3 tentativas: ${lastError?.localizedMessage ?: "erro de rede"}",
+            lastError
+        )
+    }
 
     private fun installModel(
         context: Context,
