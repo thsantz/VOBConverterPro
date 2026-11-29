@@ -11,6 +11,9 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
 data class ConversionResult(val success: Boolean, val outputFile: File?, val message: String, val mediaInfo: String = "")
+data class AudioTrack(val streamIndex: Int, val language: String, val codec: String, val details: String) {
+    val label: String get() = "Faixa $streamIndex • $language • $codec • $details"
+}
 
 object VobConversionEngine {
     @Volatile private var activeSession: FFmpegSession? = null
@@ -21,11 +24,65 @@ object VobConversionEngine {
         activeSession?.cancel()
     }
 
+    suspend fun inspectAudioTracks(context: Context, inputUris: List<Uri>): List<AudioTrack> {
+        val input = File(context.cacheDir, "inspect_${System.currentTimeMillis()}.vob")
+        return try {
+            prepareInput(context, inputUris, input)
+            val log = FFmpegKit.execute("-hide_banner -i ${quote(input.absolutePath)}").allLogsAsString.orEmpty()
+            parseAudioTracks(log)
+        } finally {
+            input.delete()
+        }
+    }
+
+    private fun parseAudioTracks(log: String): List<AudioTrack> {
+        val pattern = Regex("""Stream #0:(\\d+)(?:\\[[^]]+\\])?(?:\\(([^)]+)\\))?:\\s*Audio:\\s*([^,\\s]+),\\s*(.*)""")
+        return log.lineSequence().mapNotNull { line ->
+            val m = pattern.find(line) ?: return@mapNotNull null
+            val index = m.groupValues[1].toIntOrNull() ?: return@mapNotNull null
+            val language = m.groupValues[2].ifBlank { "idioma não identificado" }
+            val codec = m.groupValues[3]
+            val details = m.groupValues[4].substringBefore(" (").trim().ifBlank { "detalhes indisponíveis" }
+            AudioTrack(index, language, codec, details)
+        }.distinctBy { it.streamIndex }.toList()
+    }
+
+    private fun prepareInput(context: Context, inputUris: List<Uri>, input: File) {
+        require(inputUris.isNotEmpty()) { "Selecione pelo menos um arquivo VOB." }
+        var totalInputBytes = 0L
+        input.outputStream().buffered().use { target ->
+            inputUris.forEachIndexed { index, uri ->
+                val stream = context.contentResolver.openInputStream(uri)
+                    ?: error("Não foi possível abrir a parte ${index + 1}.")
+                stream.use { source ->
+                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    var copied = 0L
+                    while (true) {
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        val requiredFree = count.toLong() + 128L * 1024L * 1024L
+                        check((input.parentFile?.usableSpace ?: 0L) >= requiredFree) {
+                            "Espaço insuficiente no armazenamento para preparar as partes VOB."
+                        }
+                        target.write(buffer, 0, count)
+                        copied += count
+                    }
+                    require(copied > 0L) { "A parte ${index + 1} está vazia." }
+                    totalInputBytes += copied
+                }
+            }
+        }
+        check(input.exists() && input.length() > 0L && input.length() == totalInputBytes) {
+            "Falha ao preparar os arquivos VOB: cópia incompleta."
+        }
+    }
+
     suspend fun convert(
         context: Context,
         inputUris: List<Uri>,
         videoBitrateKbps: Int,
         mode: String,
+        audioStreamIndex: Int? = null,
         onProgress: (processedMs: Long, totalMs: Long) -> Unit = { _, _ -> }
     ): ConversionResult {
         cancelRequested = false
@@ -33,35 +90,8 @@ object VobConversionEngine {
         val input = File(context.cacheDir, "source_$stamp.vob")
         val output = File(context.cacheDir, "converted_$stamp.mp4")
         return try {
-            require(inputUris.isNotEmpty()) { "Selecione pelo menos um arquivo VOB." }
             // VOB parts from one DVD title set are MPEG program streams; append in the chosen order.
-            var totalInputBytes = 0L
-            input.outputStream().buffered().use { target ->
-                inputUris.forEachIndexed { index, uri ->
-                    val stream = context.contentResolver.openInputStream(uri)
-                        ?: error("Não foi possível abrir a parte ${index + 1}.")
-                    stream.use { source ->
-                        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                        var copied = 0L
-                        while (true) {
-                            if (cancelRequested) throw CancellationException("Conversão cancelada pelo usuário.")
-                            val count = source.read(buffer)
-                            if (count < 0) break
-                            val requiredFree = count.toLong() + 128L * 1024L * 1024L
-                            check((input.parentFile?.usableSpace ?: 0L) >= requiredFree) {
-                                "Espaço insuficiente no armazenamento para preparar as partes VOB. Libere espaço e tente novamente."
-                            }
-                            target.write(buffer, 0, count)
-                            copied += count
-                        }
-                        require(copied > 0L) { "A parte ${index + 1} está vazia." }
-                        totalInputBytes += copied
-                    }
-                }
-            }
-            check(input.exists() && input.length() > 0L && input.length() == totalInputBytes) {
-                "Falha ao preparar os arquivos VOB: cópia incompleta."
-            }
+            prepareInput(context, inputUris, input)
 
             if (cancelRequested) throw CancellationException("Conversão cancelada pelo usuário.")
             val probeText = FFmpegKit.execute("-hide_banner -i ${quote(input.absolutePath)}").allLogsAsString.orEmpty()
@@ -94,7 +124,7 @@ object VobConversionEngine {
                 output.delete()
                 val command = listOf(
                     "-y", "-hide_banner", "-i", quote(input.absolutePath),
-                    "-map 0:v:0", "-map 0:a:0?", "-c:v $encoder",
+                    "-map 0:v:0", if (audioStreamIndex == null) "-map 0:a:0?" else "-map 0:$audioStreamIndex?", "-c:v $encoder",
                     "-b:v ${videoBitrateKbps}k", "-maxrate ${videoBitrateKbps}k",
                     "-bufsize ${videoBitrateKbps * 2}k", "-pix_fmt yuv420p", filter,
                     "-c:a aac", "-b:a 192k", "-map_metadata 0", "-movflags +faststart",
