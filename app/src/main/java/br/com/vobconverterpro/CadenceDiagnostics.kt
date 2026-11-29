@@ -41,11 +41,11 @@ internal object CadenceDiagnostics {
     fun summarizeFieldInspection(sampleLogs: List<String>): String {
         if (sampleLogs.isEmpty()) return "Análise de entrelaçamento indisponível."
         val multiPattern = Regex(
-            """Multi frame detection:\\s*TFF:\\s*(\\d+)\\s+BFF:\\s*(\\d+)\\s+Progressive:\\s*(\\d+)\\s+Undetermined:\\s*(\\d+)""",
+            """Multi frame detection:\s*TFF:\s*(\d+)\s+BFF:\s*(\d+)\s+Progressive:\s*(\d+)\s+Undetermined:\s*(\d+)""",
             RegexOption.IGNORE_CASE
         )
         val singlePattern = Regex(
-            """Single frame detection:\\s*TFF:\\s*(\\d+)\\s+BFF:\\s*(\\d+)\\s+Progressive:\\s*(\\d+)\\s+Undetermined:\\s*(\\d+)""",
+            """Single frame detection:\s*TFF:\s*(\d+)\s+BFF:\s*(\d+)\s+Progressive:\s*(\d+)\s+Undetermined:\s*(\d+)""",
             RegexOption.IGNORE_CASE
         )
         val reports = sampleLogs.mapIndexedNotNull { index, log ->
