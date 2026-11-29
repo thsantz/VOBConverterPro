@@ -4,6 +4,17 @@ import android.net.Uri
 import android.content.Intent
 import android.provider.OpenableColumns
 import android.os.Bundle
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Stroke
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -63,6 +74,18 @@ private fun VobConverterApp() {
     var autoCropEnabled by remember { mutableStateOf(true) }
     var aspectMode by remember { mutableStateOf("AUTO") }
     var aspectModeExpanded by remember { mutableStateOf(false) }
+    var previewBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var previewFile by remember { mutableStateOf<File?>(null) }
+    var previewLoading by remember { mutableStateOf(false) }
+    var showCropDialog by remember { mutableStateOf(false) }
+    var previewSeconds by remember { mutableStateOf("30") }
+    var cropStart by remember { mutableStateOf<Offset?>(null) }
+    var cropSelection by remember { mutableStateOf<Rect?>(null) }
+    var manualCrop by remember { mutableStateOf<String?>(null) }
+    var outputWidth by remember { mutableStateOf("") }
+    var outputHeight by remember { mutableStateOf("") }
+    var outputAspect by remember { mutableStateOf("SOURCE") }
+    var outputAspectExpanded by remember { mutableStateOf(false) }
     var videoInspection by remember { mutableStateOf("") }
     var sequenceNotice by remember { mutableStateOf("") }
     var sequenceWarning by remember { mutableStateOf<String?>(null) }
@@ -242,6 +265,73 @@ private fun VobConverterApp() {
                         }
                     }
                 }
+                Text("RECORTE MANUAL E SAÍDA", style = MaterialTheme.typography.titleMedium)
+                Card {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(if (manualCrop != null) "Recorte manual configurado: $manualCrop" else "Nenhum recorte manual selecionado.")
+                        OutlinedTextField(
+                            value = previewSeconds, onValueChange = { previewSeconds = it.filter(Char::isDigit).take(5) },
+                            label = { Text("Instante do quadro para recortar (segundos)") },
+                            modifier = Modifier.fillMaxWidth(), singleLine = true
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                if (sources.isNotEmpty()) scope.launch {
+                                    previewLoading = true
+                                    status = "Capturando quadro para recorte manual..."
+                                    val result = withContext(Dispatchers.IO) {
+                                        runCatching { VobConversionEngine.createPreviewFrame(context, sources, previewSeconds.toIntOrNull() ?: 30) }
+                                    }
+                                    previewLoading = false
+                                    result.onSuccess { file ->
+                                        previewFile?.delete()
+                                        previewFile = file
+                                        previewBitmap = BitmapFactory.decodeFile(file.absolutePath)
+                                        cropSelection = null
+                                        showCropDialog = previewBitmap != null
+                                        status = if (previewBitmap != null) "Arraste sobre o quadro para marcar a área que deseja manter." else "Não foi possível abrir a prévia."
+                                    }.onFailure { status = it.localizedMessage ?: "Falha ao capturar quadro." }
+                                }
+                            },
+                            enabled = sources.isNotEmpty() && !inspectingAudio && !converting && !previewLoading,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            if (previewLoading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            else Text("ABRIR QUADRO E FAZER RECORTE MANUAL")
+                        }
+                        if (manualCrop != null) TextButton(onClick = { manualCrop = null; cropSelection = null }) { Text("Limpar recorte manual") }
+                    }
+                }
+                Text("FORMATO E RESOLUÇÃO DE SAÍDA", style = MaterialTheme.typography.titleMedium)
+                ExposedDropdownMenuBox(expanded = outputAspectExpanded, onExpandedChange = { outputAspectExpanded = it }) {
+                    OutlinedTextField(
+                        value = when(outputAspect) {
+                            "16:9" -> "16:9 widescreen"
+                            "4:3" -> "4:3 clássico"
+                            "1:1" -> "1:1 quadrado"
+                            "21:9" -> "21:9 ultrawide"
+                            "CUSTOM" -> "Personalizado (proporção da resolução)"
+                            else -> "Original da fonte"
+                        },
+                        onValueChange = {}, readOnly = true, label = { Text("Formato de tela") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(outputAspectExpanded) },
+                        modifier = Modifier.menuAnchor().fillMaxWidth()
+                    )
+                    ExposedDropdownMenu(expanded = outputAspectExpanded, onDismissRequest = { outputAspectExpanded = false }) {
+                        listOf("SOURCE" to "Original da fonte","16:9" to "16:9 widescreen","4:3" to "4:3 clássico",
+                            "1:1" to "1:1 quadrado","21:9" to "21:9 ultrawide","CUSTOM" to "Personalizado (proporção da resolução)").forEach { item ->
+                            DropdownMenuItem(text = { Text(item.second) }, onClick = { outputAspect = item.first; outputAspectExpanded = false })
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(value = outputWidth, onValueChange = { outputWidth = it.filter(Char::isDigit).take(4) },
+                        label = { Text("Largura (px)") }, modifier = Modifier.weight(1f), singleLine = true)
+                    OutlinedTextField(value = outputHeight, onValueChange = { outputHeight = it.filter(Char::isDigit).take(4) },
+                        label = { Text("Altura (px)") }, modifier = Modifier.weight(1f), singleLine = true)
+                }
+                Text("Deixe largura e altura vazias para preservar a resolução resultante da fonte/recorte. Exemplos: 848×480, 1280×720 ou 1920×1080.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                 Text("DETECÇÃO DE LETTERBOX E ASPECTO", style = MaterialTheme.typography.titleMedium)
                 ExposedDropdownMenuBox(expanded = aspectModeExpanded, onExpandedChange = { aspectModeExpanded = it }) {
                     OutlinedTextField(
@@ -394,7 +484,8 @@ private fun VobConverterApp() {
                                     VobConversionEngine.convert(
                                         context, inputUris, kbps, fpsMode.name, selectedAudioIndex,
                                         audioBitrate, if (autoCropEnabled && aspectMode == "AUTO") detectedCrop else null,
-                                        rateControl, colorMode, aspectMode
+                                        rateControl, colorMode, aspectMode, manualCrop,
+                                        outputWidth.toIntOrNull() ?: 0, outputHeight.toIntOrNull() ?: 0, outputAspect
                                     ) { processed, total ->
                                         scope.launch {
                                             processedMs = processed
@@ -455,6 +546,69 @@ private fun VobConverterApp() {
                 }
                 Text("Conversão local • MP4 • H.264 com encoder compatível • AAC", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
             }
+        }
+        if (showCropDialog && previewBitmap != null) {
+            val bitmap = previewBitmap!!
+            AlertDialog(
+                onDismissRequest = { showCropDialog = false },
+                title = { Text("Recorte manual do quadro") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Toque e arraste na imagem para selecionar a área que deseja manter. O recorte será aplicado ao vídeo inteiro.")
+                        Box(Modifier.fillMaxWidth().aspectRatio(bitmap.width.toFloat() / bitmap.height.toFloat())) {
+                            Image(bitmap.asImageBitmap(), contentDescription = "Quadro do vídeo", modifier = Modifier.fillMaxSize())
+                            Canvas(Modifier.fillMaxSize().pointerInput(bitmap) {
+                                detectDragGestures(
+                                    onDragStart = { point ->
+                                        cropStart = point
+                                        cropSelection = Rect(point, point)
+                                    },
+                                    onDrag = { change, _ ->
+                                        val start = cropStart ?: return@detectDragGestures
+                                        val end = change.position
+                                        cropSelection = Rect(
+                                            Offset(minOf(start.x, end.x).coerceIn(0f, size.width), minOf(start.y, end.y).coerceIn(0f, size.height)),
+                                            Offset(maxOf(start.x, end.x).coerceIn(0f, size.width), maxOf(start.y, end.y).coerceIn(0f, size.height))
+                                        )
+                                    }
+                                )
+                            }) {
+                                cropSelection?.let { rect ->
+                                    drawRect(
+                                        color = Color(0xFF4BDCC8),
+                                        topLeft = Offset(rect.left, rect.top),
+                                        size = androidx.compose.ui.geometry.Size(rect.width, rect.height),
+                                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3.dp.toPx())
+                                    )
+                                }
+                            }
+                        }
+                        Text("Quadro: ${bitmap.width}×${bitmap.height}px • Arraste para desenhar o retângulo.",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val rect = cropSelection
+                        if (rect != null && rect.width >= 16f && rect.height >= 16f) {
+                            val left = (rect.left / bitmap.width * bitmap.width).toInt().coerceIn(0, bitmap.width - 2) / 2 * 2
+                            val top = (rect.top / bitmap.height * bitmap.height).toInt().coerceIn(0, bitmap.height - 2) / 2 * 2
+                            val width = (rect.width / bitmap.width * bitmap.width).toInt().coerceAtLeast(2) / 2 * 2
+                            val height = (rect.height / bitmap.height * bitmap.height).toInt().coerceAtLeast(2) / 2 * 2
+                            val safeWidth = width.coerceAtMost(bitmap.width - left).coerceAtLeast(2)
+                            val safeHeight = height.coerceAtMost(bitmap.height - top).coerceAtLeast(2)
+                            manualCrop = "${safeWidth}:${safeHeight}:${left}:${top}"
+                            showCropDialog = false
+                            status = "Recorte manual definido: $manualCrop"
+                        } else {
+                            status = "Desenhe um retângulo maior na imagem antes de aplicar."
+                        }
+                    }) { Text("APLICAR RECORTE") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showCropDialog = false }) { Text("Cancelar") }
+                }
+            )
         }
         sequenceWarning?.let { warning ->
             AlertDialog(
