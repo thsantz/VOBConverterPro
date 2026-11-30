@@ -19,7 +19,7 @@ internal object AiOutputValidation {
             return "Validação final falhou: dados de resolução, FPS ou duração inválidos."
         }
 
-        val dimensions = Regex("""(?<!\\d)(\\d{2,5})x(\\d{2,5})(?!\\d)""")
+        val dimensions = Regex("""(?<!\d)(\d{2,5})x(\d{2,5})(?!\d)""")
             .find(finalVideoLine)
         val actualWidth = dimensions?.groupValues?.getOrNull(1)?.toIntOrNull()
         val actualHeight = dimensions?.groupValues?.getOrNull(2)?.toIntOrNull()
