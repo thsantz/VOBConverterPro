@@ -724,9 +724,34 @@ private fun VobConverterApp() {
                                     result.onSuccess { (files, message) ->
                                         ncnnStatus = message
                                         aiModelLoaded = message.contains("carregado com sucesso", ignoreCase = true)
-                                        if (aiModelLoaded) ncnnStatus += "\\nModelo instalado: ${files.param.name} • inferência 4x; saída final ${upscaleFactor}"
-                                    }.onFailure {
-                                        ncnnStatus = "Não foi possível instalar/carregar o modelo: ${it.localizedMessage ?: it.javaClass.simpleName}"
+                                        if (aiModelLoaded) {
+                                            ncnnStatus += "\nModelo instalado: ${files.param.name} • inferência 4x; saída final ${upscaleFactor}"
+                                            lastOperationTechnicalLogs = "MODELO IA — INSTALAÇÃO CONCLUÍDA\n" +
+                                                "Arquivo: ${files.param.name}\nPeso: ${files.weights.length()} bytes\n" +
+                                                "Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\n" +
+                                                "ABI: ${Build.SUPPORTED_ABIS.joinToString()}"
+                                        }
+                                    }.onFailure { error ->
+                                        val causeChain = generateSequence(error as Throwable?) { it.cause }
+                                            .take(8).joinToString("\n") { cause ->
+                                                "${cause.javaClass.name}: ${cause.localizedMessage ?: "(sem mensagem)"}"
+                                            }
+                                        ncnnStatus = "Não foi possível instalar/carregar o modelo: " +
+                                            (error.localizedMessage ?: error.javaClass.simpleName) +
+                                            "\nAbra DIAGNÓSTICO para copiar os detalhes técnicos."
+                                        lastOperationTechnicalLogs = buildString {
+                                            appendLine("=== FALHA NO DOWNLOAD / INICIALIZAÇÃO DO MODELO IA ===")
+                                            appendLine("Modelo: " + if (selectedProfile == "ANIME") "AnimeVideo-v3" else "Real-ESRGAN x4plus")
+                                            appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+                                            appendLine("Fabricante/modelo: ${Build.MANUFACTURER} ${Build.MODEL}")
+                                            appendLine("ABIs: ${Build.SUPPORTED_ABIS.joinToString()}")
+                                            appendLine("Vulkan: $vulkanStatus")
+                                            appendLine("NCNN: ${AiUpscaleNative.probeNcnn()}")
+                                            appendLine("Cadeia de erros:")
+                                            appendLine(causeChain)
+                                            appendLine("Stack trace:")
+                                            appendLine(error.stackTraceToString().takeLast(12000))
+                                        }
                                     }
                                     loadingAiModel = false
                                 }

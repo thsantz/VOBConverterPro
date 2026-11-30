@@ -26,3 +26,15 @@ class AiModelValidationTest {
         assertFalse(isValidNcnnParamText("7767517\n10001 10001\n"))
     }
 }
+
+
+    @Test
+    fun modelDownloadProgressUsesPinnedSizeWhenContentLengthIsUnknown() {
+        assertEquals(0.5f, modelDownloadProgressFraction(500L, -1L, 1000L), 0.0001f)
+        assertEquals(1.0f, modelDownloadProgressFraction(1500L, -1L, 1000L), 0.0001f)
+    }
+
+    @Test
+    fun modelDownloadProgressPrefersActualResponseLengthWhenKnown() {
+        assertEquals(0.25f, modelDownloadProgressFraction(250L, 1000L, 2000L), 0.0001f)
+    }

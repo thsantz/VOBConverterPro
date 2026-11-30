@@ -100,30 +100,39 @@ object AiModelManager {
                 useCaches = false
                 setRequestProperty("User-Agent", "VOBConverterPro-Android")
                 setRequestProperty("Accept", "application/octet-stream")
+                // Avoid transparent compression changing the byte count/hash of model assets.
+                setRequestProperty("Accept-Encoding", "identity")
+                setRequestProperty("Cache-Control", "no-cache")
             }
             try {
                 connection.connect()
                 val response = connection.responseCode
-                check(response in 200..299) {
-                    "Servidor do modelo respondeu HTTP $response."
+                if (response !in 200..299) {
+                    val serverMessage = runCatching {
+                        connection.errorStream?.bufferedReader()?.use { it.readText().take(400) }.orEmpty()
+                    }.getOrDefault("")
+                    throw IllegalStateException(
+                        "Servidor do modelo respondeu HTTP $response (${connection.url.host}). " +
+                            serverMessage.replace(Regex("\\s+"), " ").take(300)
+                    )
                 }
-                // Some CDNs/Hugging Face responses use chunked transfer and omit
-                // Content-Length (-1). Accept that safely: enforce our hard byte cap
-                // while streaming and report indeterminate progress until EOF.
+                val contentType = connection.contentType.orEmpty()
+                require(!contentType.contains("text/html", ignoreCase = true) &&
+                    !contentType.contains("application/json", ignoreCase = true)) {
+                    "O servidor retornou uma página de erro em vez do modelo (${connection.url.host}; $contentType)."
+                }
+                // Hugging Face/Xet may omit Content-Length. Use the pinned expected
+                // byte count for progress and storage preflight, while still enforcing
+                // the hard cap and the SHA-256 below.
                 val expected = connection.contentLengthLong
                 require(expected != 0L && (expected < 0L || expected <= maxBytes)) {
                     "Tamanho inesperado de ${destination.name} ($expected bytes)."
                 }
-                if (expected > 0L) {
-                    check((destination.parentFile?.usableSpace ?: 0L) > expected + 2L * 1024 * 1024) {
-                        "Espaço livre insuficiente para instalar o modelo de IA."
-                    }
-                } else {
-                    check((destination.parentFile?.usableSpace ?: 0L) > 2L * 1024 * 1024) {
-                        "Espaço livre insuficiente para iniciar o download do modelo de IA."
-                    }
-                    onProgress(0f)
+                check((destination.parentFile?.usableSpace ?: 0L) > expectedBytes + 2L * 1024 * 1024) {
+                    "Espaço livre insuficiente: são necessários aproximadamente " +
+                        "${(expectedBytes / (1024 * 1024)) + 2} MB para baixar o modelo."
                 }
+                onProgress(0f)
                 var received = 0L
                 connection.inputStream.use { input ->
                     temporary.outputStream().buffered().use { output ->
@@ -139,9 +148,7 @@ object AiModelManager {
                                 "Espaço de armazenamento esgotado durante o download de ${destination.name}."
                             }
                             output.write(buffer, 0, count)
-                            if (expected > 0L) {
-                                onProgress((received.toFloat() / expected).coerceIn(0f, 1f))
-                            }
+                            onProgress(modelDownloadProgressFraction(received, expected, expectedBytes))
                         }
                     }
                 }
@@ -156,6 +163,7 @@ object AiModelManager {
                     "SHA-256 inválido para ${destination.name}. O arquivo foi rejeitado."
                 }
                 check(received > 0L) { "O servidor enviou um arquivo vazio para ${destination.name}." }
+                onProgress(1f)
                 runCatching {
                     java.nio.file.Files.move(
                         temporary.toPath(), destination.toPath(),
@@ -175,14 +183,21 @@ object AiModelManager {
             } catch (error: Exception) {
                 temporary.delete()
                 lastError = error
-                if (error.message?.contains("HTTP 4") == true) throw error
-                if (attempt < 2) Thread.sleep(700L * (attempt + 1))
+                val message = error.message.orEmpty()
+                // Retry rate limits and transient server failures; permanent auth/not-found
+                // responses should fail fast with the server's diagnostic.
+                val permanentClientError = Regex("HTTP (4\\d{2})").find(message)
+                    ?.groupValues?.get(1)?.toIntOrNull()
+                    ?.let { it in 400..499 && it != 429 } == true
+                if (permanentClientError) throw error
+                if (attempt < 2) Thread.sleep(1_000L * (attempt + 1))
             } finally {
                 connection.disconnect()
             }
         }
         throw IllegalStateException(
-            "Falha ao baixar ${destination.name} após 3 tentativas: ${lastError?.localizedMessage ?: "erro de rede"}",
+            "Falha ao baixar ${destination.name} após 3 tentativas: " +
+                (lastError?.localizedMessage ?: lastError?.javaClass?.simpleName ?: "erro de rede"),
             lastError
         )
     }
@@ -336,4 +351,12 @@ internal fun isValidNcnnParamText(content: String): Boolean {
     val blobCount = counts[1].toIntOrNull() ?: return false
     if (layerCount !in 1..10_000 || blobCount !in layerCount..20_000) return false
     return lines.size - 2 >= layerCount
+}
+
+
+/** Uses the pinned model size when a CDN omits the HTTP Content-Length header. */
+internal fun modelDownloadProgressFraction(received: Long, responseLength: Long, expectedBytes: Long): Float {
+    val denominator = if (responseLength > 0L) responseLength else expectedBytes
+    if (denominator <= 0L) return 0f
+    return (received.toDouble() / denominator.toDouble()).toFloat().coerceIn(0f, 1f)
 }
