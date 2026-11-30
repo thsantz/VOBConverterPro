@@ -914,6 +914,10 @@ private fun VobConverterApp() {
                                             status = result.message
                                         } else {
                                             result.outputFile?.delete()
+                                            if (result.message.contains("sessão de IA foi encerrada", ignoreCase = true)) {
+                                                aiModelLoaded = false
+                                                ncnnStatus = "A sessão NCNN/Vulkan foi encerrada após falta de memória. Carregue o modelo novamente antes de tentar outra prévia."
+                                            }
                                             status = "Não foi possível gerar a prévia com IA: " + result.message
                                         }
                                     }
