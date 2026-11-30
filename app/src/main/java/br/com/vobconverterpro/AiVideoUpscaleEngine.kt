@@ -516,12 +516,17 @@ object AiVideoUpscaleEngine {
             recordStage("CANCELAMENTO", cancel.message.orEmpty())
             return ConversionResult(false, null, "Upscale por IA cancelado.", diagnostics = diagnosticLog.toString().takeLast(30000))
         } catch (memory: OutOfMemoryError) {
+            // Release the native model as well as Java-side temporary files.
+            runCatching { AiUpscaleNative.shutdownUpscale() }
             output.delete()
             cleanup()
             return ConversionResult(
                 false, null,
-                "Memória insuficiente durante o upscale. Reduza a escala, use uma resolução de saída menor ou feche outros aplicativos.",
-                diagnostics = diagnosticLog.appendLine("\n=== OUT OF MEMORY ===").appendLine(memory.stackTraceToString().takeLast(5000)).toString().takeLast(30000)
+                "Memória insuficiente durante o upscale. A sessão de IA foi encerrada para liberar memória. Reduza a escala, use uma resolução menor ou feche outros aplicativos.",
+                diagnostics = diagnosticLog.appendLine("\n=== OUT OF MEMORY ===")
+                    .appendLine("Tipo: " + memory.javaClass.name)
+                    .appendLine("A sessão NCNN/Vulkan foi encerrada; reinicialize o modelo antes de tentar novamente.")
+                    .toString().takeLast(30000)
             )
         } catch (error: Exception) {
             output.delete()

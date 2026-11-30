@@ -48,7 +48,14 @@ object AiUpscaleNative {
      */
     fun upscaleRgbFrame(rgb: ByteArray, width: Int, height: Int): ByteArray? {
         if (!libraryLoaded) return null
-        return runCatching { nativeUpscaleRgb(rgb, width, height) }.getOrNull()
+        return try {
+            nativeUpscaleRgb(rgb, width, height)
+        } catch (memory: OutOfMemoryError) {
+            // Preserve heap exhaustion so the video engine can release NCNN/Vulkan.
+            throw memory
+        } catch (_: Exception) {
+            null
+        }
     }
 
     fun currentScale(): Int = activeScale
