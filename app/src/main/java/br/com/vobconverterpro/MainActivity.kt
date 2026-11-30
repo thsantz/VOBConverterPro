@@ -74,6 +74,7 @@ private fun VobConverterApp() {
     var colorModeExpanded by remember { mutableStateOf(false) }
     var fpsMode by remember { mutableStateOf(FpsMode.AUTO_DETECT) }
     var aiUpscale by remember { mutableStateOf(false) }
+    var simpleCleanup by remember { mutableStateOf(false) }
     var upscaleFactor by remember { mutableStateOf("4x") }
     var aiModelProfile by remember { mutableStateOf("GENERAL") }
     var aiEnhancementProfile by remember { mutableStateOf("BALANCED") }
@@ -600,7 +601,22 @@ private fun VobConverterApp() {
                 Text("UPSCALE POR IA", style = MaterialTheme.typography.titleMedium)
                 Card {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("PERFIL DE RESTAURAÇÃO", style = MaterialTheme.typography.labelLarge)
+                        Text("MODO DE PROCESSAMENTO", style = MaterialTheme.typography.labelLarge)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = !aiUpscale && !simpleCleanup, onClick = { aiUpscale = false; simpleCleanup = false }, enabled = !converting)
+                            Column(Modifier.weight(1f)) {
+                                Text("Conversão normal")
+                                Text("Sem restauração adicional", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = simpleCleanup, onClick = { simpleCleanup = true; aiUpscale = false }, enabled = !converting)
+                            Column(Modifier.weight(1f)) {
+                                Text("Limpeza simples • sem IA")
+                                Text("Reduz ruído e blocos de compressão, mantendo a resolução original. Não baixa modelos e não usa Vulkan.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                            }
+                        }
+                        Text("PERFIL DE RESTAURAÇÃO IA", style = MaterialTheme.typography.labelLarge)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             RadioButton(selected = aiModelProfile == "GENERAL", onClick = { aiModelProfile = "GENERAL" }, enabled = !loadingAiModel && !aiModelLoaded)
                             Column(Modifier.weight(1f)) {
@@ -669,6 +685,7 @@ private fun VobConverterApp() {
                                 enabled = !loadingAiModel && !testingAiInference && !converting,
                                 onCheckedChange = { enabled ->
                                     aiUpscale = enabled
+                                    if (enabled) simpleCleanup = false
                                     if (!enabled && aiModelLoaded) {
                                         aiModelLoaded = false
                                         scope.launch(Dispatchers.IO) { AiUpscaleNative.shutdownUpscale() }
@@ -908,6 +925,7 @@ private fun VobConverterApp() {
                                                                                             outputFormat = outputFormat,
                                                                                             videoCodec = videoCodec,
                                                                                             audioCodec = audioCodec,
+                                                                             simpleCleanup = simpleCleanup,
                                                                                             enhancementProfile = aiEnhancementProfile,
                                                                                             onProgress = { processed, total, fps ->
                                                                                                 scope.launch {
@@ -1033,7 +1051,8 @@ private fun VobConverterApp() {
                                         audioBitrate, if (autoCropEnabled && aspectMode == "AUTO") detectedCrop else null,
                                         rateControl, colorMode, aspectMode, manualCrop,
                                         outputWidth.toIntOrNull() ?: 0, outputHeight.toIntOrNull() ?: 0, outputAspect,
-                                        outputFormat = outputFormat, videoCodec = videoCodec, audioCodec = audioCodec
+                                        outputFormat = outputFormat, videoCodec = videoCodec, audioCodec = audioCodec,
+                                        simpleCleanup = simpleCleanup
                                     ) { processed, total, fps ->
                                         scope.launch {
                                             processedMs = processed
@@ -1134,6 +1153,7 @@ private fun VobConverterApp() {
                                     "Bitrate de áudio: $audioBitrate kbps",
                                     "Faixa de áudio: ${selectedAudioIndex ?: "automática"}",
                                     "Perfil IA: ${if (aiModelProfile == "GENERAL") "Geral" else "Anime"} • Escala: $upscaleFactor • IA ativada: $aiUpscale",
+                                    "Limpeza simples sem IA: $simpleCleanup",
                                     "Modelo IA carregado: $aiModelLoaded",
                                     "FPS / entrelaçamento: ${fpsMode.name}",
                                     "Matriz de cor: $colorMode",

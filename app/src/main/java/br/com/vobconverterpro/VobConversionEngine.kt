@@ -253,6 +253,7 @@ object VobConversionEngine {
         outputFormat: String = "MP4",
         videoCodec: String = "H264",
         audioCodec: String = "AAC",
+        simpleCleanup: Boolean = false,
         previewDurationSeconds: Int = 0,
         previewStartSeconds: Int = 0,
         onProgress: (processedMs: Long, totalMs: Long, fps: Double) -> Unit = { _, _, _ -> }
@@ -308,6 +309,7 @@ object VobConversionEngine {
                 Regex("""^\s*[VAS.]{6}\s+${Regex.escape(candidate)}(?:\s|$)""").containsMatchIn(line)
             } }
             diagnosticLog.appendLine("=== CODECS SELECIONADOS ===")
+                .appendLine("Limpeza simples: ${if (simpleCleanup) "ativada (hqdn3d leve)" else "desativada"}")
                 .appendLine("Vídeo: $normalizedVideoCodec • encoders: ${availableEncoders.joinToString().ifBlank { "nenhum" }}")
                 .appendLine("Áudio: $normalizedAudioCodec • encoder: $audioEncoder")
             if (availableEncoders.isEmpty()) {
@@ -326,6 +328,10 @@ object VobConversionEngine {
                     mediaInfo)
             }
             val filters = mutableListOf<String>()
+            if (simpleCleanup) {
+                filters.add(SimpleVideoCleanup.filter())
+                diagnosticLog.appendLine("Limpeza simples ativada: redução leve de ruído e artefatos de compressão via FFmpeg; resolução preservada quando nenhuma saída personalizada foi solicitada.")
+            }
             val finalOutputWidth = if (aspectMode == "OUTPUT_848_480") 848 else outputWidth
             val finalOutputHeight = if (aspectMode == "OUTPUT_848_480") 480 else outputHeight
             if (mode == "AUTO_DETECT") {
