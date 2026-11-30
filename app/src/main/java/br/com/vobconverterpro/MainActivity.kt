@@ -156,6 +156,18 @@ private fun VobConverterApp() {
                 }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "VOB ${index + 1}"
                 Triple(uri, name, Regex("""^VTS_(\d{2})_(\d+)\.VOB$""", RegexOption.IGNORE_CASE).matchEntire(name))
             }
+            val selectionError = validateVideoInputSelection(namedUris.map { it.second })
+            if (selectionError != null) {
+                sources = emptyList()
+                sourceName = "Nenhum arquivo selecionado"
+                sequenceNotice = ""
+                sequenceWarning = null
+                mediaInfo = ""
+                audioTracks = emptyList()
+                selectedAudioIndex = null
+                status = selectionError
+                return@rememberLauncherForActivityResult
+            }
             val recognized = namedUris.filter { it.third != null }
             var orderedUris = uris
             sequenceNotice = ""

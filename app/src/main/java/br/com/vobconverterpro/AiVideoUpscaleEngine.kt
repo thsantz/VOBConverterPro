@@ -89,6 +89,17 @@ object AiVideoUpscaleEngine {
                 .appendLine("Prévia: ${previewDurationSeconds}s a partir de ${previewStartSeconds}s")
                 .appendLine("Lote: ${CHUNK_FRAMES} quadros • Limite: ${MAX_OUTPUT_PIXELS} pixels")
             require(uris.isNotEmpty()) { "Selecione pelo menos um arquivo de vídeo." }
+            if (uris.size > 1) {
+                val inputNames = uris.map { uri ->
+                    runCatching {
+                        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                            ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+                    }.getOrNull() ?: uri.lastPathSegment.orEmpty()
+                }
+                require(validateVideoInputSelection(inputNames) == null) {
+                    "A ampliação por IA aceita um único MP4/MKV/MOV por vez. Para juntar partes, selecione somente os VOBs do mesmo título."
+                }
+            }
             require(scale in 2..4 && videoBitrateKbps in 500..40000 && audioBitrateKbps in 64..448) {
                 "Escala ou bitrate inválido."
             }
