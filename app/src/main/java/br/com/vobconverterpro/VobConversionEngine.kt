@@ -427,13 +427,23 @@ object VobConversionEngine {
                 else -> null
             }
             if (targetRatio != null && targetRatio.isFinite() && targetRatio > 0.0) {
-                val sarMatch = Regex("""SAR\s+(\d+):(\d+)""").find(videoLine)
+                val sarMatch = Regex("""SAR\\s+(\\d+):(\\d+)""").find(videoLine)
                 val sar = if (sarMatch != null) {
                     sarMatch.groupValues[1].toDouble() / sarMatch.groupValues[2].toDouble()
                 } else 1.0
-                val ratioText = String.format(java.util.Locale.US, "%.8f", targetRatio)
-                val sarText = String.format(java.util.Locale.US, "%.8f", sar)
-                filters.add("crop=w='trunc(if(gt(iw*${sarText}/ih,${ratioText}),ih*${ratioText}/${sarText},iw)/2)*2':h='trunc(if(gt(iw*${sarText}/ih,${ratioText}),ih,iw*${sarText}/${ratioText})/2)*2':x='trunc((iw-ow)/4)*2':y='trunc((ih-oh)/4)*2'")
+                val sourceSizeForCrop = Regex("""(\\d{3,5})x(\\d{3,5})""").find(videoLine)
+                    ?: error("Não foi possível identificar a resolução da fonte para calcular o recorte.")
+                var cropWidth = sourceSizeForCrop.groupValues[1].toInt()
+                var cropHeight = sourceSizeForCrop.groupValues[2].toInt()
+                if (selectedCrop != null) {
+                    val cropParts = selectedCrop.split(':').mapNotNull { it.toIntOrNull() }
+                    if (cropParts.size == 4) {
+                        cropWidth = cropParts[0]
+                        cropHeight = cropParts[1]
+                    }
+                }
+                val aspectCrop = AspectCrop.calculate(cropWidth, cropHeight, sar, targetRatio)
+                if (aspectCrop != null) filters.add("crop=$aspectCrop")
                 mediaInfo += " • Formato de tela de saída $outputAspect"
             }
             if (finalOutputWidth > 0 || finalOutputHeight > 0) {
