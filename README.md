@@ -67,16 +67,24 @@ O processamento executa inferência em 4x e pode reduzir a imagem para a escala 
 - O suporte Vulkan depende do driver e da implementação do fabricante. Ter uma GPU Adreno não garante que todos os modelos ou tamanhos de quadro funcionem sem ajustes.
 - A IA é experimental e precisa de testes visuais e de desempenho em aparelhos reais. Não é uma implementação equivalente ao Topaz Video AI.
 
-## Modelos de IA: instalação e validação
+## Modelos de IA: download e integridade
 
-Os modelos são baixados para o armazenamento privado do aplicativo. O instalador:
-- aceita downloads com tamanho HTTP conhecido ou desconhecido;
-- aplica limites máximos de tamanho durante a transferência;
-- verifica espaço livre, arquivo não vazio e integridade básica do par NCNN;
-- usa arquivo temporário e substituição após a transferência;
-- tenta novamente em falhas transitórias de rede.
+Os modelos são baixados para o armazenamento privado do aplicativo a partir de uma revisão fixada do repositório espelho `edgetools/realesrgan`. Antes de instalar, o app verifica o tamanho esperado e o hash SHA-256 dos arquivos:
 
-A validação do arquivo `.param` é estrutural, não uma verificação criptográfica de origem. O carregamento pelo NCNN é a validação final do modelo. Ainda é recomendável adicionar hashes SHA-256 oficiais/versionados para cada modelo, assim que as referências confiáveis forem fixadas.
+- Real-ESRGAN x4plus: `realesrgan-x4plus.param` e `realesrgan-x4plus.bin`.
+- AnimeVideo-v3 x4: `realesr-animevideov3-x4.param` e `realesr-animevideov3-x4.bin`.
+
+A transferência aceita respostas HTTP com tamanho conhecido ou desconhecido, aplica limites durante o download e só promove os arquivos temporários após conferir tamanho e SHA-256. O arquivo `.param` também passa por validação estrutural NCNN.
+
+**Nota de confiança:** os hashes estão associados aos arquivos e metadados publicados na revisão fixada do espelho compatível. Eles detectam downloads corrompidos ou arquivos diferentes dos esperados, mas não são uma assinatura digital oficial do fabricante do modelo.
+
+## Arquivos temporários e recuperação
+
+- Ao iniciar uma nova conversão IA, o app remove workspaces `ai_video_*` com mais de 24 horas.
+- Arquivos de saída temporários `ai_upscaled_*` com mais de 72 horas também podem ser removidos.
+- Workspaces recentes, arquivos não relacionados e saídas recentes são preservados.
+- Em falhas de inferência Vulkan, o motor tenta novamente com tiles progressivamente menores, até o limite mínimo configurado.
+- A limpeza é limitada aos nomes e extensões usados pelo próprio app dentro do cache privado.
 
 ## Diagnóstico e limitações conhecidas
 
@@ -84,7 +92,6 @@ A validação do arquivo `.param` é estrutural, não uma verificação criptogr
 - A compatibilidade de encoders FFmpeg varia por aparelho e por combinação de contêiner.
 - O processamento IA Vulkan precisa ser validado em diferentes drivers, temperaturas e tamanhos de vídeo.
 - A instalação dos modelos depende de rede e espaço livre suficiente.
-- A validação atual do modelo não substitui checksum oficial.
 - Legendas bitmap de DVD ainda precisam de uma estratégia dedicada de extração/conversão.
 - A interface e o processamento devem ser testados em celular, tablet, modo paisagem, retrato, tela dividida e retomada após interrupção.
 
@@ -101,12 +108,11 @@ Abra o projeto no Android Studio ou execute o workflow do GitHub Actions. O work
 ## Próximos passos prioritários
 
 1. Testes reais no Galaxy S23 e no Redmi Pad Pro, em retrato e paisagem.
-2. Fixar hashes SHA-256 oficiais dos modelos e versões das fontes de download.
-3. Testar codecs e contêineres em matriz de compatibilidade por aparelho.
-4. Medir memória, temperatura, FPS e duração em vídeos curtos e longos.
-5. Reforçar limpeza e recuperação de arquivos temporários após cancelamento ou encerramento inesperado.
-6. Melhorar o fluxo de prévia IA e comparação antes/depois.
-7. Documentar resultados dos testes físicos e publicar uma versão assinada para distribuição.
+2. Testar codecs e contêineres em matriz de compatibilidade por aparelho.
+3. Medir memória, temperatura, FPS e duração em vídeos curtos e longos.
+4. Validar downloads dos modelos e inferência IA em aparelhos físicos.
+5. Melhorar o fluxo de prévia IA e comparação antes/depois.
+6. Documentar resultados dos testes físicos e publicar uma versão assinada para distribuição.
 
 ## Dependências principais
 
