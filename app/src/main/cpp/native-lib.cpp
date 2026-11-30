@@ -284,7 +284,7 @@ Java_br_com_vobconverterpro_AiUpscaleNative_nativeLastError(
     std::lock_guard<std::mutex> lock(g_upscaleMutex);
     std::string status = g_upscaleError;
     if (!g_upscaleRecovery.empty()) {
-        if (!status.empty()) status += "\\n";
+        if (!status.empty()) status += "\n";
         status += g_upscaleRecovery;
     }
     return env->NewStringUTF(status.c_str());
