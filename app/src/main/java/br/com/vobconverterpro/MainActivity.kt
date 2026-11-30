@@ -537,14 +537,14 @@ private fun VobConverterApp() {
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text("Aplicar recorte automático")
-                                Text("Remove as barras pretas detectadas antes da codificação.",
+                                Text("Aplicar recortes")
+                                Text("Ativa/desativa o recorte automático, o formato de tela por corte e o recorte manual. Desativado preserva todo o quadro.",
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                             }
                             Switch(
                                 checked = autoCropEnabled,
                                 onCheckedChange = { autoCropEnabled = it },
-                                enabled = detectedCrop != null && aspectMode == "AUTO"
+                                enabled = sources.isNotEmpty() && !converting && !previewLoading
                             )
                         }
                         if (videoInspection.isNotBlank()) {
@@ -939,6 +939,7 @@ private fun VobConverterApp() {
                                                                                             audioStreamIndex = selectedAudioIndex,
                                                                                             manualCrop = manualCrop,
                                                                                             detectedCrop = if (autoCropEnabled && aspectMode == "AUTO") detectedCrop else null,
+                                                                                            cropEnabled = autoCropEnabled,
                                                                                             aspectMode = aspectMode,
                                                                                             colorMode = colorMode,
                                                                                             fpsMode = fpsMode.name,
@@ -1076,6 +1077,7 @@ private fun VobConverterApp() {
                                         rateControl, colorMode, aspectMode, manualCrop,
                                         outputWidth.toIntOrNull() ?: 0, outputHeight.toIntOrNull() ?: 0, outputAspect,
                                         outputFormat = outputFormat, videoCodec = videoCodec, audioCodec = audioCodec,
+                                        cropEnabled = autoCropEnabled,
                                         simpleCleanup = simpleCleanup,
                                          simpleCleanupLevel = simpleCleanupLevel
                                     ) { processed, total, fps ->
@@ -1110,7 +1112,7 @@ private fun VobConverterApp() {
                                             "Recorte manual: ${manualCrop ?: "não"}",
                                             "Formato de saída: $outputAspect",
                                             "Resolução solicitada: ${outputWidth.ifBlank { "automática" }}×${outputHeight.ifBlank { "automática" }}",
-                                            "Detecção automática de letterbox: $autoCropEnabled"
+                                            "Aplicar recortes: $autoCropEnabled"
                                         ).joinToString("\\n")
                                     )
                                 } else ""
@@ -1184,7 +1186,7 @@ private fun VobConverterApp() {
                                     "Matriz de cor: $colorMode",
                                     "Aspecto: $aspectMode • Saída: $outputAspect",
                                     "Resolução solicitada: ${outputWidth.ifBlank { "automática" }}×${outputHeight.ifBlank { "automática" }}",
-                                    "Letterbox automático: $autoCropEnabled • Corte detectado: ${detectedCrop ?: "não identificado"}",
+                                    "Recortes ativados: $autoCropEnabled • Corte detectado: ${detectedCrop ?: "não identificado"}",
                                     "Recorte manual: ${manualCrop ?: "não"}",
                                     "Prévia iniciada em: ${previewStartInput.ifBlank { "0" }} s",
                                     "Progresso registrado: $processedMs / $totalMs",

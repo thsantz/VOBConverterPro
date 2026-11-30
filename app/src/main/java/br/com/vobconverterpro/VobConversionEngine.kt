@@ -253,6 +253,7 @@ object VobConversionEngine {
         outputFormat: String = "MP4",
         videoCodec: String = "H264",
         audioCodec: String = "AAC",
+        cropEnabled: Boolean = true,
         simpleCleanup: Boolean = false,
         simpleCleanupLevel: String = SimpleVideoCleanup.BALANCED,
         previewDurationSeconds: Int = 0,
@@ -405,7 +406,7 @@ object VobConversionEngine {
                 // Keep the source frame rate; send_field would double 29.97i to 59.94p.
                 "DEINTERLACE" -> filters.add("bwdif=mode=send_frame:parity=auto:deint=all")
             }
-            val selectedCrop = when {
+            val selectedCrop = if (!cropEnabled) null else when {
                 !manualCrop.isNullOrBlank() && Regex("""^\d+:\d+:\d+:\d+$""").matches(manualCrop) -> manualCrop
                 aspectMode == "CROP_16_9" || aspectMode == "OUTPUT_848_480" ->
                     "iw:trunc(ih*0.75/2)*2:(iw-ow)/2:(ih-oh)/2"
@@ -426,7 +427,7 @@ object VobConversionEngine {
                 "CUSTOM" -> if (finalOutputWidth > 0 && finalOutputHeight > 0) finalOutputWidth.toDouble() / finalOutputHeight else null
                 else -> null
             }
-            if (targetRatio != null && targetRatio.isFinite() && targetRatio > 0.0) {
+            if (cropEnabled && targetRatio != null && targetRatio.isFinite() && targetRatio > 0.0) {
                 val sarMatch = Regex("""SAR\\s+(\\d+):(\\d+)""").find(videoLine)
                 val sar = if (sarMatch != null) {
                     sarMatch.groupValues[1].toDouble() / sarMatch.groupValues[2].toDouble()
@@ -458,7 +459,12 @@ object VobConversionEngine {
                         "A resolução escolhida não corresponde ao formato de tela selecionado."
                     }
                 }
-                filters.add("scale=$finalOutputWidth:$finalOutputHeight:flags=lanczos")
+                if (!cropEnabled && targetRatio != null) {
+                    filters.add("scale=$finalOutputWidth:$finalOutputHeight:force_original_aspect_ratio=decrease:flags=lanczos")
+                    filters.add("pad=$finalOutputWidth:$finalOutputHeight:(ow-iw)/2:(oh-ih)/2:color=black")
+                } else {
+                    filters.add("scale=$finalOutputWidth:$finalOutputHeight:flags=lanczos")
+                }
                 filters.add(if (aspectMode == "OUTPUT_848_480") "setsar=160/159" else "setsar=1")
                 mediaInfo += " • Resolução de saída ${finalOutputWidth}×${finalOutputHeight}"
             }
