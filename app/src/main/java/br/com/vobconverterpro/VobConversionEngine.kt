@@ -293,6 +293,10 @@ object VobConversionEngine {
             diagnosticLog.appendLine("=== VERSÃO DO FFMPEG ===").appendLine(ffmpegVersion.take(2500))
             val encoderList = FFmpegKit.execute("-hide_banner -encoders").allLogsAsString.orEmpty()
             diagnosticLog.appendLine("=== LISTA DE ENCODERS (TRECHO) ===").appendLine(encoderList.take(5000))
+            val filterList = FFmpegKit.execute("-hide_banner -filters").allLogsAsString.orEmpty()
+            val availableFilters = SimpleVideoCleanup.availableFilterNames(filterList)
+            diagnosticLog.appendLine("=== FILTROS DISPONÍVEIS ===")
+                .appendLine(availableFilters.sorted().joinToString().ifBlank { "Nenhum filtro reconhecido na listagem." })
             val normalizedVideoCodec = videoCodec.uppercase(java.util.Locale.ROOT)
             val normalizedAudioCodec = audioCodec.uppercase(java.util.Locale.ROOT)
             val videoCandidates = CodecProfiles.videoEncoders(normalizedVideoCodec)
@@ -331,9 +335,16 @@ object VobConversionEngine {
                     mediaInfo)
             }
             val filters = mutableListOf<String>()
+            var cleanupNotice = ""
             if (simpleCleanup) {
-                filters.add(SimpleVideoCleanup.filter(simpleCleanupLevel))
-                diagnosticLog.appendLine("Limpeza simples " + SimpleVideoCleanup.label(simpleCleanupLevel) + " ativada: redução de ruído via FFmpeg; não amplia a imagem por si só.")
+                val cleanupFilter = SimpleVideoCleanup.resolveFilter(simpleCleanupLevel, availableFilters)
+                if (cleanupFilter != null) {
+                    filters.add(cleanupFilter)
+                    diagnosticLog.appendLine("Limpeza simples " + SimpleVideoCleanup.label(simpleCleanupLevel) + " ativada: filtro hqdn3d disponível; não amplia a imagem por si só.")
+                } else {
+                    cleanupNotice = " A limpeza simples foi ignorada porque esta compilação do FFmpeg não inclui o filtro hqdn3d; a conversão foi executada sem esse efeito."
+                    diagnosticLog.appendLine("AVISO: limpeza simples solicitada, mas hqdn3d não está disponível nesta compilação. Conversão seguirá sem o filtro para evitar falha.")
+                }
             }
             val finalOutputWidth = if (aspectMode == "OUTPUT_848_480") 848 else outputWidth
             val finalOutputHeight = if (aspectMode == "OUTPUT_848_480") 480 else outputHeight
@@ -527,8 +538,8 @@ object VobConversionEngine {
                     }
                     input.delete()
                     return ConversionResult(true, output,
-                        if (previewDurationSeconds > 0) "Prévia de até $previewDurationSeconds segundos gerada e validada usando $encoder."
-                        else "Conversão concluída e validada usando $encoder. ${inputUris.size} arquivo(s) processado(s).",
+                        (if (previewDurationSeconds > 0) "Prévia de até $previewDurationSeconds segundos gerada e validada usando $encoder."
+                        else "Conversão concluída e validada usando $encoder. ${inputUris.size} arquivo(s) processado(s).") + cleanupNotice,
                         mediaInfo + " • Verificação final: $normalizedFormat com vídeo $normalizedVideoCodec" +
                             if (outputProbe.contains("Audio:")) " e áudio $normalizedAudioCodec presente." else "; sem faixa de áudio.")
                 }

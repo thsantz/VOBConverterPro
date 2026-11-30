@@ -15,6 +15,17 @@ internal object SimpleVideoCleanup {
         else -> throw IllegalArgumentException("Nível de limpeza simples inválido: $level")
     }
 
+    /** Parse FFmpeg's -filters table (three capability flags followed by filter name). */
+    fun availableFilterNames(output: String): Set<String> {
+        val pattern = Regex("""^\s*[TSC.]{3}\s+([A-Za-z0-9_]+)\s""")
+        return output.lineSequence().mapNotNull { pattern.find(it)?.groupValues?.get(1) }
+            .toSet()
+    }
+
+    /** Return null when this FFmpeg build lacks hqdn3d; callers must continue without it. */
+    fun resolveFilter(level: String, availableFilters: Set<String>): String? =
+        if ("hqdn3d" in availableFilters) filter(level) else null
+
     fun label(level: String): String = when (level.uppercase(java.util.Locale.ROOT)) {
         LIGHT -> "Leve"
         BALANCED -> "Equilibrada"
