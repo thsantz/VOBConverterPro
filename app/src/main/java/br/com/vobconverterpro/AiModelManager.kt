@@ -233,8 +233,8 @@ object AiModelManager {
 
     private fun isValidPair(param: File, weights: File): Boolean {
         if (!param.isFile || !weights.isFile || param.length() < 32L || weights.length() < 1024L) return false
-        val header = runCatching { param.readText().take(128) }.getOrNull() ?: return false
-        return header.contains("7767517")
+        val content = runCatching { param.readText() }.getOrNull() ?: return false
+        return isValidNcnnParamText(content)
     }
 
     private fun extractModelPair(source: InputStream, destination: File, modelBase: String, depth: Int = 0): Boolean {
@@ -298,4 +298,24 @@ object AiModelManager {
         }
         return output.toByteArray()
     }
+}
+
+
+/**
+ * Validates the NCNN param header and declared layer count before a model is
+ * handed to the native loader. This catches HTML/error pages and truncated
+ * downloads that happen to be non-empty.
+ */
+internal fun isValidNcnnParamText(content: String): Boolean {
+    val lines = content.lineSequence()
+        .map { it.trim() }
+        .filter { it.isNotEmpty() && !it.startsWith("#") }
+        .toList()
+    if (lines.size < 3 || lines[0] != "7767517") return false
+    val counts = lines[1].split(Regex("\\s+"))
+    if (counts.size != 2) return false
+    val layerCount = counts[0].toIntOrNull() ?: return false
+    val blobCount = counts[1].toIntOrNull() ?: return false
+    if (layerCount !in 1..10_000 || blobCount !in layerCount..20_000) return false
+    return lines.size - 2 >= layerCount
 }
