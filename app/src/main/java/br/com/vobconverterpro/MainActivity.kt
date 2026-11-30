@@ -75,6 +75,8 @@ private fun VobConverterApp() {
     var fpsMode by remember { mutableStateOf(FpsMode.AUTO_DETECT) }
     var aiUpscale by remember { mutableStateOf(false) }
     var simpleCleanup by remember { mutableStateOf(false) }
+    var simpleCleanupLevel by remember { mutableStateOf(SimpleVideoCleanup.BALANCED) }
+    var simpleCleanupLevelExpanded by remember { mutableStateOf(false) }
     var upscaleFactor by remember { mutableStateOf("4x") }
     var aiModelProfile by remember { mutableStateOf("GENERAL") }
     var aiEnhancementProfile by remember { mutableStateOf("BALANCED") }
@@ -616,6 +618,27 @@ private fun VobConverterApp() {
                                 Text("Reduz ruído e blocos de compressão, mantendo a resolução original. Não baixa modelos e não usa Vulkan.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                             }
                         }
+                        if (simpleCleanup) {
+                            ExposedDropdownMenuBox(expanded = simpleCleanupLevelExpanded, onExpandedChange = { simpleCleanupLevelExpanded = it }) {
+                                OutlinedTextField(
+                                    value = SimpleVideoCleanup.label(simpleCleanupLevel),
+                                    onValueChange = {},
+                                    readOnly = true,
+                                    label = { Text("Intensidade da limpeza") },
+                                    supportingText = { Text(SimpleVideoCleanup.description(simpleCleanupLevel)) },
+                                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(simpleCleanupLevelExpanded) },
+                                    modifier = Modifier.menuAnchor().fillMaxWidth()
+                                )
+                                ExposedDropdownMenu(expanded = simpleCleanupLevelExpanded, onDismissRequest = { simpleCleanupLevelExpanded = false }) {
+                                    listOf(SimpleVideoCleanup.LIGHT, SimpleVideoCleanup.BALANCED, SimpleVideoCleanup.STRONG).forEach { level ->
+                                        DropdownMenuItem(text = { Text(SimpleVideoCleanup.label(level)) }, onClick = {
+                                            simpleCleanupLevel = level
+                                            simpleCleanupLevelExpanded = false
+                                        })
+                                    }
+                                }
+                            }
+                        }
                         Text("PERFIL DE RESTAURAÇÃO IA", style = MaterialTheme.typography.labelLarge)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             RadioButton(selected = aiModelProfile == "GENERAL", onClick = { aiModelProfile = "GENERAL" }, enabled = !loadingAiModel && !aiModelLoaded)
@@ -982,6 +1005,7 @@ private fun VobConverterApp() {
                                                                             videoCodec = videoCodec,
                                                                             audioCodec = audioCodec,
                                                                              simpleCleanup = simpleCleanup,
+                                                                             simpleCleanupLevel = simpleCleanupLevel,
                                                                                                                                                         onProgress = { processed, total, fps ->
                                                                                 scope.launch {
                                                                                     processedMs = processed
@@ -1052,7 +1076,8 @@ private fun VobConverterApp() {
                                         rateControl, colorMode, aspectMode, manualCrop,
                                         outputWidth.toIntOrNull() ?: 0, outputHeight.toIntOrNull() ?: 0, outputAspect,
                                         outputFormat = outputFormat, videoCodec = videoCodec, audioCodec = audioCodec,
-                                        simpleCleanup = simpleCleanup
+                                        simpleCleanup = simpleCleanup,
+                                         simpleCleanupLevel = simpleCleanupLevel
                                     ) { processed, total, fps ->
                                         scope.launch {
                                             processedMs = processed
@@ -1153,7 +1178,7 @@ private fun VobConverterApp() {
                                     "Bitrate de áudio: $audioBitrate kbps",
                                     "Faixa de áudio: ${selectedAudioIndex ?: "automática"}",
                                     "Perfil IA: ${if (aiModelProfile == "GENERAL") "Geral" else "Anime"} • Escala: $upscaleFactor • IA ativada: $aiUpscale",
-                                    "Limpeza simples sem IA: $simpleCleanup",
+                                    "Limpeza simples sem IA: $simpleCleanup • intensidade: ${SimpleVideoCleanup.label(simpleCleanupLevel)}",
                                     "Modelo IA carregado: $aiModelLoaded",
                                     "FPS / entrelaçamento: ${fpsMode.name}",
                                     "Matriz de cor: $colorMode",

@@ -254,6 +254,7 @@ object VobConversionEngine {
         videoCodec: String = "H264",
         audioCodec: String = "AAC",
         simpleCleanup: Boolean = false,
+        simpleCleanupLevel: String = SimpleVideoCleanup.BALANCED,
         previewDurationSeconds: Int = 0,
         previewStartSeconds: Int = 0,
         onProgress: (processedMs: Long, totalMs: Long, fps: Double) -> Unit = { _, _, _ -> }
@@ -309,7 +310,7 @@ object VobConversionEngine {
                 Regex("""^\s*[VAS.]{6}\s+${Regex.escape(candidate)}(?:\s|$)""").containsMatchIn(line)
             } }
             diagnosticLog.appendLine("=== CODECS SELECIONADOS ===")
-                .appendLine("Limpeza simples: ${if (simpleCleanup) "ativada (hqdn3d leve)" else "desativada"}")
+                .appendLine("Limpeza simples: " + if (simpleCleanup) "${SimpleVideoCleanup.label(simpleCleanupLevel)} (${SimpleVideoCleanup.filter(simpleCleanupLevel)})" else "desativada")
                 .appendLine("Vídeo: $normalizedVideoCodec • encoders: ${availableEncoders.joinToString().ifBlank { "nenhum" }}")
                 .appendLine("Áudio: $normalizedAudioCodec • encoder: $audioEncoder")
             if (availableEncoders.isEmpty()) {
@@ -329,8 +330,8 @@ object VobConversionEngine {
             }
             val filters = mutableListOf<String>()
             if (simpleCleanup) {
-                filters.add(SimpleVideoCleanup.filter())
-                diagnosticLog.appendLine("Limpeza simples ativada: redução leve de ruído e artefatos de compressão via FFmpeg; resolução preservada quando nenhuma saída personalizada foi solicitada.")
+                filters.add(SimpleVideoCleanup.filter(simpleCleanupLevel))
+                diagnosticLog.appendLine("Limpeza simples " + SimpleVideoCleanup.label(simpleCleanupLevel) + " ativada: redução de ruído via FFmpeg; não amplia a imagem por si só.")
             }
             val finalOutputWidth = if (aspectMode == "OUTPUT_848_480") 848 else outputWidth
             val finalOutputHeight = if (aspectMode == "OUTPUT_848_480") 480 else outputHeight
