@@ -11,8 +11,18 @@ class CodecProfilesTest {
     }
     @Test fun exposesAudioEncoders() {
         assertEquals("aac", CodecProfiles.audioEncoder("AAC"))
+        assertEquals(listOf("aac", "aac_mediacodec", "libfdk_aac"), CodecProfiles.audioEncoderCandidates("AAC"))
         assertEquals("libopus", CodecProfiles.audioEncoder("OPUS"))
         assertEquals("flac", CodecProfiles.audioEncoder("FLAC"))
+    }
+    @Test fun parsesEncoderFlagsAndSelectsAacFallback() {
+        val output = """
+            Encoders:
+             V..... h264_mediacodec Android MediaCodec H.264 encoder
+             A..... aac_mediacodec Android MediaCodec AAC encoder
+        """.trimIndent()
+        assertEquals(setOf("h264_mediacodec", "aac_mediacodec"), CodecProfiles.availableEncoderNames(output))
+        assertEquals("aac_mediacodec", CodecProfiles.selectAudioEncoder("AAC", output))
     }
     @Test fun restrictsContainers() {
         assertTrue(CodecProfiles.isCompatible("MKV", "VP9", "OPUS"))

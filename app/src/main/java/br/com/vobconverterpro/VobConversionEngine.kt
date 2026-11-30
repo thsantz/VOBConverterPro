@@ -295,24 +295,25 @@ object VobConversionEngine {
             val normalizedVideoCodec = videoCodec.uppercase(java.util.Locale.ROOT)
             val normalizedAudioCodec = audioCodec.uppercase(java.util.Locale.ROOT)
             val videoCandidates = CodecProfiles.videoEncoders(normalizedVideoCodec)
-            val audioEncoder = CodecProfiles.audioEncoder(normalizedAudioCodec)
-            require(videoCandidates.isNotEmpty() && audioEncoder != null) { "Codec de vídeo ou áudio não reconhecido." }
-            val audioEncoderAvailable = encoderList.lineSequence().any { line ->
-                Regex("""^\s*[VAS.]{6}\s+${Regex.escape(audioEncoder)}(?:\s|$)""").containsMatchIn(line)
+            val audioEncoder = CodecProfiles.selectAudioEncoder(normalizedAudioCodec, encoderList)
+            require(videoCandidates.isNotEmpty() && CodecProfiles.audioEncoderCandidates(normalizedAudioCodec).isNotEmpty()) {
+                "Codec de vídeo ou áudio não reconhecido."
             }
-            require(audioEncoderAvailable) {
-                "O encoder de áudio $normalizedAudioCodec não está disponível nesta compilação do FFmpeg. Escolha outro codec."
+            require(audioEncoder != null) {
+                "Nenhum encoder disponível para $normalizedAudioCodec. Procurados: " +
+                    CodecProfiles.audioEncoderCandidates(normalizedAudioCodec).joinToString() +
+                    ". Confira o diagnóstico da lista de encoders do FFmpeg."
             }
             require(CodecProfiles.isCompatible(normalizedFormat, normalizedVideoCodec, normalizedAudioCodec)) {
                 "$normalizedVideoCodec + $normalizedAudioCodec não é uma combinação recomendada para $normalizedFormat. Use MKV para maior compatibilidade."
             }
-            val availableEncoders = videoCandidates.filter { candidate -> encoderList.lineSequence().any { line ->
-                Regex("""^\s*[VAS.]{6}\s+${Regex.escape(candidate)}(?:\s|$)""").containsMatchIn(line)
-            } }
+            val detectedEncoders = CodecProfiles.availableEncoderNames(encoderList)
+            val availableEncoders = videoCandidates.filter { it in detectedEncoders }
             diagnosticLog.appendLine("=== CODECS SELECIONADOS ===")
                 .appendLine("Limpeza simples: " + if (simpleCleanup) "${SimpleVideoCleanup.label(simpleCleanupLevel)} (${SimpleVideoCleanup.filter(simpleCleanupLevel)})" else "desativada")
                 .appendLine("Vídeo: $normalizedVideoCodec • encoders: ${availableEncoders.joinToString().ifBlank { "nenhum" }}")
                 .appendLine("Áudio: $normalizedAudioCodec • encoder: $audioEncoder")
+                .appendLine("Encoders detectados: ${detectedEncoders.sorted().joinToString().take(1800)}")
             if (availableEncoders.isEmpty()) {
                 input.delete()
                 return ConversionResult(false, null,

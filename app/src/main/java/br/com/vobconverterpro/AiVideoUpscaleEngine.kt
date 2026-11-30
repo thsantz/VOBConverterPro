@@ -100,8 +100,9 @@ object AiVideoUpscaleEngine {
             val normalizedAudioCodec = audioCodec.uppercase(Locale.ROOT)
             val normalizedEnhancement = AiEnhancementProfile.normalize(enhancementProfile)
             val videoCandidates = CodecProfiles.videoEncoders(normalizedVideoCodec)
-            val audioEncoder = CodecProfiles.audioEncoder(normalizedAudioCodec)
-            require(videoCandidates.isNotEmpty() && audioEncoder != null) { "Codec de vídeo ou áudio não reconhecido." }
+            require(videoCandidates.isNotEmpty() && CodecProfiles.audioEncoderCandidates(normalizedAudioCodec).isNotEmpty()) {
+                "Codec de vídeo ou áudio não reconhecido."
+            }
             require(CodecProfiles.isCompatible(normalizedFormat, normalizedVideoCodec, normalizedAudioCodec)) {
                 "$normalizedVideoCodec + $normalizedAudioCodec não é uma combinação recomendada para $normalizedFormat. Escolha MKV para maior compatibilidade."
             }
@@ -232,16 +233,20 @@ object AiVideoUpscaleEngine {
 
             val encoderList = FFmpegKit.execute("-hide_banner -encoders").allLogsAsString.orEmpty()
             checkCancelled()
-            val availableEncoders = videoCandidates.filter { candidate -> encoderList.lineSequence().any { line ->
-                Regex("""^\s*[VAS.]{6}\s+${Regex.escape(candidate)}(?:\s|$)""").containsMatchIn(line)
-            } }
+            val detectedEncoders = CodecProfiles.availableEncoderNames(encoderList)
+            val availableEncoders = videoCandidates.filter { it in detectedEncoders }
             require(availableEncoders.isNotEmpty()) {
                 "Nenhum encoder disponível para $normalizedVideoCodec nesta versão do FFmpeg. Escolha outro codec."
             }
-            val audioAvailable = encoderList.lineSequence().any { line ->
-                Regex("""^\s*[VAS.]{6}\s+${Regex.escape(audioEncoder)}(?:\s|$)""").containsMatchIn(line)
+            val audioEncoder = CodecProfiles.audioEncoderCandidates(normalizedAudioCodec)
+                .firstOrNull { it in detectedEncoders }
+            require(audioEncoder != null) {
+                "Nenhum encoder disponível para $normalizedAudioCodec. Procurados: " +
+                    CodecProfiles.audioEncoderCandidates(normalizedAudioCodec).joinToString() +
+                    ". Confira o diagnóstico da lista de encoders do FFmpeg."
             }
-            require(audioAvailable) { "Encoder de áudio $normalizedAudioCodec indisponível nesta versão do FFmpeg." }
+            diagnosticLog.appendLine("Encoder de áudio selecionado: $audioEncoder")
+                .appendLine("Encoders detectados: ${detectedEncoders.sorted().joinToString().take(1800)}")
             // One encoder is locked for every segment so concat -c copy is safe.
             val encoderCandidates = if (normalizedVideoCodec == "H264")
                 AvcEncoderSelector.order(availableEncoders, false) else availableEncoders
