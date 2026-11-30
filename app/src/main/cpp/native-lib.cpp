@@ -208,8 +208,27 @@ Java_br_com_vobconverterpro_AiUpscaleNative_nativeUpscaleRgb(
     }
 
     int processResult = -1;
+    int initialTileSize = g_realesrgan->tilesize;
+    int successfulTileSize = initialTileSize;
+    std::string retryDetails;
     try {
-        processResult = g_realesrgan->process(input, output);
+        // A Vulkan allocation can fail on a large tile even when the source
+        // frame itself fits the Android heap. Retry with smaller tiles before
+        // failing the whole video; every process() call reclaims its NCNN
+        // blob/staging allocators before returning.
+        for (int attempt = 0; attempt < 3; ++attempt) {
+            processResult = g_realesrgan->process(input, output);
+            if (processResult == 0 && !output.empty()) {
+                successfulTileSize = g_realesrgan->tilesize;
+                break;
+            }
+            if (attempt == 2 || g_realesrgan->tilesize <= 32) break;
+            const int nextTile = std::max(32, g_realesrgan->tilesize / 2);
+            retryDetails += " tile " + std::to_string(g_realesrgan->tilesize) +
+                " falhou (código " + std::to_string(processResult) +
+                "); tentando " + std::to_string(nextTile) + "px.";
+            g_realesrgan->tilesize = nextTile;
+        }
     } catch (const std::exception& error) {
         g_upscaleError = std::string("Exceção durante a inferência Real-ESRGAN: ") + error.what();
         return nullptr;
@@ -219,8 +238,13 @@ Java_br_com_vobconverterpro_AiUpscaleNative_nativeUpscaleRgb(
     }
     if (processResult != 0 || output.empty()) {
         g_upscaleError = "A inferência Real-ESRGAN falhou (código " +
-            std::to_string(processResult) + ").";
+            std::to_string(processResult) + "). Tentativas com tiles menores:" + retryDetails;
         return nullptr;
+    }
+    if (successfulTileSize != initialTileSize) {
+        g_upscaleError = "Inferência recuperada automaticamente: tile reduzido de " +
+            std::to_string(initialTileSize) + "px para " +
+            std::to_string(successfulTileSize) + "px." + retryDetails;
     }
     if (output.w != static_cast<int>(outputWidth) ||
         output.h != static_cast<int>(outputHeight) ||
