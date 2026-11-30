@@ -258,7 +258,8 @@ private fun VobConverterApp() {
                 val compactLayout = maxWidth < 600.dp
                 val horizontalInset = if (compactLayout) 14.dp else 22.dp
                 val contentMaxWidth = if (wideLayout) 1440.dp else 760.dp
-                val columnWidth = if (wideLayout) (maxWidth - 16.dp) / 2 else maxWidth
+                val availableContentWidth = minOf(maxWidth, contentMaxWidth) - horizontalInset - horizontalInset
+                val columnWidth = if (wideLayout) (availableContentWidth - 16.dp) / 2 else availableContentWidth
 
                 Column(
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState())
