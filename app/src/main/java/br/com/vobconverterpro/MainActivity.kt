@@ -16,6 +16,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onSizeChanged
@@ -54,7 +57,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun VobConverterApp() {
     val context = LocalContext.current
@@ -214,11 +217,12 @@ private fun VobConverterApp() {
             }
         }
     }
-    val savePicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("video/mp4")) { destination ->
+    fun savePendingOutput(destination: Uri?) {
         val file = pendingOutput
+        val format = outputFormat.uppercase()
         if (destination != null && file != null) {
             scope.launch {
-                status = "Salvando MP4..."
+                status = "Salvando $format..."
                 val saveResult = withContext(Dispatchers.IO) {
                     runCatching {
                         val copied = context.contentResolver.openOutputStream(destination)?.use { output ->
@@ -231,11 +235,8 @@ private fun VobConverterApp() {
                 }
                 file.delete()
                 pendingOutput = null
-                status = if (saveResult.isSuccess) {
-                    "MP4 salvo e verificado (${saveResult.getOrNull()} bytes)."
-                } else {
-                    "Falha ao salvar: ${saveResult.exceptionOrNull()?.localizedMessage ?: "erro desconhecido"}"
-                }
+                status = if (saveResult.isSuccess) "$format salvo e verificado (${saveResult.getOrNull()} bytes)."
+                else "Falha ao salvar $format: ${saveResult.exceptionOrNull()?.localizedMessage ?: "erro desconhecido"}"
             }
         } else {
             file?.delete()
@@ -243,27 +244,42 @@ private fun VobConverterApp() {
             status = "Exportação cancelada."
         }
     }
+    val saveMp4Picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(outputMimeType("MP4"))) { savePendingOutput(it) }
+    val saveMkvPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(outputMimeType("MKV"))) { savePendingOutput(it) }
+    val saveMovPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(outputMimeType("MOV"))) { savePendingOutput(it) }
 
     MaterialTheme(colorScheme = darkColorScheme(
         primary = Color(0xFF4BDCC8), secondary = Color(0xFF9B83FF),
         background = Color(0xFF090B10), surface = Color(0xFF151A22)
     )) {
         Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
-            Column(
-                Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
+            BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
+                val wideLayout = maxWidth >= 760.dp
+                val compactLayout = maxWidth < 600.dp
+                val horizontalInset = if (compactLayout) 14.dp else 22.dp
+                val contentMaxWidth = if (wideLayout) 1440.dp else 760.dp
+                val columnWidth = if (wideLayout) (maxWidth - 16.dp) / 2 else maxWidth
+
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                        .padding(horizontal = horizontalInset, vertical = if (compactLayout) 12.dp else 20.dp)
+                        .widthIn(max = contentMaxWidth).align(Alignment.TopCenter),
+                    verticalArrangement = Arrangement.spacedBy(if (compactLayout) 12.dp else 16.dp)
+                ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     androidx.compose.foundation.Image(
                         painter = painterResource(R.drawable.ic_launcher_foreground),
                         contentDescription = "Logo VOB Converter Pro",
-                        modifier = Modifier.size(64.dp)
+                        modifier = Modifier.size(if (compactLayout) 48.dp else if (wideLayout) 72.dp else 60.dp)
                     )
                     Column {
-                        Text("VOB CONVERTER PRO", style = MaterialTheme.typography.headlineMedium.copy(letterSpacing = 1.2.sp), color = MaterialTheme.colorScheme.primary)
+                        Text("VOB CONVERTER PRO", style = MaterialTheme.typography.headlineMedium.copy(fontSize = if (compactLayout) 19.sp else if (wideLayout) 28.sp else 23.sp, letterSpacing = 1.2.sp), color = MaterialTheme.colorScheme.primary)
                         Text("DVD  →  MP4 / H.264", color = MaterialTheme.colorScheme.secondary)
                     }
                 }
+
+                    FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Column(modifier = Modifier.width(columnWidth), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Card {
                     Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("ARQUIVO DE ORIGEM", style = MaterialTheme.typography.labelLarge)
@@ -561,6 +577,9 @@ private fun VobConverterApp() {
                     }
                 }
                 Text("Use a conversão em fontes DVD BT.601. Ela altera a matriz de cor, não cria HDR; se a fonte já for BT.709, mantenha a matriz original.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+
+                        }
+                        Column(modifier = Modifier.width(columnWidth), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 HorizontalDivider()
                 Text("UPSCALE POR IA", style = MaterialTheme.typography.titleMedium)
                 Card {
@@ -1009,7 +1028,11 @@ private fun VobConverterApp() {
                                 if (result.success && result.outputFile != null) {
                                     pendingOutput = result.outputFile
                                     status = "Conversão concluída. Escolha onde salvar o arquivo $outputFormat."
-                                    savePicker.launch("VOB_Convertido.${outputFormat.lowercase()}")
+                                    when (outputFormat.uppercase()) {
+                                        "MKV" -> saveMkvPicker.launch("VOB_Convertido.${outputFileExtension("MKV")}")
+                                        "MOV" -> saveMovPicker.launch("VOB_Convertido.${outputFileExtension("MOV")}")
+                                        else -> saveMp4Picker.launch("VOB_Convertido.${outputFileExtension("MP4")}")
+                                    }
                                 } else {
                                     status = result.message
                                 }
@@ -1128,6 +1151,9 @@ private fun VobConverterApp() {
                     }
                 }
                 Text("Conversão local • MP4 • H.264 com encoder compatível • AAC", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                        }
+                    }
+                }
             }
         }
         if (showVideoPreview && previewVideoFile != null) {
