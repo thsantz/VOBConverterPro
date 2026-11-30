@@ -500,9 +500,16 @@ object AiVideoUpscaleEngine {
             if (sourceHasAudio) check(CodecProfiles.audioProbeMatches(finalProbe, normalizedAudioCodec)) {
                 "Validação final falhou: áudio $normalizedAudioCodec não encontrado."
             }
-            check(parseDuration(finalProbe) >= effectiveDurationMs * 90L / 100L) {
-                "Validação final falhou: duração inferior a 90% do trecho solicitado."
-            }
+            val finalSize = resolvedOutputSize
+                ?: error("Validação final falhou: resolução de saída não foi definida.")
+            AiOutputValidation.validate(
+                finalVideoLine = finalVideoLine,
+                actualDurationMs = parseDuration(finalProbe),
+                expectedDurationMs = effectiveDurationMs,
+                expectedWidth = finalSize.width,
+                expectedHeight = finalSize.height,
+                fps = fpsValue
+            )?.let { error(it) }
 
             cleanup()
             return ConversionResult(
