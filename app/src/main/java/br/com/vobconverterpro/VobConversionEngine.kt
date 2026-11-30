@@ -452,9 +452,10 @@ object VobConversionEngine {
                 filters.add(if (aspectMode == "OUTPUT_848_480") "setsar=160/159" else "setsar=1")
                 mediaInfo += " • Resolução de saída ${finalOutputWidth}×${finalOutputHeight}"
             }
-            // DVD sources normally use BT.601 matrix coefficients. Convert matrix only.
-            if (colorMode == "BT709_FROM_BT601") {
-                filters.add("scale=iw:ih:in_color_matrix=bt601:out_color_matrix=bt709")
+            // Convert DVD BT.601 matrix coefficients to BT.709 and tag the
+            // encoded stream consistently so players interpret the output correctly.
+            if (colorMode == ColorConversion.BT709_FROM_BT601) {
+                filters.add(ColorConversion.bt601ToBt709Filter())
             }
             val filter = if (filters.isEmpty()) "" else "-vf " + quote(filters.joinToString(","))
             val sourceSize = Regex("""(\d{3,5})x(\d{3,5})""").find(videoLine)
@@ -476,7 +477,7 @@ object VobConversionEngine {
                 val rateOptions = if (normalizedVideoCodec == "H264" && rateControlMode == "CBR") {
                     listOf("-b:v ${videoBitrateKbps}k", "-minrate ${videoBitrateKbps}k", "-maxrate ${videoBitrateKbps}k", "-bufsize ${videoBitrateKbps * 2}k")
                 } else listOf("-b:v ${videoBitrateKbps}k")
-                val colorMetadata = if (colorMode == "BT709_FROM_BT601") "-colorspace bt709" else ""
+                val colorMetadata = ColorConversion.outputMetadataArgs(colorMode)
                 val command = listOf(
                     "-y", "-hide_banner",
                     if (previewDurationSeconds in 1..300) "-ss ${previewStartSeconds.coerceAtLeast(0)}" else "",

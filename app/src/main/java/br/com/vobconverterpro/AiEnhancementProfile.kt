@@ -17,4 +17,16 @@ internal object AiEnhancementProfile {
         "DETAIL" -> "unsharp=5:5:0.30:3:3:0.0"
         else -> ""
     }
+    
+    fun label(profile: String): String = when (normalize(profile)) {
+        "DENOISE" -> "Redução de ruído"
+        "DETAIL" -> "Realce de detalhes"
+        else -> "Equilibrado"
+    }
+
+    fun description(profile: String): String = when (normalize(profile)) {
+        "DENOISE" -> "Reduz ruído antes da ampliação."
+        "DETAIL" -> "Realça detalhes após a ampliação."
+        else -> "Mantém o processamento padrão do modelo."
+    }
 }
