@@ -471,6 +471,19 @@ object AiVideoUpscaleEngine {
                 "Falha ao unir os lotes: " + concat.allLogsAsString.orEmpty().takeLast(1800)
             }
 
+            // Once the joined stream is verified, individual segment files are no
+            // longer needed. Delete them before muxing the final output to reduce
+            // peak storage usage on phones with limited free space.
+            val temporarySegmentBytes = segments.walkTopDown()
+                .filter { it.isFile }
+                .sumOf { it.length() }
+            val segmentsDeleted = runCatching { segments.deleteRecursively() }.getOrDefault(false)
+            val concatListDeleted = runCatching { concatList.delete() }.getOrDefault(false)
+            diagnosticLog.appendLine(
+                "Limpeza intermediária: ${temporarySegmentBytes / (1024 * 1024)} MB de segmentos; " +
+                    "pasta removida=$segmentsDeleted; lista removida=$concatListDeleted."
+            )
+
             val sourceHasAudio = probe.contains("Audio:")
             val audioMap = if (audioStreamIndex == null) "-map 1:a:0?" else "-map 1:$audioStreamIndex?"
             // Pad a shorter source audio stream with silence so -shortest cannot
