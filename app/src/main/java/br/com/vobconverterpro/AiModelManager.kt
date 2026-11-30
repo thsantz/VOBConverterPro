@@ -50,25 +50,32 @@ object AiModelManager {
         val directory = File(context.filesDir, "ai-models/$modelBase")
         val param = File(directory, "$modelBase.param")
         val weights = File(directory, "$modelBase.bin")
-        if (isValidPair(param, weights)) {
+        if (isValidPair(param, weights, modelBase)) {
             onProgress(20_000L, 20_000L)
             return InstalledAiModel(param, weights)
         }
         if (!directory.exists() && !directory.mkdirs()) {
             error("Não foi possível criar a pasta privada do modelo.")
         }
-        val baseUrl = "https://huggingface.co/edgetools/realesrgan/resolve/main/"
+        val baseUrl = "https://huggingface.co/edgetools/realesrgan/resolve/b8b8b5de432a09da4ef74279243dcdd66c82d484/"
+        val paramSpec = AiModelIntegrity.spec(modelBase, "param")
+        val weightsSpec = AiModelIntegrity.spec(modelBase, "bin")
+        require(paramSpec != null && weightsSpec != null) { "Versão de modelo sem checksums fixados: $modelBase." }
         downloadModelFile(
             "$baseUrl$modelBase.param?download=true",
             param,
-            4L * 1024 * 1024
+            paramSpec.byteCount,
+            paramSpec.byteCount,
+            paramSpec.sha256
         ) { fraction -> onProgress((fraction * 10_000).toLong(), 20_000L) }
         downloadModelFile(
             "$baseUrl$modelBase.bin?download=true",
             weights,
-            maxWeightsBytes
+            minOf(maxWeightsBytes, weightsSpec.byteCount),
+            weightsSpec.byteCount,
+            weightsSpec.sha256
         ) { fraction -> onProgress((10_000L + fraction * 10_000L).toLong(), 20_000L) }
-        check(isValidPair(param, weights)) {
+        check(isValidPair(param, weights, modelBase)) {
             "O download de $modelBase terminou, mas os arquivos .param/.bin não passaram na validação."
         }
         onProgress(20_000L, 20_000L)
@@ -79,6 +86,8 @@ object AiModelManager {
         url: String,
         destination: File,
         maxBytes: Long,
+        expectedBytes: Long,
+        expectedSha256: String,
         onProgress: (Float) -> Unit
     ) {
         val temporary = File(destination.parentFile, destination.name + ".download")
@@ -139,6 +148,13 @@ object AiModelManager {
                 check(expected < 0L || received == expected) {
                     "Download incompleto de ${destination.name}: $received/$expected bytes."
                 }
+                check(received == expectedBytes) {
+                    "Tamanho inválido de ${destination.name}: $received/$expectedBytes bytes."
+                }
+                val downloadedHash = AiModelIntegrity.sha256(temporary)
+                check(downloadedHash.equals(expectedSha256, ignoreCase = true)) {
+                    "SHA-256 inválido para ${destination.name}. O arquivo foi rejeitado."
+                }
                 check(received > 0L) { "O servidor enviou um arquivo vazio para ${destination.name}." }
                 runCatching {
                     java.nio.file.Files.move(
@@ -179,7 +195,7 @@ object AiModelManager {
         val directory = File(context.filesDir, "ai-models/$modelBase")
         val param = File(directory, "$modelBase.param")
         val weights = File(directory, "$modelBase.bin")
-        if (isValidPair(param, weights)) return InstalledAiModel(param, weights)
+        if (isValidPair(param, weights, modelBase)) return InstalledAiModel(param, weights)
 
         if (!directory.exists() && !directory.mkdirs()) {
             error("Não foi possível criar a pasta privada dos modelos.")
@@ -224,15 +240,17 @@ object AiModelManager {
             check(found) {
                 "O pacote oficial não contém o par NCNN ${modelBase}.param/.bin esperado."
             }
-            check(isValidPair(param, weights)) { "Os arquivos do modelo foram baixados, mas a validação falhou." }
+            check(isValidPair(param, weights, modelBase)) { "Os arquivos do modelo foram baixados, mas a validação falhou." }
         } finally {
             archive.delete()
         }
         return InstalledAiModel(param, weights)
     }
 
-    private fun isValidPair(param: File, weights: File): Boolean {
-        if (!param.isFile || !weights.isFile || param.length() < 32L || weights.length() < 1024L) return false
+    private fun isValidPair(param: File, weights: File, modelBase: String): Boolean {
+        val paramSpec = AiModelIntegrity.spec(modelBase, "param") ?: return false
+        val weightsSpec = AiModelIntegrity.spec(modelBase, "bin") ?: return false
+        if (!AiModelIntegrity.matches(param, paramSpec) || !AiModelIntegrity.matches(weights, weightsSpec)) return false
         val content = runCatching { param.readText() }.getOrNull() ?: return false
         return isValidNcnnParamText(content)
     }

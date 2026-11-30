@@ -55,6 +55,7 @@ object AiVideoUpscaleEngine {
     ): ConversionResult {
         cancelled = false
         val stamp = System.currentTimeMillis()
+        AiTempFileManager.cleanupStale(context.cacheDir, stamp)
         val root = File(context.cacheDir, "ai_video_$stamp")
         val input = File(root, "source.vob")
         val decoded = File(root, "decoded")
