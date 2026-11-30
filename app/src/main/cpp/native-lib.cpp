@@ -25,6 +25,7 @@ std::unique_ptr<RealESRGAN> g_realesrgan;
 bool g_gpuInstanceCreated = false;
 int g_upscaleScale = 4;
 std::string g_upscaleError = "Modelo Real-ESRGAN ainda não inicializado.";
+std::string g_upscaleRecovery;
 
 void releaseUpscaleSession() {
     g_realesrgan.reset();
@@ -87,6 +88,8 @@ Java_br_com_vobconverterpro_AiUpscaleNative_nativeInit(
     JNIEnv* env, jobject /* thiz */, jstring paramPath, jstring modelPath, jint tileSize, jint requestedScale) {
     std::lock_guard<std::mutex> lock(g_upscaleMutex);
     releaseUpscaleSession();
+    g_upscaleRecovery.clear();
+    g_upscaleError = "Inicializando sessão Real-ESRGAN.";
 
     if (requestedScale != 2 && requestedScale != 3 && requestedScale != 4) {
         g_upscaleError = "Fator de escala inválido. Use 2x, 3x ou 4x.";
@@ -241,8 +244,8 @@ Java_br_com_vobconverterpro_AiUpscaleNative_nativeUpscaleRgb(
             std::to_string(processResult) + "). Tentativas com tiles menores:" + retryDetails;
         return nullptr;
     }
-    if (successfulTileSize != initialTileSize) {
-        g_upscaleError = "Inferência recuperada automaticamente: tile reduzido de " +
+    if (successfulTileSize != initialTileSize && g_upscaleRecovery.empty()) {
+        g_upscaleRecovery = "GPU_RECOVERY: inferência recuperada automaticamente; tile reduzido de " +
             std::to_string(initialTileSize) + "px para " +
             std::to_string(successfulTileSize) + "px." + retryDetails;
     }
@@ -279,7 +282,12 @@ extern "C" JNIEXPORT jstring JNICALL
 Java_br_com_vobconverterpro_AiUpscaleNative_nativeLastError(
     JNIEnv* env, jobject /* thiz */) {
     std::lock_guard<std::mutex> lock(g_upscaleMutex);
-    return env->NewStringUTF(g_upscaleError.c_str());
+    std::string status = g_upscaleError;
+    if (!g_upscaleRecovery.empty()) {
+        if (!status.empty()) status += "\\n";
+        status += g_upscaleRecovery;
+    }
+    return env->NewStringUTF(status.c_str());
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -288,5 +296,6 @@ Java_br_com_vobconverterpro_AiUpscaleNative_nativeShutdown(
     std::lock_guard<std::mutex> lock(g_upscaleMutex);
     releaseUpscaleSession();
     g_upscaleError = "Sessão Real-ESRGAN encerrada.";
+    g_upscaleRecovery.clear();
 }
 #endif

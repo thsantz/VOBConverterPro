@@ -215,6 +215,7 @@ object AiVideoUpscaleEngine {
             val estimatedFrames = targetFrames
             var processedFrames = 0
             var segmentIndex = 0
+            var gpuRecoveryLogged = false
             val processingStartedAtMs = System.currentTimeMillis()
             // Keep a short rolling window so the UI reports current inference
             // throughput instead of only the lifetime average.
@@ -306,6 +307,14 @@ object AiVideoUpscaleEngine {
                                 error("Inferência IA falhou no quadro " + (processedFrames + localIndex + 1) +
                                     ": " + nativeError)
                             }
+                        if (!gpuRecoveryLogged) {
+                            val nativeStatus = AiUpscaleNative.lastUpscaleError()
+                            val recoveryLine = nativeStatus.lineSequence().firstOrNull { it.startsWith("GPU_RECOVERY:") }
+                            if (recoveryLine != null) {
+                                recordStage("RECUPERAÇÃO AUTOMÁTICA DA GPU", "Quadro: ${processedFrames + localIndex + 1} • ${recoveryLine.removePrefix("GPU_RECOVERY:").trim()}")
+                                gpuRecoveryLogged = true
+                            }
+                        }
                         val outWidth = width.toLong() * MODEL_INFERENCE_SCALE
                         val outHeight = height.toLong() * MODEL_INFERENCE_SCALE
                         val outputPixels = outWidth * outHeight
