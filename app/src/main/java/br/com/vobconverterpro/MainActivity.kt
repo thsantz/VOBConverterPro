@@ -84,7 +84,7 @@ private fun VobConverterApp() {
     var aiModelLoaded by remember { mutableStateOf(false) }
     var testingAiInference by remember { mutableStateOf(false) }
     var modelDownloadProgress by remember { mutableFloatStateOf(0f) }
-    var status by remember { mutableStateOf("Adicione um arquivo VOB para começar.") }
+    var status by remember { mutableStateOf("Adicione um vídeo para começar.") }
     var diagnosticReport by remember { mutableStateOf("") }
     var lastOperationTechnicalLogs by remember { mutableStateOf("") }
     var mediaInfo by remember { mutableStateOf("") }
@@ -197,7 +197,7 @@ private fun VobConverterApp() {
             videoInspection = ""
             autoCropEnabled = true
             inspectingAudio = true
-            status = if (sequenceNotice.isNotBlank()) "$sequenceNotice Analisando faixas de áudio..." else "Analisando faixas de áudio do DVD..."
+            status = if (sequenceNotice.isNotBlank()) "$sequenceNotice Analisando faixas de áudio..." else "Analisando faixas de áudio do vídeo..."
             scope.launch {
                 val inspection = withContext(Dispatchers.IO) {
                     runCatching { VobConversionEngine.inspectMedia(context, orderedUris) }.getOrNull()
@@ -275,7 +275,7 @@ private fun VobConverterApp() {
                     )
                     Column {
                         Text("VOB CONVERTER PRO", style = MaterialTheme.typography.headlineMedium.copy(fontSize = if (compactLayout) 19.sp else if (wideLayout) 28.sp else 23.sp, letterSpacing = 1.2.sp), color = MaterialTheme.colorScheme.primary)
-                        Text("DVD  →  MP4 / H.264", color = MaterialTheme.colorScheme.secondary)
+                        Text("VÍDEO  →  MP4 / MKV / MOV", color = MaterialTheme.colorScheme.secondary)
                     }
                 }
 
@@ -298,7 +298,7 @@ private fun VobConverterApp() {
                             audioTracks.isEmpty() -> "Automático (primeira faixa)"
                             else -> audioTracks.firstOrNull { it.streamIndex == selectedAudioIndex }?.label ?: "Automático (primeira faixa)"
                         },
-                        onValueChange = {}, readOnly = true, label = { Text("Áudio do DVD") },
+                        onValueChange = {}, readOnly = true, label = { Text("Faixa de áudio da origem") },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(audioExpanded) },
                         modifier = Modifier.menuAnchor().fillMaxWidth(),
                         enabled = !inspectingAudio

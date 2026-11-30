@@ -88,7 +88,7 @@ object AiVideoUpscaleEngine {
                 .appendLine("Inferência Real-ESRGAN: ${MODEL_INFERENCE_SCALE}x • Saída final: ${scale}x • Bitrate: ${videoBitrateKbps} kbps")
                 .appendLine("Prévia: ${previewDurationSeconds}s a partir de ${previewStartSeconds}s")
                 .appendLine("Lote: ${CHUNK_FRAMES} quadros • Limite: ${MAX_OUTPUT_PIXELS} pixels")
-            require(uris.isNotEmpty()) { "Selecione os arquivos VOB." }
+            require(uris.isNotEmpty()) { "Selecione pelo menos um arquivo de vídeo." }
             require(scale in 2..4 && videoBitrateKbps in 500..40000 && audioBitrateKbps in 64..448) {
                 "Escala ou bitrate inválido."
             }
