@@ -24,6 +24,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.activity.ComponentActivity
@@ -96,6 +97,7 @@ private fun VobConverterApp() {
     var showVideoPreview by remember { mutableStateOf(false) }
     var previewVideoView by remember { mutableStateOf<VideoView?>(null) }
     var showPreviewComparison by remember { mutableStateOf(false) }
+    var comparisonReveal by remember { mutableFloatStateOf(0.5f) }
     var comparisonLoading by remember { mutableStateOf(false) }
     var comparisonOriginal by remember { mutableStateOf<Bitmap?>(null) }
     var comparisonProcessed by remember { mutableStateOf<Bitmap?>(null) }
@@ -1241,6 +1243,7 @@ private fun VobConverterApp() {
                                             comparisonProcessed = capture.processedBitmap
                                             originalMetrics = capture.originalMetrics
                                             processedMetrics = capture.processedMetrics
+                                            comparisonReveal = 0.5f
                                             showPreviewComparison = true
                                         }.onFailure { error ->
                                             comparisonError = error.localizedMessage ?: "Falha ao gerar comparação."
@@ -1287,29 +1290,50 @@ private fun VobConverterApp() {
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Comparação do trecho escolhido. As imagens são reduzidas para economizar memória.")
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("ORIGINAL", style = MaterialTheme.typography.labelMedium)
-                                Image(
-                                    bitmap = comparisonOriginal!!.asImageBitmap(),
-                                    contentDescription = "Quadro original do VOB",
-                                    modifier = Modifier.fillMaxWidth().aspectRatio(1f),
-                                    contentScale = ContentScale.Fit
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("PROCESSADO", style = MaterialTheme.typography.labelMedium)
+                            Text("ORIGINAL", style = MaterialTheme.typography.labelMedium)
+                        }
+                        val comparisonBitmap = comparisonOriginal!!
+                        val comparisonAspect = (comparisonBitmap.width.toFloat() / comparisonBitmap.height.toFloat()).coerceIn(0.75f, 2.2f)
+                        Box(Modifier.fillMaxWidth().aspectRatio(comparisonAspect)) {
+                            Image(
+                                bitmap = comparisonOriginal!!.asImageBitmap(),
+                                contentDescription = "Quadro original completo",
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Fit
+                            )
+                            Image(
+                                bitmap = comparisonProcessed!!.asImageBitmap(),
+                                contentDescription = "Quadro processado revelado à esquerda",
+                                modifier = Modifier.fillMaxSize().drawWithContent {
+                                    clipRect(right = size.width * comparisonReveal) {
+                                        this@drawWithContent.drawContent()
+                                    }
+                                },
+                                contentScale = ContentScale.Fit
+                            )
+                            Canvas(Modifier.fillMaxSize()) {
+                                val x = size.width * comparisonReveal
+                                drawLine(
+                                    color = androidx.compose.ui.graphics.Color.White,
+                                    start = Offset(x, 0f),
+                                    end = Offset(x, size.height),
+                                    strokeWidth = 3.dp.toPx()
                                 )
-                            }
-                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("PROCESSADO", style = MaterialTheme.typography.labelMedium)
-                                Image(
-                                    bitmap = comparisonProcessed!!.asImageBitmap(),
-                                    contentDescription = "Quadro processado da prévia MP4",
-                                    modifier = Modifier.fillMaxWidth().aspectRatio(1f),
-                                    contentScale = ContentScale.Fit
+                                drawCircle(
+                                    color = androidx.compose.ui.graphics.Color.White,
+                                    radius = 7.dp.toPx(),
+                                    center = Offset(x, size.height / 2f)
                                 )
                             }
                         }
+                        Text("Arraste para comparar • ${(comparisonReveal * 100).toInt()}% do processado visível", style = MaterialTheme.typography.bodySmall)
+                        Slider(
+                            value = comparisonReveal,
+                            onValueChange = { comparisonReveal = it.coerceIn(0f, 1f) },
+                            valueRange = 0f..1f
+                        )
                         if (originalMetrics != null && processedMetrics != null) {
                             Divider()
                             Text("INDICADORES DA IMAGEM", style = MaterialTheme.typography.labelLarge)
