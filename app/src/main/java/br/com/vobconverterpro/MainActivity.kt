@@ -925,7 +925,6 @@ private fun VobConverterApp() {
                                                                                             outputFormat = outputFormat,
                                                                                             videoCodec = videoCodec,
                                                                                             audioCodec = audioCodec,
-                                                                             simpleCleanup = simpleCleanup,
                                                                                             enhancementProfile = aiEnhancementProfile,
                                                                                             onProgress = { processed, total, fps ->
                                                                                                 scope.launch {
@@ -982,6 +981,7 @@ private fun VobConverterApp() {
                                                                             outputFormat = outputFormat,
                                                                             videoCodec = videoCodec,
                                                                             audioCodec = audioCodec,
+                                                                             simpleCleanup = simpleCleanup,
                                                                                                                                                         onProgress = { processed, total, fps ->
                                                                                 scope.launch {
                                                                                     processedMs = processed
