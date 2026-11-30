@@ -1007,7 +1007,8 @@ private fun VobConverterApp() {
                                                                             audioCodec = audioCodec,
                                                                              simpleCleanup = simpleCleanup,
                                                                              simpleCleanupLevel = simpleCleanupLevel,
-                                                                                                                                                        onProgress = { processed, total, fps ->
+                                                                            cropEnabled = autoCropEnabled,
+                                                                            onProgress = { processed, total, fps ->
                                                                                 scope.launch {
                                                                                     processedMs = processed
                                                                                     totalMs = total
