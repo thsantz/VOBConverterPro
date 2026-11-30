@@ -64,6 +64,7 @@ object AiVideoUpscaleEngine {
         audioStreamIndex: Int? = null,
         manualCrop: String? = null,
         detectedCrop: String? = null,
+        cropEnabled: Boolean = true,
         aspectMode: String = "AUTO",
         colorMode: String = "BT709_FROM_BT601",
         fpsMode: String = "PRESERVE",
@@ -159,17 +160,16 @@ object AiVideoUpscaleEngine {
             val videoLine = probe.lineSequence().firstOrNull { it.contains("Video:") }.orEmpty()
             require(videoLine.isNotBlank()) { "Faixa de vídeo não encontrada na origem." }
             val inputFilters = mutableListOf<String>()
-            val selectedCrop = when {
+            val selectedCrop = if (!cropEnabled) null else when {
                 !manualCrop.isNullOrBlank() && Regex("""^\d+:\d+:\d+:\d+$""").matches(manualCrop) -> manualCrop
                 aspectMode == "AUTO" && !detectedCrop.isNullOrBlank() &&
                     Regex("""^\d+:\d+:\d+:\d+$""").matches(detectedCrop) -> detectedCrop
-                aspectMode == "CROP_16_9" || aspectMode == "OUTPUT_848_480" ->
-                    "iw:trunc(ih*0.75/2)*2:(iw-ow)/2:(ih-oh)/2"
                 else -> null
             }
             if (selectedCrop != null) inputFilters.add("crop=$selectedCrop")
-            if (aspectMode != "CROP_16_9" && aspectMode != "OUTPUT_848_480") {
-                val targetRatio = when (outputAspect) {
+            val targetRatio = if (!cropEnabled) null else when {
+                aspectMode == "CROP_16_9" || aspectMode == "OUTPUT_848_480" -> 16.0 / 9.0
+                else -> when (outputAspect) {
                     "16:9" -> 16.0 / 9.0
                     "4:3" -> 4.0 / 3.0
                     "1:1" -> 1.0
@@ -177,13 +177,19 @@ object AiVideoUpscaleEngine {
                     "CUSTOM" -> if (outputWidth > 0 && outputHeight > 0) outputWidth.toDouble() / outputHeight else null
                     else -> null
                 }
-                if (targetRatio != null && targetRatio.isFinite() && targetRatio > 0.0) {
-                    val sarMatch = Regex("""SAR\s+(\d+):(\d+)""").find(videoLine)
-                    val sar = if (sarMatch != null) sarMatch.groupValues[1].toDouble() / sarMatch.groupValues[2].toDouble() else 1.0
-                    val ratioText = String.format(Locale.US, "%.8f", targetRatio)
-                    val sarText = String.format(Locale.US, "%.8f", sar)
-                    inputFilters.add("crop=w='trunc(if(gt(iw*${sarText}/ih,${ratioText}),ih*${ratioText}/${sarText},iw)/2)*2':h='trunc(if(gt(iw*${sarText}/ih,${ratioText}),ih,iw*${sarText}/${ratioText})/2)*2':x='trunc((iw-ow)/4)*2':y='trunc((ih-oh)/4)*2'")
-                }
+            }
+            if (targetRatio != null && targetRatio.isFinite() && targetRatio > 0.0) {
+                val sarMatch = Regex("""SAR\s+(\d+):(\d+)""").find(videoLine)
+                val sar = if (sarMatch != null) sarMatch.groupValues[1].toDouble() / sarMatch.groupValues[2].toDouble() else 1.0
+                val sizeMatch = Regex("""(\d{3,5})x(\d{3,5})""").find(videoLine)
+                    ?: error("Não foi possível identificar a resolução da fonte para calcular o recorte da prévia IA.")
+                val width = sizeMatch.groupValues[1].toInt()
+                val height = sizeMatch.groupValues[2].toInt()
+                val cropParts = selectedCrop?.split(':')?.mapNotNull { it.toIntOrNull() }
+                val cropWidth = if (cropParts?.size == 4) cropParts[0] else width
+                val cropHeight = if (cropParts?.size == 4) cropParts[1] else height
+                val aspectCrop = AspectCrop.calculate(cropWidth, cropHeight, sar, targetRatio)
+                if (aspectCrop != null) inputFilters.add("crop=$aspectCrop")
             }
             when (fpsMode) {
                 "DEINTERLACE" -> {
@@ -204,7 +210,7 @@ object AiVideoUpscaleEngine {
             if (normalizedEnhancement == "DENOISE") {
                 inputFilters.add(AiEnhancementProfile.inputFilter(normalizedEnhancement))
             }
-            if (colorMode == "BT709_FROM_BT601") inputFilters.add("scale=iw:ih:in_color_matrix=bt601:out_color_matrix=bt709")
+            if (colorMode == "BT709_FROM_BT601") inputFilters.add(ColorConversion.bt601ToBt709Filter())
             val extractionFilter = if (inputFilters.isEmpty()) "" else " -vf " + quote(inputFilters.joinToString(","))
             val requestedFinalWidth = if (aspectMode == "OUTPUT_848_480") 848 else outputWidth
             val requestedFinalHeight = if (aspectMode == "OUTPUT_848_480") 480 else outputHeight
