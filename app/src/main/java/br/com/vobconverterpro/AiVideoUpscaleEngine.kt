@@ -211,6 +211,10 @@ object AiVideoUpscaleEngine {
                     requestedFinalWidth % 2 == 0 && requestedFinalHeight % 2 == 0)) {
                 "Resolução final inválida. Use dimensões pares entre 160×120 e 7680×4320."
             }
+            val sourceSizeMatch = Regex("""(\\d{3,5})x(\\d{3,5})""").find(videoLine)
+                ?: error("Não foi possível identificar a resolução da origem para dimensionar os lotes.")
+            val sourceWidth = sourceSizeMatch.groupValues[1].toInt()
+            val sourceHeight = sourceSizeMatch.groupValues[2].toInt()
             val fps = parseFps(videoLine)
             val fpsValue = fpsToDouble(fps)
             val durationMs = parseDuration(probe)
@@ -271,7 +275,16 @@ object AiVideoUpscaleEngine {
 
                 val startSeconds = startMs / 1000.0 + processedFrames / fpsValue
                 val seek = "-ss " + String.format(Locale.US, "%.6f", startSeconds) + " "
-                val framesToExtract = minOf(CHUNK_FRAMES, targetFrames - processedFrames)
+                val adaptiveChunkFrames = AiChunkSizing.framesPerChunk(
+                    freeBytes = root.usableSpace,
+                    width = sourceWidth,
+                    height = sourceHeight,
+                    inferenceScale = MODEL_INFERENCE_SCALE,
+                    maxFrames = CHUNK_FRAMES,
+                    reserveBytes = MIN_FREE_BYTES
+                )
+                val framesToExtract = minOf(adaptiveChunkFrames, targetFrames - processedFrames)
+                diagnosticLog.appendLine("Lote adaptativo: $framesToExtract quadros; espaço livre: ${root.usableSpace / (1024 * 1024)} MB.")
                 val extract = FFmpegKit.execute(
                     "-y -hide_banner $seek-i " + quote(input.absolutePath) +
                         " -map 0:v:0$extractionFilter -frames:v $framesToExtract -vsync 0 -start_number 1 " +
