@@ -8,8 +8,12 @@ class AiEnhancementProfileTest {
         assertEquals("", AiEnhancementProfile.inputFilter("BALANCED"))
         assertEquals("", AiEnhancementProfile.outputFilter("BALANCED"))
     }
-    @Test fun denoiseRunsBeforeInference() {
-        assertTrue(AiEnhancementProfile.inputFilter("DENOISE").startsWith("hqdn3d="))
+    @Test fun denoiseUsesNamedHqdn3dOptionsBeforeInference() {
+        val filter = AiEnhancementProfile.inputFilter("DENOISE")
+        assertTrue(filter.startsWith("hqdn3d=luma_spatial="))
+        assertTrue(filter.contains(":chroma_spatial="))
+        assertTrue(filter.contains(":luma_tmp="))
+        assertTrue(filter.contains(":chroma_tmp="))
         assertEquals("", AiEnhancementProfile.outputFilter("DENOISE"))
     }
     @Test fun detailRunsAfterUpscale() {
