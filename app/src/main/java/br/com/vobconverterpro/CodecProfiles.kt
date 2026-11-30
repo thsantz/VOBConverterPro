@@ -26,7 +26,7 @@ object CodecProfiles {
         val ansi = Regex("\u001B\\[[;\\d]*m")
         val flags = Regex("""^[A-Z.]{6,8}$""")
         return output.lineSequence().mapNotNull { rawLine ->
-            val tokens = rawLine.replace(ansi, "").trim().split(Regex("""\\s+"""))
+            val tokens = rawLine.replace(ansi, "").trim().split(Regex("""\s+"""))
             if (tokens.size >= 2 && flags.matches(tokens[0])) tokens[1] else null
         }.toSet()
     }
