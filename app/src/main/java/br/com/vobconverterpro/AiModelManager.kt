@@ -98,12 +98,22 @@ object AiModelManager {
                 check(response in 200..299) {
                     "Servidor do modelo respondeu HTTP $response."
                 }
+                // Some CDNs/Hugging Face responses use chunked transfer and omit
+                // Content-Length (-1). Accept that safely: enforce our hard byte cap
+                // while streaming and report indeterminate progress until EOF.
                 val expected = connection.contentLengthLong
-                require(expected > 0L && expected <= maxBytes) {
+                require(expected != 0L && (expected < 0L || expected <= maxBytes)) {
                     "Tamanho inesperado de ${destination.name} ($expected bytes)."
                 }
-                check((destination.parentFile?.usableSpace ?: 0L) > expected + 2L * 1024 * 1024) {
-                    "Espaço livre insuficiente para instalar o modelo de IA."
+                if (expected > 0L) {
+                    check((destination.parentFile?.usableSpace ?: 0L) > expected + 2L * 1024 * 1024) {
+                        "Espaço livre insuficiente para instalar o modelo de IA."
+                    }
+                } else {
+                    check((destination.parentFile?.usableSpace ?: 0L) > 2L * 1024 * 1024) {
+                        "Espaço livre insuficiente para iniciar o download do modelo de IA."
+                    }
+                    onProgress(0f)
                 }
                 var received = 0L
                 connection.inputStream.use { input ->
@@ -116,14 +126,20 @@ object AiModelManager {
                             require(received <= maxBytes) {
                                 "O arquivo ${destination.name} excedeu o limite esperado."
                             }
+                            check((destination.parentFile?.usableSpace ?: 0L) > count + 1024L * 1024L) {
+                                "Espaço de armazenamento esgotado durante o download de ${destination.name}."
+                            }
                             output.write(buffer, 0, count)
-                            onProgress((received.toFloat() / expected).coerceIn(0f, 1f))
+                            if (expected > 0L) {
+                                onProgress((received.toFloat() / expected).coerceIn(0f, 1f))
+                            }
                         }
                     }
                 }
-                check(received == expected) {
+                check(expected < 0L || received == expected) {
                     "Download incompleto de ${destination.name}: $received/$expected bytes."
                 }
+                check(received > 0L) { "O servidor enviou um arquivo vazio para ${destination.name}." }
                 runCatching {
                     java.nio.file.Files.move(
                         temporary.toPath(), destination.toPath(),
