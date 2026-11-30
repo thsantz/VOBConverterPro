@@ -9,13 +9,14 @@ package br.com.vobconverterpro
 object AiUpscaleLimits {
     const val MAX_SOURCE_SIDE = 8192
     const val MAX_OUTPUT_PIXELS = 16_000_000L
-    const val MEMORY_RESERVE_BYTES = 48L * 1024L * 1024L
+    const val MEMORY_RESERVE_BYTES = 64L * 1024L * 1024L
     const val AVAILABLE_HEAP_BUDGET_PERCENT = 65L
 
     fun estimatedAdditionalBytes(width: Int, height: Int, scale: Int): Long {
         val sourcePixels = width.toLong() * height.toLong()
         val outputPixels = sourcePixels * scale.toLong() * scale.toLong()
-        return sourcePixels * 10L + outputPixels * 10L + MEMORY_RESERVE_BYTES
+        // Output memory includes NCNN RGB, JNI/Kotlin RGB buffers and an ARGB_8888 Bitmap.
+        return sourcePixels * 10L + outputPixels * 14L + MEMORY_RESERVE_BYTES
     }
 
     fun validate(

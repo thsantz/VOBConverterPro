@@ -30,6 +30,28 @@ object AiVideoUpscaleEngine {
         VobConversionEngine.cancelCurrent()
     }
 
+    /**
+     * Converts one decoded frame to RGB24 and runs native inference.
+     * The temporary RGB input is scoped to this method, reducing overlap with
+     * the output Bitmap and returned RGB buffer on memory-constrained devices.
+     */
+    private fun upscaleBitmapRgb(bitmap: Bitmap, width: Int, height: Int): ByteArray? {
+        val pixelCount = width * height
+        val rgb = ByteArray(pixelCount * 3)
+        val sourceRow = IntArray(width)
+        for (y in 0 until height) {
+            bitmap.getPixels(sourceRow, 0, width, 0, y, width, 1)
+            for (x in 0 until width) {
+                val color = sourceRow[x]
+                val offset = (y * width + x) * 3
+                rgb[offset] = ((color shr 16) and 255).toByte()
+                rgb[offset + 1] = ((color shr 8) and 255).toByte()
+                rgb[offset + 2] = (color and 255).toByte()
+            }
+        }
+        return AiUpscaleNative.upscaleRgbFrame(rgb, width, height)
+    }
+
     suspend fun convert(
         context: Context,
         uris: List<Uri>,
@@ -298,22 +320,9 @@ object AiVideoUpscaleEngine {
                     val bitmap = BitmapFactory.decodeFile(frame.absolutePath)
                         ?: error("Falha ao decodificar quadro " + (processedFrames + localIndex + 1) + ".")
                     try {
-                        val pixelCount = width * height
-                        // Convert one scanline at a time. A full-frame IntArray here
-                        // duplicated the decoded Bitmap and could trigger OOM on 4x DVD.
-                        val rgb = ByteArray(pixelCount * 3)
-                        val sourceRow = IntArray(width)
-                        for (y in 0 until height) {
-                            bitmap.getPixels(sourceRow, 0, width, 0, y, width, 1)
-                            for (x in 0 until width) {
-                                val color = sourceRow[x]
-                                val offset = (y * width + x) * 3
-                                rgb[offset] = ((color shr 16) and 255).toByte()
-                                rgb[offset + 1] = ((color shr 8) and 255).toByte()
-                                rgb[offset + 2] = (color and 255).toByte()
-                            }
-                        }
-                        val result = AiUpscaleNative.upscaleRgbFrame(rgb, width, height)
+                        // Keep the large source RGB buffer inside a helper so it becomes
+                        // unreachable before allocating the much larger output Bitmap.
+                        val result = upscaleBitmapRgb(bitmap, width, height)
                             ?: run {
                                 val nativeError = AiUpscaleNative.lastUpscaleError()
                                 recordStage("ERRO DE INFERÊNCIA", "Quadro: ${processedFrames + localIndex + 1} • Dimensão: ${width}x$height • Inferência: ${MODEL_INFERENCE_SCALE}x • Saída final: ${scale}x\n$nativeError")

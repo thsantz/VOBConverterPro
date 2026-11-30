@@ -45,8 +45,17 @@ class AiUpscaleLimitsTest {
     fun estimatedMemoryIncludesAllLiveSourceAndOutputBuffers() {
         val sourcePixels = 720L * 480L
         val outputPixels = sourcePixels * 16L
-        val expected = sourcePixels * 10L + outputPixels * 10L + AiUpscaleLimits.MEMORY_RESERVE_BYTES
+        val expected = sourcePixels * 10L + outputPixels * 14L + AiUpscaleLimits.MEMORY_RESERVE_BYTES
         assertEquals(expected, AiUpscaleLimits.estimatedAdditionalBytes(720, 480, 4))
+    }
+
+    @Test
+    fun dvdFourTimesUsesConservativeOutputBufferEstimate() {
+        val availableHeap = 256L * 1024L * 1024L
+        assertNull(AiUpscaleLimits.validate(720, 480, 4, availableHeap))
+        org.junit.Assert.assertNotNull(
+            AiUpscaleLimits.validate(720, 480, 4, 192L * 1024L * 1024L)
+        )
     }
 
     @Test
