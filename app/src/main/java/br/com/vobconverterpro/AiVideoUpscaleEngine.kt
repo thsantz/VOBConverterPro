@@ -427,7 +427,7 @@ object AiVideoUpscaleEngine {
                             } else {
                                 "-b:v ${videoBitrateKbps}k -maxrate ${videoBitrateKbps * 2}k -bufsize ${videoBitrateKbps * 2}k"
                             }) +
-                            " -pix_fmt yuv420p " + quote(segment.absolutePath)
+                            " -pix_fmt yuv420p " + ColorConversion.outputMetadataArgs(colorMode) + " " + quote(segment.absolutePath)
                     )
                     checkCancelled()
                     if (ReturnCode.isSuccess(attempt.returnCode) && segment.isFile && segment.length() > 0L) {
