@@ -1,5 +1,6 @@
 package br.com.vobconverterpro
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -25,7 +26,6 @@ class AiModelValidationTest {
         assertFalse(isValidNcnnParamText("7767517\n0 0\n"))
         assertFalse(isValidNcnnParamText("7767517\n10001 10001\n"))
     }
-}
 
 
     @Test
@@ -38,3 +38,4 @@ class AiModelValidationTest {
     fun modelDownloadProgressPrefersActualResponseLengthWhenKnown() {
         assertEquals(0.25f, modelDownloadProgressFraction(250L, 1000L, 2000L), 0.0001f)
     }
+}
