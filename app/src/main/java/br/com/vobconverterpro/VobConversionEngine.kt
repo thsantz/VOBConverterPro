@@ -408,8 +408,6 @@ object VobConversionEngine {
             }
             val selectedCrop = if (!cropEnabled) null else when {
                 !manualCrop.isNullOrBlank() && Regex("""^\d+:\d+:\d+:\d+$""").matches(manualCrop) -> manualCrop
-                aspectMode == "CROP_16_9" || aspectMode == "OUTPUT_848_480" ->
-                    "iw:trunc(ih*0.75/2)*2:(iw-ow)/2:(ih-oh)/2"
                 !crop.isNullOrBlank() && Regex("""^\d+:\d+:\d+:\d+$""").matches(crop) -> crop
                 else -> null
             }
@@ -419,14 +417,9 @@ object VobConversionEngine {
             }
 
             // Crop to the requested display aspect ratio while accounting for DVD non-square pixels.
-            val targetRatio = when (outputAspect) {
-                "16:9" -> 16.0 / 9.0
-                "4:3" -> 4.0 / 3.0
-                "1:1" -> 1.0
-                "21:9" -> 21.0 / 9.0
-                "CUSTOM" -> if (finalOutputWidth > 0 && finalOutputHeight > 0) finalOutputWidth.toDouble() / finalOutputHeight else null
-                else -> null
-            }
+            val targetRatio = if (cropEnabled) {
+                AspectCrop.targetDisplayRatio(aspectMode, outputAspect, finalOutputWidth, finalOutputHeight)
+            } else null
             if (cropEnabled && targetRatio != null && targetRatio.isFinite() && targetRatio > 0.0) {
                 val sarMatch = Regex("""SAR\s+(\d+):(\d+)""").find(videoLine)
                 val sar = if (sarMatch != null) {
@@ -445,7 +438,7 @@ object VobConversionEngine {
                 }
                 val aspectCrop = AspectCrop.calculate(cropWidth, cropHeight, sar, targetRatio)
                 if (aspectCrop != null) filters.add("crop=$aspectCrop")
-                mediaInfo += " • Formato de tela de saída $outputAspect"
+                mediaInfo += " • Formato de tela de saída " + if (aspectMode == "CROP_16_9" || aspectMode == "OUTPUT_848_480") "16:9" else outputAspect
             }
             if (finalOutputWidth > 0 || finalOutputHeight > 0) {
                 require(finalOutputWidth in 160..7680 && finalOutputHeight in 120..4320) {

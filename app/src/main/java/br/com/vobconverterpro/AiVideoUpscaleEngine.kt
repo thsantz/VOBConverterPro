@@ -167,17 +167,9 @@ object AiVideoUpscaleEngine {
                 else -> null
             }
             if (selectedCrop != null) inputFilters.add("crop=$selectedCrop")
-            val targetRatio = if (!cropEnabled) null else when {
-                aspectMode == "CROP_16_9" || aspectMode == "OUTPUT_848_480" -> 16.0 / 9.0
-                else -> when (outputAspect) {
-                    "16:9" -> 16.0 / 9.0
-                    "4:3" -> 4.0 / 3.0
-                    "1:1" -> 1.0
-                    "21:9" -> 21.0 / 9.0
-                    "CUSTOM" -> if (outputWidth > 0 && outputHeight > 0) outputWidth.toDouble() / outputHeight else null
-                    else -> null
-                }
-            }
+            val targetRatio = if (cropEnabled) {
+                AspectCrop.targetDisplayRatio(aspectMode, outputAspect, outputWidth, outputHeight)
+            } else null
             if (targetRatio != null && targetRatio.isFinite() && targetRatio > 0.0) {
                 val sarMatch = Regex("""SAR\s+(\d+):(\d+)""").find(videoLine)
                 val sar = if (sarMatch != null) sarMatch.groupValues[1].toDouble() / sarMatch.groupValues[2].toDouble() else 1.0
