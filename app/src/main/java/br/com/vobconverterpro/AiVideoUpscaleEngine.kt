@@ -471,7 +471,11 @@ object AiVideoUpscaleEngine {
                 "Falha ao unir os lotes: " + concat.allLogsAsString.orEmpty().takeLast(1800)
             }
 
+            val sourceHasAudio = probe.contains("Audio:")
             val audioMap = if (audioStreamIndex == null) "-map 1:a:0?" else "-map 1:$audioStreamIndex?"
+            // Pad a shorter source audio stream with silence so -shortest cannot
+            // truncate the fully rendered AI video at an audio timestamp boundary.
+            val audioPadding = if (sourceHasAudio) " -af apad" else ""
             val mux = FFmpegKit.execute(
                 "-y -hide_banner -i " + quote(joined.absolutePath) +
                     " -ss " + String.format(Locale.US, "%.3f", startMs / 1000.0) +
@@ -479,7 +483,7 @@ object AiVideoUpscaleEngine {
                     " -t " + String.format(Locale.US, "%.3f", effectiveDurationMs / 1000.0) +
                     " -map 0:v:0 " + audioMap + " -c:v copy -c:a $audioEncoder " +
                     (if (normalizedAudioCodec == "FLAC") "-compression_level 5" else "-b:a ${audioBitrateKbps}k") +
-                    " -map_metadata 1 " + (if (normalizedFormat == "MKV") "" else "-movflags +faststart ") + "-shortest " + quote(output.absolutePath)
+                    audioPadding + " -map_metadata 1 " + (if (normalizedFormat == "MKV") "" else "-movflags +faststart ") + "-shortest " + quote(output.absolutePath)
             )
             checkCancelled()
             if (!ReturnCode.isSuccess(mux.returnCode)) recordStage("FALHA AO MUXAR ÁUDIO", mux.allLogsAsString.orEmpty())
@@ -493,7 +497,6 @@ object AiVideoUpscaleEngine {
             check(finalVideoLine.contains(CodecProfiles.videoProbeToken(normalizedVideoCodec).orEmpty(), true)) {
                 "Validação final falhou: vídeo $normalizedVideoCodec não encontrado."
             }
-            val sourceHasAudio = probe.contains("Audio:")
             check(finalProbe.contains("Audio:") == sourceHasAudio) {
                 "Validação final falhou: presença de áudio diferente da origem."
             }
