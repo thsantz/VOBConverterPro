@@ -428,11 +428,11 @@ object VobConversionEngine {
                 else -> null
             }
             if (cropEnabled && targetRatio != null && targetRatio.isFinite() && targetRatio > 0.0) {
-                val sarMatch = Regex("""SAR\\s+(\\d+):(\\d+)""").find(videoLine)
+                val sarMatch = Regex("""SAR\s+(\d+):(\d+)""").find(videoLine)
                 val sar = if (sarMatch != null) {
                     sarMatch.groupValues[1].toDouble() / sarMatch.groupValues[2].toDouble()
                 } else 1.0
-                val sourceSizeForCrop = Regex("""(\\d{3,5})x(\\d{3,5})""").find(videoLine)
+                val sourceSizeForCrop = Regex("""(\d{3,5})x(\d{3,5})""").find(videoLine)
                     ?: error("Não foi possível identificar a resolução da fonte para calcular o recorte.")
                 var cropWidth = sourceSizeForCrop.groupValues[1].toInt()
                 var cropHeight = sourceSizeForCrop.groupValues[2].toInt()
