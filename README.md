@@ -78,6 +78,10 @@ A transferência aceita respostas HTTP com tamanho conhecido ou desconhecido, ap
 
 **Nota de confiança:** os hashes estão associados aos arquivos e metadados publicados na revisão fixada do espelho compatível. Eles detectam downloads corrompidos ou arquivos diferentes dos esperados, mas não são uma assinatura digital oficial do fabricante do modelo.
 
+## Comparação da prévia IA
+
+A prévia de comparação oferece um controle deslizante de revelação: a imagem original fica como base e a versão processada é revelada progressivamente, permitindo avaliar detalhes sem alternar entre duas imagens. O divisor inicia no centro e pode ser movido para comparar qualquer proporção do quadro.
+
 ## Arquivos temporários e recuperação
 
 - Ao iniciar uma nova conversão IA, o app remove workspaces `ai_video_*` com mais de 24 horas.
