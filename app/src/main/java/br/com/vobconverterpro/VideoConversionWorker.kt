@@ -137,13 +137,6 @@ class VideoConversionWorker(
         }
     }
 
-    override fun onStopped() {
-        super.onStopped()
-        saveHistory(id.toString(), inputData.getString(KEY_SOURCE_NAME).orEmpty(), "Interrompido",
-            "O Android interrompeu ou o usuário cancelou este trabalho. O registro permanece no histórico.",
-            inputData.getString(KEY_FORMAT) ?: "MP4", "", inputData.getString(KEY_SETTINGS).orEmpty())
-    }
-
     private fun saveHistory(
         id: String,
         source: String,
