@@ -62,8 +62,6 @@ object AiVideoUpscaleEngine {
         previewDurationSeconds: Int = 0,
         previewStartSeconds: Int = 0,
         audioStreamIndex: Int? = null,
-        manualCrop: String? = null,
-        detectedCrop: String? = null,
         cropEnabled: Boolean = true,
         aspectMode: String = "AUTO",
         colorMode: String = "BT709_FROM_BT601",
@@ -178,13 +176,6 @@ object AiVideoUpscaleEngine {
             val videoLine = probe.lineSequence().firstOrNull { it.contains("Video:") }.orEmpty()
             require(videoLine.isNotBlank()) { "Faixa de vídeo não encontrada na origem." }
             val inputFilters = mutableListOf<String>()
-            val selectedCrop = if (!cropEnabled) null else when {
-                !manualCrop.isNullOrBlank() && Regex("""^\d+:\d+:\d+:\d+$""").matches(manualCrop) -> manualCrop
-                aspectMode == "AUTO" && !detectedCrop.isNullOrBlank() &&
-                    Regex("""^\d+:\d+:\d+:\d+$""").matches(detectedCrop) -> detectedCrop
-                else -> null
-            }
-            if (selectedCrop != null) inputFilters.add("crop=$selectedCrop")
             val targetRatio = if (cropEnabled) {
                 AspectCrop.targetDisplayRatio(aspectMode, outputAspect, outputWidth, outputHeight)
             } else null
@@ -195,10 +186,7 @@ object AiVideoUpscaleEngine {
                     ?: error("Não foi possível identificar a resolução da fonte para calcular o recorte da prévia IA.")
                 val width = sizeMatch.groupValues[1].toInt()
                 val height = sizeMatch.groupValues[2].toInt()
-                val cropParts = selectedCrop?.split(':')?.mapNotNull { it.toIntOrNull() }
-                val cropWidth = if (cropParts?.size == 4) cropParts[0] else width
-                val cropHeight = if (cropParts?.size == 4) cropParts[1] else height
-                val aspectCrop = AspectCrop.calculate(cropWidth, cropHeight, sar, targetRatio)
+                val aspectCrop = AspectCrop.calculate(width, height, sar, targetRatio)
                 if (aspectCrop != null) inputFilters.add("crop=$aspectCrop")
             }
             when (fpsMode) {
