@@ -12,15 +12,9 @@ internal object AspectCrop {
         outputWidth: Int,
         outputHeight: Int
     ): Double? {
-        if (aspectMode == "CROP_16_9" || aspectMode == "OUTPUT_848_480") return 16.0 / 9.0
-        return when (outputAspect) {
-            "16:9" -> 16.0 / 9.0
-            "4:3" -> 4.0 / 3.0
-            "1:1" -> 1.0
-            "21:9" -> 21.0 / 9.0
-            "CUSTOM" -> if (outputWidth > 0 && outputHeight > 0) outputWidth.toDouble() / outputHeight else null
-            else -> null
-        }
+        // Output resolution changes the canvas size, not the source framing.
+        // Cropping is deliberately opt-in and limited to a centered 16:9 cut.
+        return if (aspectMode == "CROP_16_9") 16.0 / 9.0 else null
     }
 
     /** Returns FFmpeg numeric crop form width:height:x:y, or null when no crop is needed. */
