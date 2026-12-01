@@ -142,6 +142,8 @@ object AiModelManager {
                 }
                 onProgress(0f)
                 var received = 0L
+                var lastProgressBytes = 0L
+                var lastProgressNanos = System.nanoTime()
                 connection.inputStream.use { input ->
                     temporary.outputStream().buffered().use { output ->
                         val buffer = ByteArray(32 * 1024)
@@ -156,10 +158,19 @@ object AiModelManager {
                                 "Espaço de armazenamento esgotado durante o download de ${destination.name}."
                             }
                             output.write(buffer, 0, count)
-                            onProgress(modelDownloadProgressFraction(received, expected, expectedBytes))
+                            // Avoid launching a main-thread coroutine for every 32 KB chunk.
+                            // The UI only needs a smooth update a few times per second.
+                            val now = System.nanoTime()
+                            if (received - lastProgressBytes >= 256L * 1024L ||
+                                now - lastProgressNanos >= 500_000_000L) {
+                                onProgress(modelDownloadProgressFraction(received, expected, expectedBytes))
+                                lastProgressBytes = received
+                                lastProgressNanos = now
+                            }
                         }
                     }
                 }
+                onProgress(1f)
                 check(expected < 0L || received == expected) {
                     "Download incompleto de ${destination.name}: $received/$expected bytes."
                 }
