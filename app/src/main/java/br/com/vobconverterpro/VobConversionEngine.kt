@@ -389,7 +389,7 @@ object VobConversionEngine {
             }
             if (selectedCrop != null) {
                 filters.add("crop=$selectedCrop")
-                mediaInfo += if (manualCrop != null) " • Recorte manual aplicado" else " • Recorte de imagem aplicado"
+                mediaInfo += " • Recorte manual de imagem aplicado"
             }
 
             // Crop to the requested display aspect ratio while accounting for DVD non-square pixels.
@@ -414,7 +414,7 @@ object VobConversionEngine {
                 }
                 val aspectCrop = AspectCrop.calculate(cropWidth, cropHeight, sar, targetRatio)
                 if (aspectCrop != null) filters.add("crop=$aspectCrop")
-                if (targetRatio != null) mediaInfo += " • Corte manual 16:9 aplicado"
+                if (targetRatio != null) mediaInfo += " • Corte central 16:9 aplicado por opção do usuário"
             }
             if (finalOutputWidth > 0 || finalOutputHeight > 0) {
                 require(finalOutputWidth in 160..7680 && finalOutputHeight in 120..4320) {
