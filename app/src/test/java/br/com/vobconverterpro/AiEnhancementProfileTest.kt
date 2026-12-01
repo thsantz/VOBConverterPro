@@ -20,6 +20,18 @@ class AiEnhancementProfileTest {
         assertEquals("", AiEnhancementProfile.inputFilter("DETAIL"))
         assertTrue(AiEnhancementProfile.outputFilter("DETAIL").startsWith("unsharp="))
     }
+    @Test fun unavailableDenoiseFilterIsSkipped() {
+        assertNull(AiEnhancementProfile.resolveInputFilter("DENOISE", setOf("scale", "bwdif")))
+    }
+    @Test fun availableDenoiseFilterIsResolved() {
+        assertTrue(AiEnhancementProfile.resolveInputFilter("DENOISE", setOf("hqdn3d"))!!.startsWith("hqdn3d="))
+    }
+    @Test fun unavailableDetailFilterIsSkipped() {
+        assertNull(AiEnhancementProfile.resolveOutputFilter("DETAIL", setOf("scale", "hqdn3d")))
+    }
+    @Test fun availableDetailFilterIsResolved() {
+        assertTrue(AiEnhancementProfile.resolveOutputFilter("DETAIL", setOf("unsharp"))!!.startsWith("unsharp="))
+    }
     @Test fun unknownProfileFallsBackToBalanced() {
         assertEquals("BALANCED", AiEnhancementProfile.normalize("unknown"))
     }
