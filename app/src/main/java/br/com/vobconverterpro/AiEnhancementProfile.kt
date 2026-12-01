@@ -17,6 +17,20 @@ internal object AiEnhancementProfile {
         "DETAIL" -> "unsharp=5:5:0.30:3:3:0.0"
         else -> ""
     }
+
+    /** Returns an empty string when no filter is needed, or null when unavailable. */
+    fun resolveInputFilter(profile: String, availableFilters: Set<String>): String? {
+        val filter = inputFilter(profile)
+        if (filter.isBlank()) return ""
+        return filter.takeIf { "hqdn3d" in availableFilters }
+    }
+
+    /** Returns an empty string when no filter is needed, or null when unavailable. */
+    fun resolveOutputFilter(profile: String, availableFilters: Set<String>): String? {
+        val filter = outputFilter(profile)
+        if (filter.isBlank()) return ""
+        return filter.takeIf { "unsharp" in availableFilters }
+    }
     
     fun label(profile: String): String = when (normalize(profile)) {
         "DENOISE" -> "Redução de ruído"
