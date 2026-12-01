@@ -127,11 +127,8 @@ private fun VobConverterApp() {
     var audioExpanded by remember { mutableStateOf(false) }
     var audioBitrate by remember { mutableStateOf(192) }
     var audioBitrateExpanded by remember { mutableStateOf(false) }
-    var autoCropEnabled by remember { mutableStateOf(false) }
+    var crop16x9Enabled by remember { mutableStateOf(false) }
     var aspectMode by remember { mutableStateOf("AUTO") }
-    var previewBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    var previewFile by remember { mutableStateOf<File?>(null) }
-    var previewLoading by remember { mutableStateOf(false) }
     var outputFormat by remember { mutableStateOf("MP4") }
     var outputFormatExpanded by remember { mutableStateOf(false) }
     var videoCodec by remember { mutableStateOf("H264") }
@@ -508,9 +505,9 @@ private fun VobConverterApp() {
                             )
                         }
                         Switch(
-                            checked = autoCropEnabled,
+                            checked = crop16x9Enabled,
                             onCheckedChange = {
-                                autoCropEnabled = it
+                                crop16x9Enabled = it
                                 aspectMode = if (it) "CROP_16_9" else "AUTO"
                             },
                             enabled = sources.isNotEmpty() && !converting && !previewingVideo
@@ -996,7 +993,7 @@ private fun VobConverterApp() {
                                                                                             previewDurationSeconds = 15,
                                                                                             previewStartSeconds = startSecond,
                                                                                             audioStreamIndex = selectedAudioIndex,
-                                                                                            cropEnabled = autoCropEnabled,
+                                                                                            cropEnabled = crop16x9Enabled,
                                                                                             aspectMode = aspectMode,
                                                                                             colorMode = colorMode,
                                                                                             fpsMode = fpsMode.name,
@@ -1064,7 +1061,7 @@ private fun VobConverterApp() {
                                                                             audioCodec = audioCodec,
                                                                              simpleCleanup = simpleCleanup,
                                                                              simpleCleanupLevel = simpleCleanupLevel,
-                                                                            cropEnabled = autoCropEnabled,
+                                                                            cropEnabled = crop16x9Enabled,
                                                                             onProgress = { processed, total, fps ->
                                                                                 scope.launch {
                                                                                     processedMs = processed
@@ -1144,7 +1141,7 @@ private fun VobConverterApp() {
                                     "Vídeo: $kbps kbps • $rateControl",
                                     "Áudio: $audioBitrate kbps • faixa ${selectedAudioIndex ?: "automática"}",
                                     "Cor: $colorMode",
-                                    "Corte 16:9 para letterbox: $autoCropEnabled",
+                                    "Corte 16:9 para letterbox: $crop16x9Enabled",
                                     "Saída: $outputFormat • $videoCodec + $audioCodec",
                                     "Dimensões: ${outputWidth.ifBlank { "originais" }}×${outputHeight.ifBlank { "originais" }}",
                                     "Limpeza simples: $simpleCleanup • ${SimpleVideoCleanup.label(simpleCleanupLevel)}"
@@ -1161,14 +1158,14 @@ private fun VobConverterApp() {
                                     .putString(VideoConversionWorker.KEY_CROP, null)
                                     .putString(VideoConversionWorker.KEY_RATE_CONTROL, rateControl)
                                     .putString(VideoConversionWorker.KEY_COLOR_MODE, colorMode)
-                                    .putString(VideoConversionWorker.KEY_ASPECT_MODE, if (autoCropEnabled) "CROP_16_9" else "AUTO")
+                                    .putString(VideoConversionWorker.KEY_ASPECT_MODE, if (crop16x9Enabled) "CROP_16_9" else "AUTO")
                                     .putString(VideoConversionWorker.KEY_MANUAL_CROP, null)
                                     .putInt(VideoConversionWorker.KEY_WIDTH, outputWidth.toIntOrNull() ?: 0)
                                     .putInt(VideoConversionWorker.KEY_HEIGHT, outputHeight.toIntOrNull() ?: 0)
                                     .putString(VideoConversionWorker.KEY_OUTPUT_ASPECT, outputAspect)
                                     .putString(VideoConversionWorker.KEY_VIDEO_CODEC, videoCodec)
                                     .putString(VideoConversionWorker.KEY_AUDIO_CODEC, audioCodec)
-                                    .putBoolean(VideoConversionWorker.KEY_CROP_ENABLED, autoCropEnabled)
+                                    .putBoolean(VideoConversionWorker.KEY_CROP_ENABLED, crop16x9Enabled)
                                     .putBoolean(VideoConversionWorker.KEY_SIMPLE_CLEANUP, simpleCleanup)
                                     .putString(VideoConversionWorker.KEY_CLEANUP_LEVEL, simpleCleanupLevel)
                                     .build()
@@ -1281,7 +1278,7 @@ private fun VobConverterApp() {
                                     "Modelo IA carregado: $aiModelLoaded",
                                     "FPS / entrelaçamento: ${fpsMode.name}",
                                     "Matriz de cor: $colorMode",
-                                    "Corte 16:9 para letterbox: $autoCropEnabled",
+                                    "Corte 16:9 para letterbox: $crop16x9Enabled",
                                     "Resolução solicitada: ${outputWidth.ifBlank { "original" }}×${outputHeight.ifBlank { "original" }}",
                                     "Prévia iniciada em: ${previewStartInput.ifBlank { "0" }} s",
                                     "Progresso registrado: $processedMs / $totalMs",
@@ -1554,7 +1551,6 @@ private fun VobConverterApp() {
                         mediaInfo = ""
                         audioTracks = emptyList()
                         selectedAudioIndex = null
-                        detectedCrop = null
                         videoInspection = ""
                         status = "Seleção cancelada. Escolha novamente as partes do mesmo título do DVD."
                     }) { Text("Cancelar seleção") }
