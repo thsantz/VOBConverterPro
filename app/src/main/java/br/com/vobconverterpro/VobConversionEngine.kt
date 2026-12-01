@@ -321,7 +321,7 @@ object VobConversionEngine {
                 } else {
                     val reason = filterProbeLog.lineSequence()
                         .filter { it.contains("error", true) || it.contains("not found", true) || it.contains("no such", true) || it.contains("option", true) }
-                        .takeLast(4).joinToString(" ").ifBlank { "o teste do filtro retornou código ${filterProbe.returnCode}" }
+                        .toList().takeLast(4).joinToString(" ").ifBlank { "o teste do filtro retornou código ${filterProbe.returnCode}" }
                     val message = "A limpeza simples foi ativada, mas o filtro hqdn3d não pôde ser executado nesta compilação do FFmpeg. A conversão foi interrompida para não gerar um vídeo sem a limpeza solicitada. Detalhe: $reason"
                     diagnosticLog.appendLine("FALHA: $message")
                     input.delete()
