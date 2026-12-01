@@ -18,8 +18,14 @@ class AiChunkSizingTest {
     }
 
     @Test
-    fun keepsAtLeastOneFrameWhenOnlyReserveRemains() {
-        assertEquals(1, AiChunkSizing.framesPerChunk(reserve, 1920, 1080, 4))
+    fun returnsZeroWhenOnlySafetyReserveRemains() {
+        assertEquals(0, AiChunkSizing.framesPerChunk(reserve, 1920, 1080, 4))
+    }
+
+    @Test
+    fun allowsOneFrameWhenBudgetCoversItsEstimate() {
+        val bytesPerFrame = 1920L * 1080L * 4L * 4L * 3L * 2L
+        assertEquals(1, AiChunkSizing.framesPerChunk(reserve + bytesPerFrame, 1920, 1080, 4))
     }
 
     @Test(expected = IllegalArgumentException::class)
