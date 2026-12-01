@@ -67,9 +67,12 @@ class VideoConversionWorker(
                         .build())
                     val now = System.currentTimeMillis()
                     if (now - lastHistoryWriteAt >= 1500L || (total > 0L && processed >= total)) {
+                        val percent = if (total > 0L) (processed * 100L / total).coerceIn(0L, 100L).toInt() else null
+                        val progressText = if (percent != null) "Convertendo: $percent% • %.2f FPS".format(java.util.Locale.US, fps) else "Convertendo vídeo…"
+                        setForegroundAsync(createForegroundInfo(progressText, percent))
                         saveHistory(
                             jobId, sourceName, "Convertendo",
-                            if (total > 0L) "${(processed * 100L / total).coerceIn(0L, 100L)}% concluído" else "Processando vídeo…",
+                            if (percent != null) "$percent% concluído" else "Processando vídeo…",
                             format, "", settingsSummary, processed, total, fps
                         )
                         lastHistoryWriteAt = now
@@ -155,7 +158,7 @@ class VideoConversionWorker(
         ))
     }
 
-    private fun createForegroundInfo(message: String): ForegroundInfo {
+    private fun createForegroundInfo(message: String, progressPercent: Int? = null): ForegroundInfo {
         val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Conversões de vídeo", NotificationManager.IMPORTANCE_LOW))
@@ -171,6 +174,10 @@ class VideoConversionWorker(
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .apply {
+                if (progressPercent == null) setProgress(0, 0, true)
+                else setProgress(100, progressPercent.coerceIn(0, 100), false)
+            }
             .build()
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ForegroundInfo(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
