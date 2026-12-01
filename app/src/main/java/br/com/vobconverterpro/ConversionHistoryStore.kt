@@ -83,13 +83,14 @@ object ConversionHistoryStore {
                 put("fps", item.fps)
             })
         }
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString(ITEMS, array.toString()).apply()
+        check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(ITEMS, array.toString()).commit()) { "Não foi possível gravar o histórico no armazenamento." }
     }
 
+    @Synchronized
     fun setActiveWorkId(context: Context, id: String?) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString(ACTIVE_ID, id).apply()
+        check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(ACTIVE_ID, id).commit()) { "Não foi possível salvar o identificador do trabalho ativo." }
     }
 
     fun activeWorkId(context: Context): String? =

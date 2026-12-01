@@ -161,6 +161,7 @@ private fun VobConverterApp() {
     var historyItems by remember { mutableStateOf(ConversionHistoryStore.load(context)) }
     var activeWorkId by remember { mutableStateOf(ConversionHistoryStore.activeWorkId(context)) }
     var handledWorkId by remember { mutableStateOf<String?>(null) }
+    var showFullHistory by remember { mutableStateOf(false) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) {
@@ -338,6 +339,39 @@ private fun VobConverterApp() {
         }
     }
 
+    LaunchedEffect(Unit) {
+        val crashReport = CrashRecovery.readPending(context)
+        if (!crashReport.isNullOrBlank()) {
+            val previousWorkId = ConversionHistoryStore.activeWorkId(context)
+            val previousWork = historyItems.firstOrNull { it.id == previousWorkId }
+            val now = System.currentTimeMillis()
+            val report = buildString {
+                appendLine("O aplicativo foi encerrado inesperadamente na sessão anterior.")
+                appendLine("Trabalho ativo: ${previousWorkId ?: "não identificado"}")
+                appendLine("Origem: ${previousWork?.sourceName ?: "não identificada"}")
+                appendLine()
+                appendLine(crashReport)
+            }.takeLast(30000)
+            ConversionHistoryStore.save(context, ConversionHistoryItem(
+                id = "crash-$now",
+                sourceName = previousWork?.sourceName ?: "Sessão anterior do aplicativo",
+                state = "App encerrado inesperadamente",
+                message = "Falha inesperada registrada automaticamente ao reabrir o aplicativo.",
+                format = previousWork?.format ?: "MP4",
+                outputPath = "",
+                diagnostics = report,
+                updatedAt = now,
+                progressMs = previousWork?.progressMs ?: 0L,
+                totalMs = previousWork?.totalMs ?: 0L,
+                fps = previousWork?.fps ?: 0.0
+            ))
+            historyItems = ConversionHistoryStore.load(context)
+            diagnosticReport = report
+            status = "O aplicativo foi encerrado inesperadamente. O relatório foi salvo no histórico; copie as informações para investigar."
+            CrashRecovery.clearPending(context)
+        }
+    }
+
     MaterialTheme(colorScheme = darkColorScheme(
         primary = Color(0xFF4BDCC8), secondary = Color(0xFF9B83FF),
         background = Color(0xFF090B10), surface = Color(0xFF151A22)
@@ -390,6 +424,42 @@ private fun VobConverterApp() {
                             simpleConversionEnabled = enabled
                             if (enabled) { aiUpscale = false; simpleCleanup = false }
                         }, enabled = !converting)
+                    }
+                }
+                Card {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("LIMPEZA SIMPLES • SEM IA", style = MaterialTheme.typography.titleSmall)
+                                Text("Reduz ruído sem baixar modelos ou usar GPU. Mantém a resolução original.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                            }
+                            Switch(
+                                checked = simpleCleanup,
+                                onCheckedChange = { simpleCleanup = it; if (it) aiUpscale = false },
+                                enabled = simpleConversionEnabled && !converting
+                            )
+                        }
+                        if (simpleCleanup) {
+                            ExposedDropdownMenuBox(expanded = simpleCleanupLevelExpanded, onExpandedChange = { simpleCleanupLevelExpanded = it }) {
+                                OutlinedTextField(
+                                    value = SimpleVideoCleanup.label(simpleCleanupLevel),
+                                    onValueChange = {},
+                                    readOnly = true,
+                                    label = { Text("Intensidade da limpeza") },
+                                    supportingText = { Text(SimpleVideoCleanup.description(simpleCleanupLevel)) },
+                                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(simpleCleanupLevelExpanded) },
+                                    modifier = Modifier.menuAnchor().fillMaxWidth()
+                                )
+                                ExposedDropdownMenu(expanded = simpleCleanupLevelExpanded, onDismissRequest = { simpleCleanupLevelExpanded = false }) {
+                                    listOf(SimpleVideoCleanup.LIGHT, SimpleVideoCleanup.BALANCED, SimpleVideoCleanup.STRONG).forEach { level ->
+                                        DropdownMenuItem(text = { Text(SimpleVideoCleanup.label(level)) }, onClick = {
+                                            simpleCleanupLevel = level
+                                            simpleCleanupLevelExpanded = false
+                                        })
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 Text("FAIXA DE ÁUDIO", style = MaterialTheme.typography.titleMedium)
@@ -718,65 +788,32 @@ private fun VobConverterApp() {
                     Text("UPSCALE POR IA", style = MaterialTheme.typography.titleMedium)
                     Card {
                         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("MODO DE PROCESSAMENTO", style = MaterialTheme.typography.labelLarge)
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                RadioButton(selected = !aiUpscale && !simpleCleanup, onClick = { aiUpscale = false; simpleCleanup = false }, enabled = !converting)
-                                Column(Modifier.weight(1f)) {
-                                    Text("Conversão normal")
-                                    Text("Sem restauração adicional", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                                }
-                            }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                RadioButton(selected = simpleCleanup, onClick = { simpleCleanup = true; aiUpscale = false }, enabled = !converting)
-                                Column(Modifier.weight(1f)) {
-                                    Text("Limpeza simples • sem IA")
-                                    Text("Reduz ruído e blocos de compressão, mantendo a resolução original. Não baixa modelos e não usa Vulkan.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                                }
-                            }
-                            if (simpleCleanup) {
-                                ExposedDropdownMenuBox(expanded = simpleCleanupLevelExpanded, onExpandedChange = { simpleCleanupLevelExpanded = it }) {
-                                    OutlinedTextField(
-                                        value = SimpleVideoCleanup.label(simpleCleanupLevel),
-                                        onValueChange = {},
-                                        readOnly = true,
-                                        label = { Text("Intensidade da limpeza") },
-                                        supportingText = { Text(SimpleVideoCleanup.description(simpleCleanupLevel)) },
-                                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(simpleCleanupLevelExpanded) },
-                                        modifier = Modifier.menuAnchor().fillMaxWidth()
-                                    )
-                                    ExposedDropdownMenu(expanded = simpleCleanupLevelExpanded, onDismissRequest = { simpleCleanupLevelExpanded = false }) {
-                                        listOf(SimpleVideoCleanup.LIGHT, SimpleVideoCleanup.BALANCED, SimpleVideoCleanup.STRONG).forEach { level ->
-                                            DropdownMenuItem(text = { Text(SimpleVideoCleanup.label(level)) }, onClick = {
-                                                simpleCleanupLevel = level
-                                                simpleCleanupLevelExpanded = false
-                                            })
-                                        }
-                                    }
-                                }
-                            }
+                            Text("RECURSOS DE IA", style = MaterialTheme.typography.labelLarge)
+                            Text("A IA permanece desligada até você ativar o interruptor abaixo. Os botões de download, teste e diagnóstico só ficam disponíveis depois dessa ativação.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                             Text("PERFIL DE RESTAURAÇÃO IA", style = MaterialTheme.typography.labelLarge)
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                RadioButton(selected = aiModelProfile == "GENERAL", onClick = { aiModelProfile = "GENERAL" }, enabled = !loadingAiModel && !aiModelLoaded)
+                                RadioButton(selected = aiModelProfile == "GENERAL", onClick = { aiModelProfile = "GENERAL" }, enabled = aiUpscale && !loadingAiModel && !aiModelLoaded)
                                 Column(Modifier.weight(1f)) {
                                     Text("Filmes e cenas reais")
                                     Text("Real-ESRGAN x4plus", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                 }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                RadioButton(selected = aiModelProfile == "ANIME", onClick = { aiModelProfile = "ANIME" }, enabled = !loadingAiModel && !aiModelLoaded)
+                                RadioButton(selected = aiModelProfile == "ANIME", onClick = { aiModelProfile = "ANIME" }, enabled = aiUpscale && !loadingAiModel && !aiModelLoaded)
                                 Column(Modifier.weight(1f)) {
                                     Text("Animação e desenhos")
                                     Text("Real-ESRGAN AnimeVideo-v3", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                 }
                             }
                             Text("TRATAMENTO DA IMAGEM", style = MaterialTheme.typography.labelLarge)
-                            ExposedDropdownMenuBox(expanded = aiEnhancementExpanded, onExpandedChange = { aiEnhancementExpanded = it }) {
+                            ExposedDropdownMenuBox(expanded = aiEnhancementExpanded, onExpandedChange = { if (aiUpscale) aiEnhancementExpanded = it }) {
                                 OutlinedTextField(
                                     value = AiEnhancementProfile.label(aiEnhancementProfile), onValueChange = {}, readOnly = true,
                                     label = { Text("Perfil de melhoria") },
                                     supportingText = { Text(AiEnhancementProfile.description(aiEnhancementProfile)) },
                                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(aiEnhancementExpanded) },
-                                    modifier = Modifier.menuAnchor().fillMaxWidth()
+                                    modifier = Modifier.menuAnchor().fillMaxWidth(),
+                                    enabled = aiUpscale
                                 )
                                 ExposedDropdownMenu(expanded = aiEnhancementExpanded, onDismissRequest = { aiEnhancementExpanded = false }) {
                                     listOf("BALANCED", "DENOISE", "DETAIL").forEach { profile ->
@@ -790,7 +827,7 @@ private fun VobConverterApp() {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 listOf("2x", "3x", "4x").forEach { factor ->
                                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                        RadioButton(selected = upscaleFactor == factor, onClick = { upscaleFactor = factor }, enabled = !loadingAiModel && !aiModelLoaded)
+                                        RadioButton(selected = upscaleFactor == factor, onClick = { upscaleFactor = factor }, enabled = aiUpscale && !loadingAiModel && !aiModelLoaded)
                                         Text(factor)
                                     }
                                 }
@@ -840,7 +877,7 @@ private fun VobConverterApp() {
                                         checkingVulkan = false
                                     }
                                 },
-                                enabled = !checkingVulkan && !converting,
+                                enabled = aiUpscale && !checkingVulkan && !converting,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(if (checkingVulkan) "VERIFICANDO GPU..." else "VERIFICAR COMPATIBILIDADE DO APARELHO")
@@ -911,7 +948,7 @@ private fun VobConverterApp() {
                                         loadingAiModel = false
                                     }
                                 },
-                                enabled = !loadingAiModel && !converting,
+                                enabled = aiUpscale && !loadingAiModel && !converting,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(if (loadingAiModel) "BAIXANDO E PREPARANDO..." else "BAIXAR E INSTALAR MODELO AUTOMATICAMENTE")
@@ -979,7 +1016,7 @@ private fun VobConverterApp() {
                                             }
                                         }
                                     },
-                                    enabled = !testingAiInference && !loadingAiModel && !converting,
+                                    enabled = aiUpscale && !testingAiInference && !loadingAiModel && !converting,
                                     modifier = Modifier.fillMaxWidth()
                                 ) { Text(if (testingAiInference) "TESTANDO IA..." else "TESTAR MODELO") }
                             }
@@ -991,7 +1028,7 @@ private fun VobConverterApp() {
                                         checkingNcnn = false
                                     }
                                 },
-                                enabled = !checkingNcnn && !converting,
+                                enabled = aiUpscale && !checkingNcnn && !converting,
                                 modifier = Modifier.fillMaxWidth()
                             ) { Text(if (checkingNcnn) "VERIFICANDO NCNN..." else "DIAGNÓSTICO DO MOTOR DE IA") }
                             Text(ncnnStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
@@ -1308,7 +1345,12 @@ private fun VobConverterApp() {
                         OutlinedButton(onClick = { historyItems = ConversionHistoryStore.load(context) }, modifier = Modifier.fillMaxWidth()) {
                             Text("ATUALIZAR HISTÓRICO")
                         }
-                        historyItems.take(12).forEach { item ->
+                        if (historyItems.size > 12) {
+                            OutlinedButton(onClick = { showFullHistory = !showFullHistory }, modifier = Modifier.fillMaxWidth()) {
+                                Text(if (showFullHistory) "MOSTRAR MENOS" else "MOSTRAR TODOS OS ${historyItems.size} TRABALHOS")
+                            }
+                        }
+                        historyItems.take(if (showFullHistory) 40 else 12).forEach { item ->
                             HorizontalDivider()
                             Text(item.sourceName.ifBlank { "Trabalho ${item.id.take(8)}" }, style = MaterialTheme.typography.titleSmall)
                             Text("${item.state} • ${item.message}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)

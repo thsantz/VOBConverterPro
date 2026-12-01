@@ -36,6 +36,7 @@ class VideoConversionWorker(
             saveHistory(jobId, sourceName, "Na fila", "Trabalho salvo e aguardando processamento.", format, "", settingsSummary)
             val videoBitrate = inputData.getInt(KEY_VIDEO_BITRATE, 6000)
             val audioBitrate = inputData.getInt(KEY_AUDIO_BITRATE, 192)
+            var lastHistoryWriteAt = 0L
             val result = withContext(Dispatchers.IO) {
                 VobConversionEngine.convert(
                     context = applicationContext,
@@ -64,23 +65,34 @@ class VideoConversionWorker(
                         .putLong(KEY_TOTAL, total)
                         .putDouble(KEY_FPS, fps)
                         .build())
-                    saveHistory(
-                        jobId, sourceName, "Convertendo",
-                        if (total > 0L) "${(processed * 100L / total).coerceIn(0L, 100L)}% concluído" else "Processando vídeo…",
-                        format, "", settingsSummary, processed, total, fps
-                    )
+                    val now = System.currentTimeMillis()
+                    if (now - lastHistoryWriteAt >= 1500L || (total > 0L && processed >= total)) {
+                        saveHistory(
+                            jobId, sourceName, "Convertendo",
+                            if (total > 0L) "${(processed * 100L / total).coerceIn(0L, 100L)}% concluído" else "Processando vídeo…",
+                            format, "", settingsSummary, processed, total, fps
+                        )
+                        lastHistoryWriteAt = now
+                    }
                 }
             }
 
             if (result.success && result.outputFile != null && result.outputFile.exists()) {
                 val destinationDir = File(applicationContext.filesDir, "conversion_results").apply { mkdirs() }
                 val destination = File(destinationDir, "$jobId.${format.lowercase()}")
+                val partial = File(destinationDir, "$jobId.${format.lowercase()}.partial")
                 withContext(Dispatchers.IO) {
-                    result.outputFile.inputStream().use { input ->
-                        destination.outputStream().buffered().use { output -> input.copyTo(output) }
+                    partial.delete()
+                    java.io.FileOutputStream(partial).use { output ->
+                        result.outputFile.inputStream().use { input -> input.copyTo(output) }
+                        output.flush()
+                        output.fd.sync()
                     }
-                    check(destination.exists() && destination.length() == result.outputFile.length() && destination.length() > 0L) {
+                    check(partial.exists() && partial.length() == result.outputFile.length() && partial.length() > 0L) {
                         "Não foi possível preservar o arquivo convertido no armazenamento do aplicativo."
+                    }
+                    check(partial.renameTo(destination)) {
+                        "Não foi possível finalizar o arquivo convertido preservado."
                     }
                     result.outputFile.delete()
                 }
@@ -111,7 +123,7 @@ class VideoConversionWorker(
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             saveHistory(jobId, sourceName, "Cancelado", "O trabalho foi cancelado.", format, "", settingsSummary)
             throw cancelled
-        } catch (error: Throwable) {
+        } catch (error: Exception) {
             val detail = buildString {
                 appendLine("${error.javaClass.name}: ${error.localizedMessage ?: "sem mensagem"}")
                 appendLine(error.stackTraceToString().takeLast(16000))
