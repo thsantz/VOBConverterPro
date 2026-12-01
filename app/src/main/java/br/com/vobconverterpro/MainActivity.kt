@@ -585,6 +585,27 @@ private fun VobConverterApp() {
                     }
                 }
                 Text(if (rateControl == "CBR") "CBR mantém uma taxa-alvo mais estável; o encoder do aparelho pode variar um pouco." else "VBR distribui os bits conforme a complexidade da imagem.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                val selectedVideoKbps = if (bitrate == "custom") customBitrate.toIntOrNull() else bitrate.toIntOrNull()
+                val estimate = remember(videoInspection, selectedVideoKbps, audioBitrate, rateControl, aiUpscale) {
+                    ConversionEstimate.calculate(videoInspection, selectedVideoKbps ?: 0, audioBitrate, rateControl, aiUpscale)
+                }
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text("ESTIMATIVA ANTES DE CONVERTER", style = MaterialTheme.typography.titleSmall)
+                        if (estimate == null) {
+                            Text("Selecione um vídeo para calcular tamanho e duração aproximados.", style = MaterialTheme.typography.bodySmall)
+                        } else if (estimate.aiModeUnavailable) {
+                            Text("Estimativa de IA indisponível: a conversão completa por IA ainda não está liberada nesta versão.", style = MaterialTheme.typography.bodySmall)
+                        } else {
+                            Text("Arquivo final: ${estimate.sizeMinLabel}–${estimate.sizeMaxLabel}", style = MaterialTheme.typography.bodyMedium)
+                            Text("Tempo provável: ${estimate.timeMinLabel}–${estimate.timeMaxLabel}", style = MaterialTheme.typography.bodyMedium)
+                            Text("Base: ${estimate.durationLabel} • ${estimate.videoBitrateKbps} kbps vídeo + ${estimate.audioBitrateKbps} kbps áudio",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                            Text("Estimativa inicial; será recalibrada pelo FPS real durante o processamento. O tamanho varia conforme a complexidade do vídeo.",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                        }
+                    }
+                }
                 Text("MATRIZ DE COR", style = MaterialTheme.typography.titleMedium)
                 ExposedDropdownMenuBox(expanded = colorModeExpanded, onExpandedChange = { colorModeExpanded = it }) {
                     OutlinedTextField(value = if (colorMode == "BT709_FROM_BT601") "Converter BT.601 → BT.709" else "Manter matriz original",
