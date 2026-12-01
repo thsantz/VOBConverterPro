@@ -79,18 +79,9 @@ object VobConversionEngine {
             prepareInput(context, inputUris, input)
             val log = FFmpegKit.execute("-hide_banner -i ${quote(input.absolutePath)}").allLogsAsString.orEmpty()
             val durationMs = parseDurationMillis(log)
-            val cropFractions = if (durationMs >= 45_000L) listOf(0.08, 0.28, 0.48, 0.68, 0.88) else listOf(0.0)
-            val cropSamples = mutableListOf<String>()
-            cropFractions.forEach { fraction ->
-                val seekSeconds = durationMs * fraction / 1000.0
-                val seek = if (seekSeconds > 0.0) "-ss ${String.format(java.util.Locale.US, "%.3f", seekSeconds)} " else ""
-                cropSamples.add(
-                    FFmpegKit.execute(
-                        "-hide_banner ${seek}-i ${quote(input.absolutePath)} -vf cropdetect=limit=0.03:round=2:reset=0 -frames:v 240 -an -f null -"
-                    ).allLogsAsString.orEmpty()
-                )
-            }
-            val crop = detectStableCrop(cropSamples, log)
+            // Letterbox detection was intentionally removed. The user now opts into
+            // a fixed 16:9 crop manually only when they know the source is letterboxed.
+            val crop: String? = null
             val fieldFractions = when {
                 durationMs >= 180_000L -> listOf(0.10, 0.30, 0.50, 0.70, 0.90)
                 durationMs >= 45_000L -> listOf(0.15, 0.50, 0.85)
@@ -115,32 +106,6 @@ object VobConversionEngine {
         }
     }
 
-    private fun detectStableCrop(sampleLogs: List<String>, sourceLog: String): String? {
-        if (sampleLogs.isEmpty()) return null
-        val cropPattern = Regex("""crop=(\d+:\d+:\d+:\d+)""")
-        // Pick the dominant crop inside each temporal sample before comparing scenes.
-        val perSample = sampleLogs.mapNotNull { sample ->
-            val candidates = cropPattern.findAll(sample).map { it.groupValues[1] }.toList()
-            candidates.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
-        }
-        if (perSample.isEmpty()) return null
-        val stable = perSample.groupingBy { it }.eachCount().maxByOrNull { it.value } ?: return null
-        val required = if (sampleLogs.size == 1) 1 else kotlin.math.ceil(sampleLogs.size * 0.8).toInt()
-        // A crop present in only a minority of the film is unsafe as a global crop.
-        if (stable.value < required || perSample.size < required) return null
-        val selected = stable.key
-        val values = selected.split(':').mapNotNull { it.toIntOrNull() }
-        if (values.size != 4) return null
-        val (width, height, x, y) = values
-        if (width < 320 || height < 200 || x < 0 || y < 0) return null
-        val sourceLine = sourceLog.lineSequence().firstOrNull { it.contains("Video:") }.orEmpty()
-        val sourceSize = Regex("""(\d{3,5})x(\d{3,5})""").find(sourceLine)
-        val sourceWidth = sourceSize?.groupValues?.get(1)?.toIntOrNull()
-        val sourceHeight = sourceSize?.groupValues?.get(2)?.toIntOrNull()
-        if (sourceWidth != null && sourceHeight != null &&
-            width >= sourceWidth * 0.98 && height >= sourceHeight * 0.98 && x <= 2 && y <= 2) return null
-        return selected
-    }
     /**
      * FFmpeg idet classifies sampled frames. Only enable automatic deinterlacing
      * when multi-frame detection has a clear TFF/BFF majority; uncertain sources
@@ -346,8 +311,8 @@ object VobConversionEngine {
                     diagnosticLog.appendLine("AVISO: limpeza simples solicitada, mas hqdn3d não está disponível nesta compilação. Conversão seguirá sem o filtro para evitar falha.")
                 }
             }
-            val finalOutputWidth = if (aspectMode == "OUTPUT_848_480") 848 else outputWidth
-            val finalOutputHeight = if (aspectMode == "OUTPUT_848_480") 480 else outputHeight
+            val finalOutputWidth = outputWidth
+            val finalOutputHeight = outputHeight
             if (mode == "AUTO_DETECT") {
                 // Sample up to seven separated portions so one scene does not
                 // determine the cadence policy for an entire DVD title.
@@ -449,7 +414,7 @@ object VobConversionEngine {
                 }
                 val aspectCrop = AspectCrop.calculate(cropWidth, cropHeight, sar, targetRatio)
                 if (aspectCrop != null) filters.add("crop=$aspectCrop")
-                mediaInfo += " • Formato de tela de saída " + if (aspectMode == "CROP_16_9" || aspectMode == "OUTPUT_848_480") "16:9" else outputAspect
+                if (targetRatio != null) mediaInfo += " • Corte manual 16:9 aplicado"
             }
             if (finalOutputWidth > 0 || finalOutputHeight > 0) {
                 require(finalOutputWidth in 160..7680 && finalOutputHeight in 120..4320) {
@@ -458,18 +423,11 @@ object VobConversionEngine {
                 require(finalOutputWidth % 2 == 0 && finalOutputHeight % 2 == 0) {
                     "Para H.264 4:2:0, use largura e altura pares."
                 }
-                if (targetRatio != null) {
-                    require(kotlin.math.abs(finalOutputWidth.toDouble() / finalOutputHeight - targetRatio) / targetRatio < 0.015) {
-                        "A resolução escolhida não corresponde ao formato de tela selecionado."
-                    }
-                }
-                if (!cropEnabled && targetRatio != null) {
-                    filters.add("scale=$finalOutputWidth:$finalOutputHeight:force_original_aspect_ratio=decrease:flags=lanczos")
-                    filters.add("pad=$finalOutputWidth:$finalOutputHeight:(ow-iw)/2:(oh-ih)/2:color=black")
-                } else {
-                    filters.add("scale=$finalOutputWidth:$finalOutputHeight:flags=lanczos")
-                }
-                filters.add(if (aspectMode == "OUTPUT_848_480") "setsar=160/159" else "setsar=1")
+                // Always preserve the picture geometry. If the selected output
+                // canvas has another ratio, fit the image and pad instead of stretching.
+                filters.add("scale=$finalOutputWidth:$finalOutputHeight:force_original_aspect_ratio=decrease:flags=lanczos")
+                filters.add("pad=$finalOutputWidth:$finalOutputHeight:(ow-iw)/2:(oh-ih)/2:color=black")
+                filters.add("setsar=1")
                 mediaInfo += " • Resolução de saída ${finalOutputWidth}×${finalOutputHeight}"
             }
             // Convert DVD BT.601 matrix coefficients to BT.709 and tag the
