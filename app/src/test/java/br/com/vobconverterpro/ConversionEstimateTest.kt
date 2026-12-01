@@ -14,8 +14,8 @@ class ConversionEstimateTest {
     @Test fun estimatesCbrFileSizeAndTimeBounds() {
         val result = ConversionEstimate.calculate("Duração: 00:10:00", 6000, 192, "CBR", false)!!
         assertTrue(result.sizeMinBytes < result.sizeMaxBytes)
-        assertTrue(result.sizeMinBytes > 40_000_000L)
-        assertTrue(result.sizeMaxBytes < 60_000_000L)
+        assertTrue(result.sizeMinBytes > 400_000_000L)
+        assertTrue(result.sizeMaxBytes < 600_000_000L)
         assertEquals(300_000L, result.timeMinMs)
         assertEquals(1_200_000L, result.timeMaxMs)
     }

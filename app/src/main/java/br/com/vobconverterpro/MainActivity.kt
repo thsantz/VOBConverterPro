@@ -601,7 +601,7 @@ private fun VobConverterApp() {
                             Text("Tempo provável: ${estimate.timeMinLabel}–${estimate.timeMaxLabel}", style = MaterialTheme.typography.bodyMedium)
                             Text("Base: ${estimate.durationLabel} • ${estimate.videoBitrateKbps} kbps vídeo + ${estimate.audioBitrateKbps} kbps áudio",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                            Text("Estimativa inicial; será recalibrada pelo FPS real durante o processamento. O tamanho varia conforme a complexidade do vídeo.",
+                            Text("Estimativa inicial; o tempo real será acompanhado pelo progresso durante o processamento. O tamanho varia conforme a complexidade do vídeo.",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                         }
                     }
