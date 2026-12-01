@@ -451,7 +451,7 @@ object AiVideoUpscaleEngine {
                             (resolvedOutputSize?.let { size ->
                                 " -vf scale=${size.width}:${size.height}:force_original_aspect_ratio=decrease:flags=lanczos," +
                                     "pad=${size.width}:${size.height}:(ow-iw)/2:(oh-ih)/2,setsar=1" +
-                                    resolvedOutputFilter?.let { if (it.isBlank()) "" else ",$it" } ?: ""
+                                    (resolvedOutputFilter?.let { if (it.isBlank()) "" else ",$it" } ?: "")
                             } ?: "") +
                             " -an -c:v $candidate " +
                             (if (rateControlMode == "CBR") {
