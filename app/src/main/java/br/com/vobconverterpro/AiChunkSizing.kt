@@ -17,7 +17,7 @@ internal object AiChunkSizing {
         // safety margin for PNG/FFmpeg overhead and other cache users.
         val bytesPerFrame = outputPixels * 3L * 2L
         val budget = (freeBytes - reserveBytes).coerceAtLeast(0L)
-        val safeCount = if (bytesPerFrame > 0L) budget / bytesPerFrame else 1L
-        return safeCount.coerceIn(1L, maxFrames.toLong()).toInt()
+        val safeCount = if (bytesPerFrame > 0L) budget / bytesPerFrame else 0L
+        return safeCount.coerceIn(0L, maxFrames.toLong()).toInt()
     }
 }
