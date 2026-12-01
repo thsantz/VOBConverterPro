@@ -283,6 +283,9 @@ object AiVideoUpscaleEngine {
                     maxFrames = CHUNK_FRAMES,
                     reserveBytes = MIN_FREE_BYTES
                 )
+                check(adaptiveChunkFrames > 0) {
+                    "Espaço livre insuficiente para processar sequer um quadro mantendo a reserva de segurança de 256 MB. Libere armazenamento e tente novamente."
+                }
                 val framesToExtract = minOf(adaptiveChunkFrames, targetFrames - processedFrames)
                 diagnosticLog.appendLine("Lote adaptativo: $framesToExtract quadros; espaço livre: ${root.usableSpace / (1024 * 1024)} MB.")
                 val extract = FFmpegKit.execute(
