@@ -1353,21 +1353,12 @@ private fun VobConverterApp() {
                             HorizontalDivider()
                             Text(item.sourceName.ifBlank { "Trabalho ${item.id.take(8)}" }, style = MaterialTheme.typography.titleSmall)
                             Text("${item.state} • ${item.message}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (item.outputPath.isNotBlank() && File(item.outputPath).exists()) {
                                 OutlinedButton(onClick = {
-                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                    if (clipboard != null) {
-                                        clipboard.setPrimaryClip(ClipData.newPlainText("Histórico VOBConverterPro", item.toCopyText()))
-                                        status = "Informações do trabalho copiadas."
-                                    } else status = "Área de transferência indisponível."
-                                }, modifier = Modifier.weight(1f)) { Text("COPIAR INFORMAÇÕES") }
-                                if (item.outputPath.isNotBlank() && File(item.outputPath).exists()) {
-                                    OutlinedButton(onClick = {
-                                        pendingOutput = File(item.outputPath)
-                                        outputFormat = item.format
-                                        status = "Resultado recuperado do histórico. Toque em SALVAR VÍDEO CONVERTIDO."
-                                    }, modifier = Modifier.weight(1f)) { Text("RECUPERAR VÍDEO") }
-                                }
+                                    pendingOutput = File(item.outputPath)
+                                    outputFormat = item.format
+                                    status = "Resultado recuperado do histórico. Toque em SALVAR VÍDEO CONVERTIDO."
+                                }, modifier = Modifier.fillMaxWidth()) { Text("RECUPERAR VÍDEO") }
                             }
                         }
                     }
@@ -1409,32 +1400,40 @@ private fun VobConverterApp() {
                                     "Inferência em andamento: $testingAiInference",
                                     "Modelo em carregamento: $loadingAiModel"
                                 ).joinToString("\n")
-                                diagnosticReport = buildConversionDiagnosticReport(
+                                val operationReport = buildConversionDiagnosticReport(
                                     context = context,
                                     errorMessage = status,
                                     ffmpegDetails = technical,
                                     sourceName = sourceName,
                                     settings = settings
                                 )
-                                status = "Diagnóstico gerado. Confira o relatório e toque em COPIAR para enviar aqui."
+                                val allHistory = ConversionHistoryStore.load(context)
+                                historyItems = allHistory
+                                val completeReport = buildString {
+                                    append(operationReport)
+                                    appendLine()
+                                    appendLine()
+                                    appendLine("========== HISTÓRICO COMPLETO DE TRABALHOS ==========")
+                                    if (allHistory.isEmpty()) appendLine("Nenhum trabalho registrado.")
+                                    else allHistory.forEachIndexed { index, item ->
+                                        appendLine()
+                                        appendLine("----- TRABALHO ${index + 1} -----")
+                                        appendLine(item.toCopyText())
+                                    }
+                                }
+                                diagnosticReport = completeReport
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                if (clipboard != null) {
+                                    clipboard.setPrimaryClip(ClipData.newPlainText("Relatório total VOBConverterPro", completeReport))
+                                    status = "Relatório total da operação e histórico copiados. Pode colar tudo aqui na conversa."
+                                } else {
+                                    status = "Relatório montado, mas a área de transferência está indisponível."
+                                }
                             },
                             enabled = !converting && !previewingVideo && !loadingAiModel && !testingAiInference,
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("GERAR DIAGNÓSTICO DA OPERAÇÃO") }
-                        if (diagnosticReport.isNotBlank()) {
-                            OutlinedButton(
-                                onClick = {
-                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                    if (clipboard != null) {
-                                        clipboard.setPrimaryClip(ClipData.newPlainText("Diagnóstico VOBConverterPro", diagnosticReport))
-                                        status = "Diagnóstico copiado. Agora é só colar o relatório aqui na conversa."
-                                    } else {
-                                        status = "Não foi possível acessar a área de transferência."
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text("COPIAR DIAGNÓSTICO COMPLETO") }
-                            Text("O relatório pode incluir os nomes dos arquivos selecionados e mensagens técnicas. Revise o conteúdo antes de compartilhar; vídeos e caminhos privados não são anexados.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                        ) { Text("COPIAR RELATÓRIO TOTAL DO APP") }
+                        Text("O relatório pode incluir os nomes dos arquivos selecionados e mensagens técnicas. Revise o conteúdo antes de compartilhar; vídeos e caminhos privados não são anexados.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                         }
                     }
                 }
