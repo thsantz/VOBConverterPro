@@ -1111,7 +1111,7 @@ private fun VobConverterApp() {
                                                                                                     progressFps = fps
                                                                                                     status = "Prévia IA: " +
                                                                                                         (processed * 100L / total.coerceAtLeast(1)).coerceIn(0L, 100L) +
-                                                                                                        "% • $processed/$total quadros • %.2f FPS".format(java.util.Locale.US, fps)
+                                                                                                        "%% • $processed/$total quadros • %.2f FPS".format(java.util.Locale.US, fps)
                                                                                                 }
                                                                                             }
                                                                                         )
@@ -1312,7 +1312,7 @@ private fun VobConverterApp() {
                             progress = { (processedMs.toFloat() / totalMs.toFloat()).coerceIn(0f, 1f) },
                             modifier = Modifier.fillMaxWidth()
                         )
-                        Text("Progresso: ${(processedMs * 100L / totalMs.coerceAtLeast(1L)).coerceIn(0L, 100L)}%  •  %.2f FPS".format(java.util.Locale.US, progressFps), color = MaterialTheme.colorScheme.secondary)
+                        Text("Progresso: ${(processedMs * 100L / totalMs.coerceAtLeast(1L)).coerceIn(0L, 100L)}%%  •  %.2f FPS".format(java.util.Locale.US, progressFps), color = MaterialTheme.colorScheme.secondary)
                     } else {
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                         Text("Preparando conversão…", color = MaterialTheme.colorScheme.secondary)
