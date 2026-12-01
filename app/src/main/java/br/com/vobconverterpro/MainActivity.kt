@@ -298,7 +298,7 @@ private fun VobConverterApp() {
                         }
                         WorkInfo.State.RUNNING -> {
                             converting = true
-                            status = if (totalMs > 0L) "Convertendo: ${(processedMs * 100L / totalMs).coerceIn(0L, 100L)}% • %.2f FPS".format(java.util.Locale.US, progressFps) else "Preparando conversão em segundo plano…"
+                            status = if (totalMs > 0L) "Convertendo: ${(processedMs * 100L / totalMs).coerceIn(0L, 100L)}%% • %.2f FPS".format(java.util.Locale.US, progressFps) else "Preparando conversão em segundo plano…"
                         }
                         WorkInfo.State.SUCCEEDED -> {
                             converting = false
@@ -1207,7 +1207,7 @@ private fun VobConverterApp() {
                         progress = { (processedMs.toFloat() / totalMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f) },
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Text("Progresso: ${(processedMs * 100L / totalMs.coerceAtLeast(1L)).coerceIn(0L, 100L)}%  •  %.2f FPS".format(java.util.Locale.US, progressFps), color = MaterialTheme.colorScheme.secondary)
+                    Text("Progresso: ${(processedMs * 100L / totalMs.coerceAtLeast(1L)).coerceIn(0L, 100L)}%%  •  %.2f FPS".format(java.util.Locale.US, progressFps), color = MaterialTheme.colorScheme.secondary)
                 }
                 Button(
                     onClick = {
