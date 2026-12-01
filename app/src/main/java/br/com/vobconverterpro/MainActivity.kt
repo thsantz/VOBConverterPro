@@ -1085,6 +1085,24 @@ private fun VobConverterApp() {
                             kbps == null || kbps !in 500..40000 -> status = "Informe um bitrate entre 500 e 40000 kbps (40 Mbps)."
                             aiUpscale -> status = "A prévia de 15 segundos com IA já pode ser testada. A conversão completa com IA continua bloqueada até validarmos áudio, filtros, cadência e duração em lotes longos."
                             else -> scope.launch {
+                                status = "Verificando espaço livre para a conversão..."
+                                val preflight = withContext(Dispatchers.IO) {
+                                    val storage = StatFs(context.cacheDir.absolutePath)
+                                    val available = storage.availableBytes
+                                    val sourceBytes = inputUris.sumOf { uri ->
+                                        runCatching {
+                                            context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)
+                                                ?.use { cursor -> if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0).coerceAtLeast(0L) else 0L }
+                                                ?: 0L
+                                        }.getOrDefault(0L)
+                                    }.takeIf { it > 0L }
+                                    val estimate = ConversionEstimate.calculate(videoInspection, kbps, audioBitrate, rateControl, false)
+                                    ConversionStoragePreflight.evaluate(available, estimate?.sizeMaxBytes, sourceBytes)
+                                }
+                                if (!preflight.canStart) {
+                                    status = "Espaço insuficiente no armazenamento temporário. Disponível: ${ConversionStoragePreflight.formatBytes(preflight.availableBytes)}; necessário estimado: ${ConversionStoragePreflight.formatBytes(preflight.requiredBytes)}. Libere espaço e tente novamente."
+                                    return@launch
+                                }
                                 converting = true
                                 diagnosticReport = ""
                                 lastOperationTechnicalLogs = ""
