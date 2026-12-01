@@ -100,6 +100,24 @@ object AiVideoUpscaleEngine {
             val normalizedVideoCodec = videoCodec.uppercase(Locale.ROOT)
             val normalizedAudioCodec = audioCodec.uppercase(Locale.ROOT)
             val normalizedEnhancement = AiEnhancementProfile.normalize(enhancementProfile)
+            val requestedInputFilter = AiEnhancementProfile.inputFilter(normalizedEnhancement)
+            val requestedOutputFilter = AiEnhancementProfile.outputFilter(normalizedEnhancement)
+            val availableEnhancementFilters = if (requestedInputFilter.isNotBlank() || requestedOutputFilter.isNotBlank()) {
+                val filterLog = FFmpegKit.execute("-hide_banner -filters").allLogsAsString.orEmpty()
+                SimpleVideoCleanup.availableFilterNames(filterLog)
+            } else emptySet()
+            val resolvedInputFilter = AiEnhancementProfile.resolveInputFilter(normalizedEnhancement, availableEnhancementFilters)
+            val resolvedOutputFilter = AiEnhancementProfile.resolveOutputFilter(normalizedEnhancement, availableEnhancementFilters)
+            if (resolvedInputFilter == null) {
+                diagnosticLog.appendLine("AVISO: filtro hqdn3d indisponível nesta compilação do FFmpeg; redução de ruído IA ignorada.")
+            } else if (resolvedInputFilter.isNotBlank()) {
+                diagnosticLog.appendLine("Filtro IA antes da inferência: hqdn3d disponível.")
+            }
+            if (resolvedOutputFilter == null) {
+                diagnosticLog.appendLine("AVISO: filtro unsharp indisponível nesta compilação do FFmpeg; realce de detalhes ignorado.")
+            } else if (resolvedOutputFilter.isNotBlank()) {
+                diagnosticLog.appendLine("Filtro IA após a inferência: unsharp disponível.")
+            }
             val videoCandidates = CodecProfiles.videoEncoders(normalizedVideoCodec)
             require(videoCandidates.isNotEmpty() && CodecProfiles.audioEncoderCandidates(normalizedAudioCodec).isNotEmpty()) {
                 "Codec de vídeo ou áudio não reconhecido."
@@ -199,9 +217,7 @@ object AiVideoUpscaleEngine {
                 "PRESERVE" -> diagnosticLog.appendLine("Cadência IA: FPS original preservado, sem filtro temporal.")
                 "IVTC" -> error("IVTC ainda não está disponível na prévia com IA. Selecione Automático, Desentrelaçar ou Manter FPS original.")
             }
-            if (normalizedEnhancement == "DENOISE") {
-                inputFilters.add(AiEnhancementProfile.inputFilter(normalizedEnhancement))
-            }
+            resolvedInputFilter?.takeIf { it.isNotBlank() }?.let(inputFilters::add)
             if (colorMode == "BT709_FROM_BT601") inputFilters.add(ColorConversion.bt601ToBt709Filter())
             val extractionFilter = if (inputFilters.isEmpty()) "" else " -vf " + quote(inputFilters.joinToString(","))
             val requestedFinalWidth = if (aspectMode == "OUTPUT_848_480") 848 else outputWidth
@@ -435,7 +451,7 @@ object AiVideoUpscaleEngine {
                             (resolvedOutputSize?.let { size ->
                                 " -vf scale=${size.width}:${size.height}:force_original_aspect_ratio=decrease:flags=lanczos," +
                                     "pad=${size.width}:${size.height}:(ow-iw)/2:(oh-ih)/2,setsar=1" +
-                                    AiEnhancementProfile.outputFilter(normalizedEnhancement).let { if (it.isBlank()) "" else ",$it" }
+                                    resolvedOutputFilter?.let { if (it.isBlank()) "" else ",$it" } ?: ""
                             } ?: "") +
                             " -an -c:v $candidate " +
                             (if (rateControlMode == "CBR") {
