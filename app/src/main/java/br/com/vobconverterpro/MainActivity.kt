@@ -51,6 +51,13 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import android.widget.VideoView
 import android.widget.MediaController
+import androidx.work.WorkManager
+import androidx.work.WorkInfo
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.ExistingWorkPolicy
+import androidx.work.Data
+import androidx.lifecycle.Observer
+import java.util.UUID
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -149,6 +156,11 @@ private fun VobConverterApp() {
     var videoInspection by remember { mutableStateOf("") }
     var sequenceNotice by remember { mutableStateOf("") }
     var sequenceWarning by remember { mutableStateOf<String?>(null) }
+    var showAiTools by remember { mutableStateOf(false) }
+    var simpleConversionEnabled by remember { mutableStateOf(true) }
+    var historyItems by remember { mutableStateOf(ConversionHistoryStore.load(context)) }
+    var activeWorkId by remember { mutableStateOf(ConversionHistoryStore.activeWorkId(context)) }
+    var handledWorkId by remember { mutableStateOf<String?>(null) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) {
@@ -266,6 +278,66 @@ private fun VobConverterApp() {
     val saveMkvPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(outputMimeType("MKV"))) { savePendingOutput(it) }
     val saveMovPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(outputMimeType("MOV"))) { savePendingOutput(it) }
 
+    DisposableEffect(activeWorkId) {
+        val workId = activeWorkId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+        if (workId == null) {
+            onDispose { }
+        } else {
+            val liveData = WorkManager.getInstance(context).getWorkInfoByIdLiveData(workId)
+            val observer = Observer<WorkInfo?> { info ->
+                if (info != null) {
+                    processedMs = info.progress.getLong(VideoConversionWorker.KEY_PROGRESS, 0L)
+                    totalMs = info.progress.getLong(VideoConversionWorker.KEY_TOTAL, 0L)
+                    progressFps = info.progress.getDouble(VideoConversionWorker.KEY_FPS, 0.0)
+                    historyItems = ConversionHistoryStore.load(context)
+                    when (info.state) {
+                        WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED -> {
+                            converting = true
+                            status = "Trabalho salvo • aguardando processamento em segundo plano."
+                        }
+                        WorkInfo.State.RUNNING -> {
+                            converting = true
+                            status = if (totalMs > 0L) "Convertendo: ${(processedMs * 100L / totalMs).coerceIn(0L, 100L)}% • %.2f FPS".format(java.util.Locale.US, progressFps) else "Preparando conversão em segundo plano…"
+                        }
+                        WorkInfo.State.SUCCEEDED -> {
+                            converting = false
+                            if (handledWorkId != activeWorkId) {
+                                handledWorkId = activeWorkId
+                                val path = info.outputData.getString(VideoConversionWorker.KEY_OUTPUT_PATH)
+                                outputFormat = info.outputData.getString(VideoConversionWorker.KEY_FORMAT) ?: outputFormat
+                                pendingOutput = path?.let { File(it) }
+                                status = info.outputData.getString(VideoConversionWorker.KEY_MESSAGE) ?: "Conversão concluída. Resultado preservado no histórico."
+                                historyItems = ConversionHistoryStore.load(context)
+                                ConversionHistoryStore.setActiveWorkId(context, null)
+                                activeWorkId = null
+                            }
+                        }
+                        WorkInfo.State.FAILED -> {
+                            converting = false
+                            if (handledWorkId != activeWorkId) {
+                                handledWorkId = activeWorkId
+                                status = info.outputData.getString(VideoConversionWorker.KEY_MESSAGE) ?: "A conversão falhou. Consulte o histórico."
+                                diagnosticReport = info.outputData.getString(VideoConversionWorker.KEY_DIAGNOSTICS).orEmpty()
+                                historyItems = ConversionHistoryStore.load(context)
+                                ConversionHistoryStore.setActiveWorkId(context, null)
+                                activeWorkId = null
+                            }
+                        }
+                        WorkInfo.State.CANCELLED -> {
+                            converting = false
+                            status = "Trabalho cancelado. O registro permanece no histórico."
+                            historyItems = ConversionHistoryStore.load(context)
+                            ConversionHistoryStore.setActiveWorkId(context, null)
+                            activeWorkId = null
+                        }
+                    }
+                }
+            }
+            liveData.observeForever(observer)
+            onDispose { liveData.removeObserver(observer) }
+        }
+    }
+
     MaterialTheme(colorScheme = darkColorScheme(
         primary = Color(0xFF4BDCC8), secondary = Color(0xFF9B83FF),
         background = Color(0xFF090B10), surface = Color(0xFF151A22)
@@ -306,6 +378,18 @@ private fun VobConverterApp() {
                         Button(onClick = { picker.launch(arrayOf("video/*", "application/octet-stream", "*/*")) }, modifier = Modifier.fillMaxWidth()) {
                             Text("Selecionar vídeo • VOB, MP4, MKV ou MOV")
                         }
+                    }
+                }
+                Card {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("CONVERSÃO SIMPLES", style = MaterialTheme.typography.titleSmall)
+                            Text("Conversão normal sem upscale por IA. Ativada por padrão.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                        }
+                        Switch(checked = simpleConversionEnabled, onCheckedChange = { enabled ->
+                            simpleConversionEnabled = enabled
+                            if (enabled) { aiUpscale = false; simpleCleanup = false }
+                        }, enabled = !converting)
                     }
                 }
                 Text("FAIXA DE ÁUDIO", style = MaterialTheme.typography.titleMedium)
@@ -620,292 +704,304 @@ private fun VobConverterApp() {
 
                         }
                         Column(modifier = Modifier.width(columnWidth), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                HorizontalDivider()
-                Text("UPSCALE POR IA", style = MaterialTheme.typography.titleMedium)
                 Card {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("MODO DE PROCESSAMENTO", style = MaterialTheme.typography.labelLarge)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(selected = !aiUpscale && !simpleCleanup, onClick = { aiUpscale = false; simpleCleanup = false }, enabled = !converting)
-                            Column(Modifier.weight(1f)) {
-                                Text("Conversão normal")
-                                Text("Sem restauração adicional", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                            }
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("FERRAMENTAS DE IA", style = MaterialTheme.typography.titleSmall)
+                            Text(if (showAiTools) "Ferramentas visíveis • nenhuma IA será ativada sem sua ação." else "Ocultas e desligadas por padrão. Toque para mostrar.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(selected = simpleCleanup, onClick = { simpleCleanup = true; aiUpscale = false }, enabled = !converting)
-                            Column(Modifier.weight(1f)) {
-                                Text("Limpeza simples • sem IA")
-                                Text("Reduz ruído e blocos de compressão, mantendo a resolução original. Não baixa modelos e não usa Vulkan.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                        Switch(checked = showAiTools, onCheckedChange = { showAiTools = it }, enabled = !converting && !previewingVideo)
+                    }
+                }
+                if (showAiTools) {
+                    HorizontalDivider()
+                    Text("UPSCALE POR IA", style = MaterialTheme.typography.titleMedium)
+                    Card {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("MODO DE PROCESSAMENTO", style = MaterialTheme.typography.labelLarge)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                RadioButton(selected = !aiUpscale && !simpleCleanup, onClick = { aiUpscale = false; simpleCleanup = false }, enabled = !converting)
+                                Column(Modifier.weight(1f)) {
+                                    Text("Conversão normal")
+                                    Text("Sem restauração adicional", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                }
                             }
-                        }
-                        if (simpleCleanup) {
-                            ExposedDropdownMenuBox(expanded = simpleCleanupLevelExpanded, onExpandedChange = { simpleCleanupLevelExpanded = it }) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                RadioButton(selected = simpleCleanup, onClick = { simpleCleanup = true; aiUpscale = false }, enabled = !converting)
+                                Column(Modifier.weight(1f)) {
+                                    Text("Limpeza simples • sem IA")
+                                    Text("Reduz ruído e blocos de compressão, mantendo a resolução original. Não baixa modelos e não usa Vulkan.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                }
+                            }
+                            if (simpleCleanup) {
+                                ExposedDropdownMenuBox(expanded = simpleCleanupLevelExpanded, onExpandedChange = { simpleCleanupLevelExpanded = it }) {
+                                    OutlinedTextField(
+                                        value = SimpleVideoCleanup.label(simpleCleanupLevel),
+                                        onValueChange = {},
+                                        readOnly = true,
+                                        label = { Text("Intensidade da limpeza") },
+                                        supportingText = { Text(SimpleVideoCleanup.description(simpleCleanupLevel)) },
+                                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(simpleCleanupLevelExpanded) },
+                                        modifier = Modifier.menuAnchor().fillMaxWidth()
+                                    )
+                                    ExposedDropdownMenu(expanded = simpleCleanupLevelExpanded, onDismissRequest = { simpleCleanupLevelExpanded = false }) {
+                                        listOf(SimpleVideoCleanup.LIGHT, SimpleVideoCleanup.BALANCED, SimpleVideoCleanup.STRONG).forEach { level ->
+                                            DropdownMenuItem(text = { Text(SimpleVideoCleanup.label(level)) }, onClick = {
+                                                simpleCleanupLevel = level
+                                                simpleCleanupLevelExpanded = false
+                                            })
+                                        }
+                                    }
+                                }
+                            }
+                            Text("PERFIL DE RESTAURAÇÃO IA", style = MaterialTheme.typography.labelLarge)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                RadioButton(selected = aiModelProfile == "GENERAL", onClick = { aiModelProfile = "GENERAL" }, enabled = !loadingAiModel && !aiModelLoaded)
+                                Column(Modifier.weight(1f)) {
+                                    Text("Filmes e cenas reais")
+                                    Text("Real-ESRGAN x4plus", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                RadioButton(selected = aiModelProfile == "ANIME", onClick = { aiModelProfile = "ANIME" }, enabled = !loadingAiModel && !aiModelLoaded)
+                                Column(Modifier.weight(1f)) {
+                                    Text("Animação e desenhos")
+                                    Text("Real-ESRGAN AnimeVideo-v3", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                }
+                            }
+                            Text("TRATAMENTO DA IMAGEM", style = MaterialTheme.typography.labelLarge)
+                            ExposedDropdownMenuBox(expanded = aiEnhancementExpanded, onExpandedChange = { aiEnhancementExpanded = it }) {
                                 OutlinedTextField(
-                                    value = SimpleVideoCleanup.label(simpleCleanupLevel),
-                                    onValueChange = {},
-                                    readOnly = true,
-                                    label = { Text("Intensidade da limpeza") },
-                                    supportingText = { Text(SimpleVideoCleanup.description(simpleCleanupLevel)) },
-                                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(simpleCleanupLevelExpanded) },
+                                    value = AiEnhancementProfile.label(aiEnhancementProfile), onValueChange = {}, readOnly = true,
+                                    label = { Text("Perfil de melhoria") },
+                                    supportingText = { Text(AiEnhancementProfile.description(aiEnhancementProfile)) },
+                                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(aiEnhancementExpanded) },
                                     modifier = Modifier.menuAnchor().fillMaxWidth()
                                 )
-                                ExposedDropdownMenu(expanded = simpleCleanupLevelExpanded, onDismissRequest = { simpleCleanupLevelExpanded = false }) {
-                                    listOf(SimpleVideoCleanup.LIGHT, SimpleVideoCleanup.BALANCED, SimpleVideoCleanup.STRONG).forEach { level ->
-                                        DropdownMenuItem(text = { Text(SimpleVideoCleanup.label(level)) }, onClick = {
-                                            simpleCleanupLevel = level
-                                            simpleCleanupLevelExpanded = false
+                                ExposedDropdownMenu(expanded = aiEnhancementExpanded, onDismissRequest = { aiEnhancementExpanded = false }) {
+                                    listOf("BALANCED", "DENOISE", "DETAIL").forEach { profile ->
+                                        DropdownMenuItem(text = { Text(AiEnhancementProfile.label(profile)) }, onClick = {
+                                            aiEnhancementProfile = profile; aiEnhancementExpanded = false
                                         })
                                     }
                                 }
                             }
-                        }
-                        Text("PERFIL DE RESTAURAÇÃO IA", style = MaterialTheme.typography.labelLarge)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(selected = aiModelProfile == "GENERAL", onClick = { aiModelProfile = "GENERAL" }, enabled = !loadingAiModel && !aiModelLoaded)
-                            Column(Modifier.weight(1f)) {
-                                Text("Filmes e cenas reais")
-                                Text("Real-ESRGAN x4plus", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                            }
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(selected = aiModelProfile == "ANIME", onClick = { aiModelProfile = "ANIME" }, enabled = !loadingAiModel && !aiModelLoaded)
-                            Column(Modifier.weight(1f)) {
-                                Text("Animação e desenhos")
-                                Text("Real-ESRGAN AnimeVideo-v3", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                            }
-                        }
-                        Text("TRATAMENTO DA IMAGEM", style = MaterialTheme.typography.labelLarge)
-                        ExposedDropdownMenuBox(expanded = aiEnhancementExpanded, onExpandedChange = { aiEnhancementExpanded = it }) {
-                            OutlinedTextField(
-                                value = AiEnhancementProfile.label(aiEnhancementProfile), onValueChange = {}, readOnly = true,
-                                label = { Text("Perfil de melhoria") },
-                                supportingText = { Text(AiEnhancementProfile.description(aiEnhancementProfile)) },
-                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(aiEnhancementExpanded) },
-                                modifier = Modifier.menuAnchor().fillMaxWidth()
-                            )
-                            ExposedDropdownMenu(expanded = aiEnhancementExpanded, onDismissRequest = { aiEnhancementExpanded = false }) {
-                                listOf("BALANCED", "DENOISE", "DETAIL").forEach { profile ->
-                                    DropdownMenuItem(text = { Text(AiEnhancementProfile.label(profile)) }, onClick = {
-                                        aiEnhancementProfile = profile; aiEnhancementExpanded = false
-                                    })
-                                }
-                            }
-                        }
-                        Text("FATOR DE AMPLIAÇÃO", style = MaterialTheme.typography.labelLarge)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            listOf("2x", "3x", "4x").forEach { factor ->
-                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                    RadioButton(selected = upscaleFactor == factor, onClick = { upscaleFactor = factor }, enabled = !loadingAiModel && !aiModelLoaded)
-                                    Text(factor)
-                                }
-                            }
-                        }
-                        Text(
-                            if (aiModelProfile == "ANIME")
-                                "AnimeVideo-v3 é otimizado para animação e restaura em 4x. Você escolhe a saída final 2x, 3x ou 4x; 2x/3x usam redução Lanczos."
-                            else
-                                "Real-ESRGAN para filmes e cenas reais restaura em 4x. Escolha a saída final 2x, 3x ou 4x; 2x/3x usam redução Lanczos. A saída continua limitada a 1080p.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.secondary
-                        )
-                        Text(
-                            "Limite temporário da saída IA: até 1920×1080 (16:9) ou 1440×1080 (4:3). Presets de 720p também são aceitos; resoluções maiores serão reduzidas automaticamente, sem esticar a imagem.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(if (aiModelProfile == "ANIME") "Real-ESRGAN AnimeVideo-v3" else "Real-ESRGAN x4plus", style = MaterialTheme.typography.titleSmall)
-                                Text(
-                                    if (aiModelProfile == "ANIME")
-                                        "Modelo compacto especializado em animação. O download e a instalação são automáticos."
-                                    else
-                                        "Modelo recomendado para filmes, pessoas e cenas reais. O aplicativo baixa, instala e prepara tudo automaticamente; você não precisa procurar arquivos .param ou .bin.",
-                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                            }
-                            Switch(
-                                checked = aiUpscale,
-                                enabled = !loadingAiModel && !testingAiInference && !converting,
-                                onCheckedChange = { enabled ->
-                                    aiUpscale = enabled
-                                    if (enabled) simpleCleanup = false
-                                    if (!enabled && aiModelLoaded) {
-                                        aiModelLoaded = false
-                                        scope.launch(Dispatchers.IO) { AiUpscaleNative.shutdownUpscale() }
-                                        ncnnStatus = "Sessão de IA encerrada para liberar memória."
+                            Text("FATOR DE AMPLIAÇÃO", style = MaterialTheme.typography.labelLarge)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                listOf("2x", "3x", "4x").forEach { factor ->
+                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                        RadioButton(selected = upscaleFactor == factor, onClick = { upscaleFactor = factor }, enabled = !loadingAiModel && !aiModelLoaded)
+                                        Text(factor)
                                     }
                                 }
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                checkingVulkan = true
-                                scope.launch {
-                                    vulkanStatus = withContext(Dispatchers.IO) { AiUpscaleNative.probeVulkan() }
-                                    checkingVulkan = false
-                                }
-                            },
-                            enabled = !checkingVulkan && !converting,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(if (checkingVulkan) "VERIFICANDO GPU..." else "VERIFICAR COMPATIBILIDADE DO APARELHO")
-                        }
-                        Text(vulkanStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                        OutlinedButton(
-                            onClick = {
-                                loadingAiModel = true
-                                aiModelLoaded = false
-                                ncnnStatus = "Baixando o modelo oficial Real-ESRGAN..."
-                                modelDownloadProgress = 0f
-                                val selectedProfile = aiModelProfile
-                                val selectedScale = upscaleFactor.removeSuffix("x").toIntOrNull() ?: 4
-                                scope.launch {
-                                    val result = withContext(Dispatchers.IO) {
-                                        runCatching {
-                                            val files = if (selectedProfile == "ANIME") {
-                                                AiModelManager.installAnimeVideoModel(context) { downloaded, total ->
-                                                    val progress = if (total > 0L) downloaded.toFloat() / total.toFloat() else 0f
-                                                    scope.launch { modelDownloadProgress = progress.coerceIn(0f, 1f) }
-                                                }
-                                            } else {
-                                                AiModelManager.installGeneralModel(context) { downloaded, total ->
-                                                    val progress = if (total > 0L) downloaded.toFloat() / total.toFloat() else 0f
-                                                    scope.launch { modelDownloadProgress = progress.coerceIn(0f, 1f) }
-                                                }
-                                            }
-                                            val memoryClassMb = context.getSystemService(android.app.ActivityManager::class.java)?.memoryClass ?: 256
-                                            val tileSize = AiTileSize.recommend(memoryClassMb)
-                                            val loadMessage = AiUpscaleNative.initializeModel(
-                                                files.param.absolutePath, files.weights.absolutePath, tileSize, AiUpscaleNative.MODEL_INFERENCE_SCALE
-                                            ) + "\nTile automático: ${tileSize}px • heap class: ${memoryClassMb}MB"
-                                            files to loadMessage
-                                        }
-                                    }
-                                    result.onSuccess { (files, message) ->
-                                        ncnnStatus = message
-                                        aiModelLoaded = message.contains("carregado com sucesso", ignoreCase = true)
-                                        if (aiModelLoaded) {
-                                            ncnnStatus += "\nModelo instalado: ${files.param.name} • inferência 4x; saída final ${upscaleFactor}"
-                                            lastOperationTechnicalLogs = "MODELO IA — INSTALAÇÃO CONCLUÍDA\n" +
-                                                "Arquivo: ${files.param.name}\nPeso: ${files.weights.length()} bytes\n" +
-                                                "Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\n" +
-                                                "ABI: ${Build.SUPPORTED_ABIS.joinToString()}"
-                                        }
-                                    }.onFailure { error ->
-                                        val causeChain = generateSequence(error as Throwable?) { it.cause }
-                                            .take(8).joinToString("\n") { cause ->
-                                                "${cause.javaClass.name}: ${cause.localizedMessage ?: "(sem mensagem)"}"
-                                            }
-                                        ncnnStatus = "Não foi possível instalar/carregar o modelo: " +
-                                            (error.localizedMessage ?: error.javaClass.simpleName) +
-                                            "\nAbra DIAGNÓSTICO para copiar os detalhes técnicos."
-                                        lastOperationTechnicalLogs = buildString {
-                                            appendLine("=== FALHA NO DOWNLOAD / INICIALIZAÇÃO DO MODELO IA ===")
-                                            appendLine("Modelo: " + if (selectedProfile == "ANIME") "AnimeVideo-v3" else "Real-ESRGAN x4plus")
-                                            appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
-                                            appendLine("Fabricante/modelo: ${Build.MANUFACTURER} ${Build.MODEL}")
-                                            appendLine("ABIs: ${Build.SUPPORTED_ABIS.joinToString()}")
-                                            appendLine("Vulkan: $vulkanStatus")
-                                            appendLine("NCNN: ${AiUpscaleNative.probeNcnn()}")
-                                            appendLine("Cadeia de erros:")
-                                            appendLine(causeChain)
-                                            appendLine("Stack trace:")
-                                            appendLine(error.stackTraceToString().takeLast(12000))
-                                        }
-                                    }
-                                    loadingAiModel = false
-                                }
-                            },
-                            enabled = !loadingAiModel && !converting,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(if (loadingAiModel) "BAIXANDO E PREPARANDO..." else "BAIXAR E INSTALAR MODELO AUTOMATICAMENTE")
-                        }
-                        if (loadingAiModel) {
-                            LinearProgressIndicator(
-                                progress = { modelDownloadProgress },
-                                modifier = Modifier.fillMaxWidth()
+                            }
+                            Text(
+                                if (aiModelProfile == "ANIME")
+                                    "AnimeVideo-v3 é otimizado para animação e restaura em 4x. Você escolhe a saída final 2x, 3x ou 4x; 2x/3x usam redução Lanczos."
+                                else
+                                    "Real-ESRGAN para filmes e cenas reais restaura em 4x. Escolha a saída final 2x, 3x ou 4x; 2x/3x usam redução Lanczos. A saída continua limitada a 1080p.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.secondary
                             )
                             Text(
-                                "Download do modelo ${if (aiModelProfile == "ANIME") "AnimeVideo-v3 (aprox. 1,2 MB)" else "Real-ESRGAN x4plus (aprox. 33 MB)"}: ${(modelDownloadProgress * 100).toInt()}% • os arquivos ficam salvos no aparelho.",
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary
+                                "Limite temporário da saída IA: até 1920×1080 (16:9) ou 1440×1080 (4:3). Presets de 720p também são aceitos; resoluções maiores serão reduzidas automaticamente, sem esticar a imagem.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
                             )
-                        }
-                        if (aiModelLoaded) {
-                            Text("Modelo pronto para teste neste aparelho.", color = MaterialTheme.colorScheme.secondary)
-                            OutlinedButton(
-                                onClick = {
-                                    testingAiInference = true
-                                    ncnnStatus = "Executando inferência real em um frame de teste..."
-                                    scope.launch {
-                                        try {
-                                            val result = withContext(Dispatchers.IO) {
-                                                val startedAt = System.nanoTime()
-                                                val testSide = 128
-                                                val frame = ByteArray(testSide * testSide * 3)
-                                                for (y in 0 until testSide) for (x in 0 until testSide) {
-                                                    val index = (y * testSide + x) * 3
-                                                    frame[index] = (x * 2).toByte()
-                                                    frame[index + 1] = (y * 2).toByte()
-                                                    frame[index + 2] = ((x * 3 + y * 5) and 255).toByte()
-                                                }
-                                                val output = AiUpscaleNative.upscaleRgbFrame(frame, testSide, testSide)
-                                                val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
-                                                val scale = AiUpscaleNative.currentScale()
-                                                val expectedSide = testSide * scale
-                                                if (output?.size == expectedSide * expectedSide * 3) {
-                                                    var minValue = 255
-                                                    var maxValue = 0
-                                                    var nonZeroSamples = 0
-                                                    for (index in output.indices step 97) {
-                                                        val value = output[index].toInt() and 0xFF
-                                                        minValue = minOf(minValue, value)
-                                                        maxValue = maxOf(maxValue, value)
-                                                        if (value != 0) nonZeroSamples++
-                                                    }
-                                                    if (maxValue - minValue >= 8 && nonZeroSamples > 8) {
-                                                        "IA aprovada: quadro sintético ${testSide}×${testSide} → ${expectedSide}×${expectedSide} (${scale}x) em ${elapsedMs} ms; variação RGB confirmada. Tempo de um quadro de teste, não é FPS de vídeo."
-                                                    } else {
-                                                        "A inferência devolveu as dimensões corretas, mas a saída parece vazia ou uniforme. Verifique o driver Vulkan e os pesos do modelo."
-                                                    }
-                                                } else {
-                                                    "Inferência não concluída: " + AiUpscaleNative.lastUpscaleError() +
-                                                        " • Tempo: ${elapsedMs} ms"
-                                                }
-                                            }
-                                            ncnnStatus = result
-                                        } catch (cancel: kotlinx.coroutines.CancellationException) {
-                                            throw cancel
-                                        } catch (error: Exception) {
-                                            ncnnStatus = "Falha no teste de inferência: " +
-                                                (error.localizedMessage ?: error.javaClass.simpleName)
-                                        } finally {
-                                            testingAiInference = false
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(if (aiModelProfile == "ANIME") "Real-ESRGAN AnimeVideo-v3" else "Real-ESRGAN x4plus", style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        if (aiModelProfile == "ANIME")
+                                            "Modelo compacto especializado em animação. O download e a instalação são automáticos."
+                                        else
+                                            "Modelo recomendado para filmes, pessoas e cenas reais. O aplicativo baixa, instala e prepara tudo automaticamente; você não precisa procurar arquivos .param ou .bin.",
+                                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                }
+                                Switch(
+                                    checked = aiUpscale,
+                                    enabled = !loadingAiModel && !testingAiInference && !converting,
+                                    onCheckedChange = { enabled ->
+                                        aiUpscale = enabled
+                                        if (enabled) simpleCleanup = false
+                                        if (!enabled && aiModelLoaded) {
+                                            aiModelLoaded = false
+                                            scope.launch(Dispatchers.IO) { AiUpscaleNative.shutdownUpscale() }
+                                            ncnnStatus = "Sessão de IA encerrada para liberar memória."
                                         }
                                     }
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    checkingVulkan = true
+                                    scope.launch {
+                                        vulkanStatus = withContext(Dispatchers.IO) { AiUpscaleNative.probeVulkan() }
+                                        checkingVulkan = false
+                                    }
                                 },
-                                enabled = !testingAiInference && !loadingAiModel && !converting,
+                                enabled = !checkingVulkan && !converting,
                                 modifier = Modifier.fillMaxWidth()
-                            ) { Text(if (testingAiInference) "TESTANDO IA..." else "TESTAR MODELO") }
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                checkingNcnn = true
-                                scope.launch {
-                                    ncnnStatus = withContext(Dispatchers.IO) { AiUpscaleNative.probeNcnn() }
-                                    checkingNcnn = false
-                                }
-                            },
-                            enabled = !checkingNcnn && !converting,
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text(if (checkingNcnn) "VERIFICANDO NCNN..." else "DIAGNÓSTICO DO MOTOR DE IA") }
-                        Text(ncnnStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                        if (aiUpscale) {
-                            Text("Fator interno do modelo: ${upscaleFactor}. A resolução do arquivo final fica limitada a 1080p.",
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                            ) {
+                                Text(if (checkingVulkan) "VERIFICANDO GPU..." else "VERIFICAR COMPATIBILIDADE DO APARELHO")
+                            }
+                            Text(vulkanStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                            OutlinedButton(
+                                onClick = {
+                                    loadingAiModel = true
+                                    aiModelLoaded = false
+                                    ncnnStatus = "Baixando o modelo oficial Real-ESRGAN..."
+                                    modelDownloadProgress = 0f
+                                    val selectedProfile = aiModelProfile
+                                    val selectedScale = upscaleFactor.removeSuffix("x").toIntOrNull() ?: 4
+                                    scope.launch {
+                                        val result = withContext(Dispatchers.IO) {
+                                            runCatching {
+                                                val files = if (selectedProfile == "ANIME") {
+                                                    AiModelManager.installAnimeVideoModel(context) { downloaded, total ->
+                                                        val progress = if (total > 0L) downloaded.toFloat() / total.toFloat() else 0f
+                                                        scope.launch { modelDownloadProgress = progress.coerceIn(0f, 1f) }
+                                                    }
+                                                } else {
+                                                    AiModelManager.installGeneralModel(context) { downloaded, total ->
+                                                        val progress = if (total > 0L) downloaded.toFloat() / total.toFloat() else 0f
+                                                        scope.launch { modelDownloadProgress = progress.coerceIn(0f, 1f) }
+                                                    }
+                                                }
+                                                val memoryClassMb = context.getSystemService(android.app.ActivityManager::class.java)?.memoryClass ?: 256
+                                                val tileSize = AiTileSize.recommend(memoryClassMb)
+                                                val loadMessage = AiUpscaleNative.initializeModel(
+                                                    files.param.absolutePath, files.weights.absolutePath, tileSize, AiUpscaleNative.MODEL_INFERENCE_SCALE
+                                                ) + "\nTile automático: ${tileSize}px • heap class: ${memoryClassMb}MB"
+                                                files to loadMessage
+                                            }
+                                        }
+                                        result.onSuccess { (files, message) ->
+                                            ncnnStatus = message
+                                            aiModelLoaded = message.contains("carregado com sucesso", ignoreCase = true)
+                                            if (aiModelLoaded) {
+                                                ncnnStatus += "\nModelo instalado: ${files.param.name} • inferência 4x; saída final ${upscaleFactor}"
+                                                lastOperationTechnicalLogs = "MODELO IA — INSTALAÇÃO CONCLUÍDA\n" +
+                                                    "Arquivo: ${files.param.name}\nPeso: ${files.weights.length()} bytes\n" +
+                                                    "Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\n" +
+                                                    "ABI: ${Build.SUPPORTED_ABIS.joinToString()}"
+                                            }
+                                        }.onFailure { error ->
+                                            val causeChain = generateSequence(error as Throwable?) { it.cause }
+                                                .take(8).joinToString("\n") { cause ->
+                                                    "${cause.javaClass.name}: ${cause.localizedMessage ?: "(sem mensagem)"}"
+                                                }
+                                            ncnnStatus = "Não foi possível instalar/carregar o modelo: " +
+                                                (error.localizedMessage ?: error.javaClass.simpleName) +
+                                                "\nAbra DIAGNÓSTICO para copiar os detalhes técnicos."
+                                            lastOperationTechnicalLogs = buildString {
+                                                appendLine("=== FALHA NO DOWNLOAD / INICIALIZAÇÃO DO MODELO IA ===")
+                                                appendLine("Modelo: " + if (selectedProfile == "ANIME") "AnimeVideo-v3" else "Real-ESRGAN x4plus")
+                                                appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+                                                appendLine("Fabricante/modelo: ${Build.MANUFACTURER} ${Build.MODEL}")
+                                                appendLine("ABIs: ${Build.SUPPORTED_ABIS.joinToString()}")
+                                                appendLine("Vulkan: $vulkanStatus")
+                                                appendLine("NCNN: ${AiUpscaleNative.probeNcnn()}")
+                                                appendLine("Cadeia de erros:")
+                                                appendLine(causeChain)
+                                                appendLine("Stack trace:")
+                                                appendLine(error.stackTraceToString().takeLast(12000))
+                                            }
+                                        }
+                                        loadingAiModel = false
+                                    }
+                                },
+                                enabled = !loadingAiModel && !converting,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(if (loadingAiModel) "BAIXANDO E PREPARANDO..." else "BAIXAR E INSTALAR MODELO AUTOMATICAMENTE")
+                            }
+                            if (loadingAiModel) {
+                                LinearProgressIndicator(
+                                    progress = { modelDownloadProgress },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Text(
+                                    "Download do modelo ${if (aiModelProfile == "ANIME") "AnimeVideo-v3 (aprox. 1,2 MB)" else "Real-ESRGAN x4plus (aprox. 33 MB)"}: ${(modelDownloadProgress * 100).toInt()}% • os arquivos ficam salvos no aparelho.",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary
+                                )
+                            }
+                            if (aiModelLoaded) {
+                                Text("Modelo pronto para teste neste aparelho.", color = MaterialTheme.colorScheme.secondary)
+                                OutlinedButton(
+                                    onClick = {
+                                        testingAiInference = true
+                                        ncnnStatus = "Executando inferência real em um frame de teste..."
+                                        scope.launch {
+                                            try {
+                                                val result = withContext(Dispatchers.IO) {
+                                                    val startedAt = System.nanoTime()
+                                                    val testSide = 128
+                                                    val frame = ByteArray(testSide * testSide * 3)
+                                                    for (y in 0 until testSide) for (x in 0 until testSide) {
+                                                        val index = (y * testSide + x) * 3
+                                                        frame[index] = (x * 2).toByte()
+                                                        frame[index + 1] = (y * 2).toByte()
+                                                        frame[index + 2] = ((x * 3 + y * 5) and 255).toByte()
+                                                    }
+                                                    val output = AiUpscaleNative.upscaleRgbFrame(frame, testSide, testSide)
+                                                    val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
+                                                    val scale = AiUpscaleNative.currentScale()
+                                                    val expectedSide = testSide * scale
+                                                    if (output?.size == expectedSide * expectedSide * 3) {
+                                                        var minValue = 255
+                                                        var maxValue = 0
+                                                        var nonZeroSamples = 0
+                                                        for (index in output.indices step 97) {
+                                                            val value = output[index].toInt() and 0xFF
+                                                            minValue = minOf(minValue, value)
+                                                            maxValue = maxOf(maxValue, value)
+                                                            if (value != 0) nonZeroSamples++
+                                                        }
+                                                        if (maxValue - minValue >= 8 && nonZeroSamples > 8) {
+                                                            "IA aprovada: quadro sintético ${testSide}×${testSide} → ${expectedSide}×${expectedSide} (${scale}x) em ${elapsedMs} ms; variação RGB confirmada. Tempo de um quadro de teste, não é FPS de vídeo."
+                                                        } else {
+                                                            "A inferência devolveu as dimensões corretas, mas a saída parece vazia ou uniforme. Verifique o driver Vulkan e os pesos do modelo."
+                                                        }
+                                                    } else {
+                                                        "Inferência não concluída: " + AiUpscaleNative.lastUpscaleError() +
+                                                            " • Tempo: ${elapsedMs} ms"
+                                                    }
+                                                }
+                                                ncnnStatus = result
+                                            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                                                throw cancel
+                                            } catch (error: Exception) {
+                                                ncnnStatus = "Falha no teste de inferência: " +
+                                                    (error.localizedMessage ?: error.javaClass.simpleName)
+                                            } finally {
+                                                testingAiInference = false
+                                            }
+                                        }
+                                    },
+                                    enabled = !testingAiInference && !loadingAiModel && !converting,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text(if (testingAiInference) "TESTANDO IA..." else "TESTAR MODELO") }
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    checkingNcnn = true
+                                    scope.launch {
+                                        ncnnStatus = withContext(Dispatchers.IO) { AiUpscaleNative.probeNcnn() }
+                                        checkingNcnn = false
+                                    }
+                                },
+                                enabled = !checkingNcnn && !converting,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text(if (checkingNcnn) "VERIFICANDO NCNN..." else "DIAGNÓSTICO DO MOTOR DE IA") }
+                            Text(ncnnStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                            if (aiUpscale) {
+                                Text("Fator interno do modelo: ${upscaleFactor}. A resolução do arquivo final fica limitada a 1080p.",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                            }
                         }
                     }
+    
                 }
                 HorizontalDivider()
                 Text("RESTAURAÇÃO DE FPS / ENTRELAÇAMENTO", style = MaterialTheme.typography.titleMedium)
@@ -1103,74 +1199,62 @@ private fun VobConverterApp() {
                                     status = "Espaço insuficiente no armazenamento temporário. Disponível: ${ConversionStoragePreflight.formatBytes(preflight.availableBytes)}; necessário estimado: ${ConversionStoragePreflight.formatBytes(preflight.requiredBytes)}. Libere espaço e tente novamente."
                                     return@launch
                                 }
+                                val settingsSummary = listOf(
+                                    "FPS: ${fpsMode.name}",
+                                    "Vídeo: $kbps kbps • $rateControl",
+                                    "Áudio: $audioBitrate kbps • faixa ${selectedAudioIndex ?: "automática"}",
+                                    "Cor: $colorMode",
+                                    "Corte: $aspectMode • recorte ativado=$autoCropEnabled",
+                                    "Recorte manual: ${manualCrop ?: "não"}",
+                                    "Saída: $outputFormat • $videoCodec + $audioCodec",
+                                    "Dimensões: ${outputWidth.ifBlank { "originais" }}×${outputHeight.ifBlank { "originais" }}",
+                                    "Limpeza simples: $simpleCleanup • ${SimpleVideoCleanup.label(simpleCleanupLevel)}"
+                                ).joinToString("\n")
+                                val requestData = Data.Builder()
+                                    .putStringArray(VideoConversionWorker.KEY_URIS, inputUris.map(Uri::toString).toTypedArray())
+                                    .putString(VideoConversionWorker.KEY_SOURCE_NAME, sourceName)
+                                    .putString(VideoConversionWorker.KEY_FORMAT, outputFormat)
+                                    .putString(VideoConversionWorker.KEY_SETTINGS, settingsSummary)
+                                    .putInt(VideoConversionWorker.KEY_VIDEO_BITRATE, kbps)
+                                    .putInt(VideoConversionWorker.KEY_AUDIO_BITRATE, audioBitrate)
+                                    .putString(VideoConversionWorker.KEY_MODE, fpsMode.name)
+                                    .putInt(VideoConversionWorker.KEY_AUDIO_STREAM, selectedAudioIndex ?: -1)
+                                    .putString(VideoConversionWorker.KEY_CROP, if (autoCropEnabled && aspectMode == "AUTO") detectedCrop else null)
+                                    .putString(VideoConversionWorker.KEY_RATE_CONTROL, rateControl)
+                                    .putString(VideoConversionWorker.KEY_COLOR_MODE, colorMode)
+                                    .putString(VideoConversionWorker.KEY_ASPECT_MODE, aspectMode)
+                                    .putString(VideoConversionWorker.KEY_MANUAL_CROP, manualCrop)
+                                    .putInt(VideoConversionWorker.KEY_WIDTH, outputWidth.toIntOrNull() ?: 0)
+                                    .putInt(VideoConversionWorker.KEY_HEIGHT, outputHeight.toIntOrNull() ?: 0)
+                                    .putString(VideoConversionWorker.KEY_OUTPUT_ASPECT, outputAspect)
+                                    .putString(VideoConversionWorker.KEY_VIDEO_CODEC, videoCodec)
+                                    .putString(VideoConversionWorker.KEY_AUDIO_CODEC, audioCodec)
+                                    .putBoolean(VideoConversionWorker.KEY_CROP_ENABLED, autoCropEnabled)
+                                    .putBoolean(VideoConversionWorker.KEY_SIMPLE_CLEANUP, simpleCleanup)
+                                    .putString(VideoConversionWorker.KEY_CLEANUP_LEVEL, simpleCleanupLevel)
+                                    .build()
+                                val request = OneTimeWorkRequestBuilder<VideoConversionWorker>()
+                                    .setInputData(requestData)
+                                    .addTag("vob_conversion")
+                                    .build()
+                                WorkManager.getInstance(context).enqueueUniqueWork(
+                                    "vob_conversion_${request.id}", ExistingWorkPolicy.KEEP, request
+                                )
+                                activeWorkId = request.id.toString()
+                                ConversionHistoryStore.setActiveWorkId(context, activeWorkId)
                                 converting = true
-                                diagnosticReport = ""
-                                lastOperationTechnicalLogs = ""
                                 processedMs = 0L
                                 totalMs = 0L
                                 progressFps = 0.0
-                                status = "Preparando arquivo e iniciando FFmpeg..."
-                                val result = withContext(Dispatchers.IO) {
-                                    VobConversionEngine.convert(
-                                        context, inputUris, kbps, fpsMode.name, selectedAudioIndex,
-                                        audioBitrate, if (autoCropEnabled && aspectMode == "AUTO") detectedCrop else null,
-                                        rateControl, colorMode, aspectMode, manualCrop,
-                                        outputWidth.toIntOrNull() ?: 0, outputHeight.toIntOrNull() ?: 0, outputAspect,
-                                        outputFormat = outputFormat, videoCodec = videoCodec, audioCodec = audioCodec,
-                                        cropEnabled = autoCropEnabled,
-                                        simpleCleanup = simpleCleanup,
-                                         simpleCleanupLevel = simpleCleanupLevel
-                                    ) { processed, total, fps ->
-                                        scope.launch {
-                                            processedMs = processed
-                                            totalMs = total
-                                            progressFps = fps
-                                            status = if (total > 0L) {
-                                                "Convertendo: " + (processed * 100L / total).coerceIn(0L, 100L) + "% • " + (processed / 1000) + "s de " + (total / 1000) + "s • %.2f FPS".format(java.util.Locale.US, fps)
-                                            } else {
-                                                "Convertendo • " + (processed / 1000) + "s processados • %.2f FPS".format(java.util.Locale.US, fps)
-                                            }
-                                        }
-                                    }
-                                }
-                                converting = false
-                                mediaInfo = result.mediaInfo
-                                lastOperationTechnicalLogs = result.diagnostics
-                                diagnosticReport = if (!result.success) {
-                                    buildConversionDiagnosticReport(
-                                        context = context,
-                                        errorMessage = result.message,
-                                        ffmpegDetails = result.diagnostics,
-                                        sourceName = sourceName,
-                                        settings = listOf(
-                                            "Modo de desentrelaçamento: ${fpsMode.name}",
-                                            "Bitrate vídeo: $kbps kbps ($rateControl)",
-                                            "Bitrate áudio: $audioBitrate kbps",
-                                            "Áudio selecionado: ${selectedAudioIndex ?: "automático"}",
-                                            "Matriz de cor: $colorMode",
-                                            "Modo de corte: $aspectMode",
-                                            "Recorte manual: ${manualCrop ?: "não"}",
-                                            "Formato de saída: $outputAspect",
-                                            "Resolução solicitada: ${outputWidth.ifBlank { "automática" }}×${outputHeight.ifBlank { "automática" }}",
-                                            "Aplicar recortes: $autoCropEnabled"
-                                        ).joinToString("\\n")
-                                    )
-                                } else ""
-                                if (result.success && result.outputFile != null) {
-                                    pendingOutput = result.outputFile
-                                    status = "Conversão concluída. Escolha onde salvar o arquivo $outputFormat."
-                                    when (outputFormat.uppercase()) {
-                                        "MKV" -> saveMkvPicker.launch("VOB_Convertido.${outputFileExtension("MKV")}")
-                                        "MOV" -> saveMovPicker.launch("VOB_Convertido.${outputFileExtension("MOV")}")
-                                        else -> saveMp4Picker.launch("VOB_Convertido.${outputFileExtension("MP4")}")
-                                    }
-                                } else {
-                                    status = result.message
-                                }
+                                diagnosticReport = ""
+                                lastOperationTechnicalLogs = ""
+                                status = "Trabalho salvo. A conversão continuará em segundo plano mesmo se você fechar o aplicativo."
+                                historyItems = ConversionHistoryStore.load(context)
+                            }
                             }
                         }
                     },
-                    enabled = sources.isNotEmpty() && !converting && !previewingVideo && !inspectingAudio,
+                    enabled = sources.isNotEmpty() && simpleConversionEnabled && !converting && !previewingVideo && !inspectingAudio,
                     modifier = Modifier.fillMaxWidth().height(54.dp)
                 ) {
                     if (converting || inspectingAudio) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -1199,8 +1283,8 @@ private fun VobConverterApp() {
                     }
                     OutlinedButton(
                         onClick = {
-                            status = "Cancelando conversão..."
-                            VobConversionEngine.cancelCurrent()
+                            status = "Solicitando cancelamento..."
+                            activeWorkId?.let { runCatching { WorkManager.getInstance(context).cancelWorkById(UUID.fromString(it)) } }
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -1208,6 +1292,45 @@ private fun VobConverterApp() {
                     }
                 }
                 Text(status, style = MaterialTheme.typography.bodySmall)
+                if (pendingOutput != null && pendingOutput?.exists() == true) {
+                    OutlinedButton(onClick = {
+                        when (outputFormat.uppercase()) {
+                            "MKV" -> saveMkvPicker.launch("VOB_Convertido.mkv")
+                            "MOV" -> saveMovPicker.launch("VOB_Convertido.mov")
+                            else -> saveMp4Picker.launch("VOB_Convertido.mp4")
+                        }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("SALVAR VÍDEO CONVERTIDO") }
+                }
+                Card {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("HISTÓRICO DE TRABALHOS", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+                        Text("Até 40 trabalhos ficam registrados no aparelho, com estado, resultado e relatório técnico.", style = MaterialTheme.typography.bodySmall)
+                        OutlinedButton(onClick = { historyItems = ConversionHistoryStore.load(context) }, modifier = Modifier.fillMaxWidth()) {
+                            Text("ATUALIZAR HISTÓRICO")
+                        }
+                        historyItems.take(12).forEach { item ->
+                            HorizontalDivider()
+                            Text(item.sourceName.ifBlank { "Trabalho ${item.id.take(8)}" }, style = MaterialTheme.typography.titleSmall)
+                            Text("${item.state} • ${item.message}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = {
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                    if (clipboard != null) {
+                                        clipboard.setPrimaryClip(ClipData.newPlainText("Histórico VOBConverterPro", item.toCopyText()))
+                                        status = "Informações do trabalho copiadas."
+                                    } else status = "Área de transferência indisponível."
+                                }, modifier = Modifier.weight(1f)) { Text("COPIAR INFORMAÇÕES") }
+                                if (item.outputPath.isNotBlank() && File(item.outputPath).exists()) {
+                                    OutlinedButton(onClick = {
+                                        pendingOutput = File(item.outputPath)
+                                        outputFormat = item.format
+                                        status = "Resultado recuperado do histórico. Toque em SALVAR VÍDEO CONVERTIDO."
+                                    }, modifier = Modifier.weight(1f)) { Text("RECUPERAR VÍDEO") }
+                                }
+                            }
+                        }
+                    }
+                }
                 Card {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("DIAGNÓSTICO DA OPERAÇÃO", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)

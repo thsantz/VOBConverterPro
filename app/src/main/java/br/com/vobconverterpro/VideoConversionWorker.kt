@@ -1,0 +1,208 @@
+package br.com.vobconverterpro
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.content.pm.ServiceInfo
+import android.net.Uri
+import android.os.Build
+import androidx.work.CoroutineWorker
+import androidx.work.Data
+import androidx.work.ForegroundInfo
+import androidx.work.WorkerParameters
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+class VideoConversionWorker(
+    appContext: Context,
+    params: WorkerParameters
+) : CoroutineWorker(appContext, params) {
+
+    override suspend fun doWork(): Result {
+        val jobId = id.toString()
+        val uris = inputData.getStringArray(KEY_URIS)?.map(Uri::parse).orEmpty()
+        val sourceName = inputData.getString(KEY_SOURCE_NAME).orEmpty()
+        val format = inputData.getString(KEY_FORMAT) ?: "MP4"
+        val settingsSummary = inputData.getString(KEY_SETTINGS).orEmpty()
+        if (uris.isEmpty()) {
+            saveHistory(jobId, sourceName, "Falhou", "Nenhum arquivo de origem foi informado.", format, "", settingsSummary)
+            return Result.failure(Data.Builder().putString(KEY_MESSAGE, "Nenhum arquivo de origem foi informado.").build())
+        }
+
+        return try {
+            setForeground(createForegroundInfo("Preparando conversão…"))
+            saveHistory(jobId, sourceName, "Na fila", "Trabalho salvo e aguardando processamento.", format, "", settingsSummary)
+            val videoBitrate = inputData.getInt(KEY_VIDEO_BITRATE, 6000)
+            val audioBitrate = inputData.getInt(KEY_AUDIO_BITRATE, 192)
+            val result = withContext(Dispatchers.IO) {
+                VobConversionEngine.convert(
+                    context = applicationContext,
+                    inputUris = uris,
+                    videoBitrateKbps = videoBitrate,
+                    mode = inputData.getString(KEY_MODE) ?: FpsMode.AUTO_DETECT.name,
+                    audioStreamIndex = inputData.getInt(KEY_AUDIO_STREAM, -1).takeIf { it >= 0 },
+                    audioBitrateKbps = audioBitrate,
+                    crop = inputData.getString(KEY_CROP),
+                    rateControlMode = inputData.getString(KEY_RATE_CONTROL) ?: "CBR",
+                    colorMode = inputData.getString(KEY_COLOR_MODE) ?: "BT709_FROM_BT601",
+                    aspectMode = inputData.getString(KEY_ASPECT_MODE) ?: "AUTO",
+                    manualCrop = inputData.getString(KEY_MANUAL_CROP),
+                    outputWidth = inputData.getInt(KEY_WIDTH, 0),
+                    outputHeight = inputData.getInt(KEY_HEIGHT, 0),
+                    outputAspect = inputData.getString(KEY_OUTPUT_ASPECT) ?: "SOURCE",
+                    outputFormat = format,
+                    videoCodec = inputData.getString(KEY_VIDEO_CODEC) ?: "H264",
+                    audioCodec = inputData.getString(KEY_AUDIO_CODEC) ?: "AAC",
+                    cropEnabled = inputData.getBoolean(KEY_CROP_ENABLED, true),
+                    simpleCleanup = inputData.getBoolean(KEY_SIMPLE_CLEANUP, false),
+                    simpleCleanupLevel = inputData.getString(KEY_CLEANUP_LEVEL) ?: SimpleVideoCleanup.BALANCED
+                ) { processed, total, fps ->
+                    setProgressAsync(Data.Builder()
+                        .putLong(KEY_PROGRESS, processed)
+                        .putLong(KEY_TOTAL, total)
+                        .putDouble(KEY_FPS, fps)
+                        .build())
+                    saveHistory(
+                        jobId, sourceName, "Convertendo",
+                        if (total > 0L) "${(processed * 100L / total).coerceIn(0L, 100L)}% concluído" else "Processando vídeo…",
+                        format, "", settingsSummary, processed, total, fps
+                    )
+                }
+            }
+
+            if (result.success && result.outputFile != null && result.outputFile.exists()) {
+                val destinationDir = File(applicationContext.filesDir, "conversion_results").apply { mkdirs() }
+                val destination = File(destinationDir, "$jobId.${format.lowercase()}")
+                withContext(Dispatchers.IO) {
+                    result.outputFile.inputStream().use { input ->
+                        destination.outputStream().buffered().use { output -> input.copyTo(output) }
+                    }
+                    check(destination.exists() && destination.length() == result.outputFile.length() && destination.length() > 0L) {
+                        "Não foi possível preservar o arquivo convertido no armazenamento do aplicativo."
+                    }
+                    result.outputFile.delete()
+                }
+                val diagnostic = buildString {
+                    appendLine("Resultado: ${result.message}")
+                    appendLine("Mídia: ${result.mediaInfo}")
+                    appendLine("Configurações: $settingsSummary")
+                    appendLine(result.diagnostics)
+                }.takeLast(30000)
+                saveHistory(jobId, sourceName, "Concluído", result.message, format, destination.absolutePath, diagnostic)
+                Result.success(Data.Builder()
+                    .putString(KEY_OUTPUT_PATH, destination.absolutePath)
+                    .putString(KEY_FORMAT, format)
+                    .putString(KEY_MESSAGE, result.message)
+                    .build())
+            } else {
+                val diagnostic = buildString {
+                    appendLine("Falha: ${result.message}")
+                    appendLine("Configurações: $settingsSummary")
+                    appendLine(result.diagnostics)
+                }.takeLast(30000)
+                saveHistory(jobId, sourceName, "Falhou", result.message, format, "", diagnostic)
+                Result.failure(Data.Builder()
+                    .putString(KEY_MESSAGE, result.message)
+                    .putString(KEY_DIAGNOSTICS, diagnostic)
+                    .build())
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            saveHistory(jobId, sourceName, "Cancelado", "O trabalho foi cancelado.", format, "", settingsSummary)
+            throw cancelled
+        } catch (error: Throwable) {
+            val detail = buildString {
+                appendLine("${error.javaClass.name}: ${error.localizedMessage ?: "sem mensagem"}")
+                appendLine(error.stackTraceToString().takeLast(16000))
+                appendLine("Configurações: $settingsSummary")
+            }.takeLast(30000)
+            saveHistory(jobId, sourceName, "Falhou", error.localizedMessage ?: error.javaClass.simpleName, format, "", detail)
+            Result.failure(Data.Builder()
+                .putString(KEY_MESSAGE, error.localizedMessage ?: error.javaClass.simpleName)
+                .putString(KEY_DIAGNOSTICS, detail)
+                .build())
+        }
+    }
+
+    override fun onStopped() {
+        super.onStopped()
+        saveHistory(id.toString(), inputData.getString(KEY_SOURCE_NAME).orEmpty(), "Interrompido",
+            "O Android interrompeu ou o usuário cancelou este trabalho. O registro permanece no histórico.",
+            inputData.getString(KEY_FORMAT) ?: "MP4", "", inputData.getString(KEY_SETTINGS).orEmpty())
+    }
+
+    private fun saveHistory(
+        id: String,
+        source: String,
+        state: String,
+        message: String,
+        format: String,
+        outputPath: String,
+        diagnostics: String,
+        progressMs: Long = 0L,
+        totalMs: Long = 0L,
+        fps: Double = 0.0
+    ) {
+        ConversionHistoryStore.save(applicationContext, ConversionHistoryItem(
+            id, source, state, message, format, outputPath, diagnostics,
+            System.currentTimeMillis(), progressMs, totalMs, fps
+        ))
+    }
+
+    private fun createForegroundInfo(message: String): ForegroundInfo {
+        val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Conversões de vídeo", NotificationManager.IMPORTANCE_LOW))
+        }
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(applicationContext, CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(applicationContext)
+        }
+        val notification = builder.setContentTitle("VOB Converter Pro")
+            .setContentText(message)
+            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .build()
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ForegroundInfo(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else {
+            ForegroundInfo(NOTIFICATION_ID, notification)
+        }
+    }
+
+    companion object {
+        const val KEY_URIS = "source_uris"
+        const val KEY_SOURCE_NAME = "source_name"
+        const val KEY_FORMAT = "output_format"
+        const val KEY_SETTINGS = "settings_summary"
+        const val KEY_VIDEO_BITRATE = "video_bitrate"
+        const val KEY_AUDIO_BITRATE = "audio_bitrate"
+        const val KEY_MODE = "fps_mode"
+        const val KEY_AUDIO_STREAM = "audio_stream"
+        const val KEY_CROP = "crop"
+        const val KEY_RATE_CONTROL = "rate_control"
+        const val KEY_COLOR_MODE = "color_mode"
+        const val KEY_ASPECT_MODE = "aspect_mode"
+        const val KEY_MANUAL_CROP = "manual_crop"
+        const val KEY_WIDTH = "output_width"
+        const val KEY_HEIGHT = "output_height"
+        const val KEY_OUTPUT_ASPECT = "output_aspect"
+        const val KEY_VIDEO_CODEC = "video_codec"
+        const val KEY_AUDIO_CODEC = "audio_codec"
+        const val KEY_CROP_ENABLED = "crop_enabled"
+        const val KEY_SIMPLE_CLEANUP = "simple_cleanup"
+        const val KEY_CLEANUP_LEVEL = "cleanup_level"
+        const val KEY_PROGRESS = "progress_ms"
+        const val KEY_TOTAL = "total_ms"
+        const val KEY_FPS = "fps"
+        const val KEY_OUTPUT_PATH = "output_path"
+        const val KEY_MESSAGE = "message"
+        const val KEY_DIAGNOSTICS = "diagnostics"
+        private const val CHANNEL_ID = "vob_conversion_channel"
+        private const val NOTIFICATION_ID = 4107
+    }
+}
