@@ -1434,7 +1434,6 @@ private fun VobConverterApp() {
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("COPIAR RELATÓRIO TOTAL DO APP") }
                         Text("O relatório pode incluir os nomes dos arquivos selecionados e mensagens técnicas. Revise o conteúdo antes de compartilhar; vídeos e caminhos privados não são anexados.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                        }
                     }
                 }
                 if (mediaInfo.isNotBlank()) {
