@@ -96,6 +96,7 @@ private fun VobConverterApp() {
     var aiModelLoaded by remember { mutableStateOf(false) }
     var testingAiInference by remember { mutableStateOf(false) }
     var modelDownloadProgress by remember { mutableFloatStateOf(0f) }
+    var modelDownloadStage by remember { mutableStateOf("Aguardando download") }
     var status by remember { mutableStateOf("Adicione um vídeo para começar.") }
     var diagnosticReport by remember { mutableStateOf("") }
     var lastOperationTechnicalLogs by remember { mutableStateOf("") }
@@ -791,21 +792,30 @@ private fun VobConverterApp() {
                                     aiModelLoaded = false
                                     ncnnStatus = "Baixando o modelo oficial Real-ESRGAN..."
                                     modelDownloadProgress = 0f
+                                    modelDownloadStage = "Iniciando download..."
                                     val selectedProfile = aiModelProfile
                                     val selectedScale = upscaleFactor.removeSuffix("x").toIntOrNull() ?: 4
                                     scope.launch {
                                         val result = withContext(Dispatchers.IO) {
                                             runCatching {
                                                 val files = if (selectedProfile == "ANIME") {
-                                                    AiModelManager.installAnimeVideoModel(context) { downloaded, total ->
-                                                        val progress = if (total > 0L) downloaded.toFloat() / total.toFloat() else 0f
-                                                        scope.launch { modelDownloadProgress = progress.coerceIn(0f, 1f) }
-                                                    }
+                                                    AiModelManager.installAnimeVideoModel(
+                                                        context,
+                                                        onStage = { stage -> scope.launch { modelDownloadStage = stage; ncnnStatus = stage } },
+                                                        onProgress = { downloaded, total ->
+                                                            val progress = if (total > 0L) downloaded.toFloat() / total.toFloat() else 0f
+                                                            scope.launch { modelDownloadProgress = progress.coerceIn(0f, 1f) }
+                                                        }
+                                                    )
                                                 } else {
-                                                    AiModelManager.installGeneralModel(context) { downloaded, total ->
-                                                        val progress = if (total > 0L) downloaded.toFloat() / total.toFloat() else 0f
-                                                        scope.launch { modelDownloadProgress = progress.coerceIn(0f, 1f) }
-                                                    }
+                                                    AiModelManager.installGeneralModel(
+                                                        context,
+                                                        onStage = { stage -> scope.launch { modelDownloadStage = stage; ncnnStatus = stage } },
+                                                        onProgress = { downloaded, total ->
+                                                            val progress = if (total > 0L) downloaded.toFloat() / total.toFloat() else 0f
+                                                            scope.launch { modelDownloadProgress = progress.coerceIn(0f, 1f) }
+                                                        }
+                                                    )
                                                 }
                                                 val memoryClassMb = context.getSystemService(android.app.ActivityManager::class.java)?.memoryClass ?: 256
                                                 val tileSize = AiTileSize.recommend(memoryClassMb)
@@ -816,6 +826,7 @@ private fun VobConverterApp() {
                                             }
                                         }
                                         result.onSuccess { (files, message) ->
+                                            modelDownloadStage = "Carregando modelo no motor NCNN..."
                                             ncnnStatus = message
                                             aiModelLoaded = message.contains("carregado com sucesso", ignoreCase = true)
                                             if (aiModelLoaded) {
@@ -839,6 +850,9 @@ private fun VobConverterApp() {
                                                 appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
                                                 appendLine("Fabricante/modelo: ${Build.MANUFACTURER} ${Build.MODEL}")
                                                 appendLine("ABIs: ${Build.SUPPORTED_ABIS.joinToString()}")
+                                                appendLine("Etapa em que falhou: $modelDownloadStage")
+                                                appendLine("Progresso reportado: ${(modelDownloadProgress * 100).toInt()}%")
+                                                appendLine("Revisão dos modelos: ${AiModelIntegrity.SOURCE_REVISION}")
                                                 appendLine("Vulkan: $vulkanStatus")
                                                 appendLine("NCNN: ${AiUpscaleNative.probeNcnn()}")
                                                 appendLine("Cadeia de erros:")
@@ -861,7 +875,7 @@ private fun VobConverterApp() {
                                     modifier = Modifier.fillMaxWidth()
                                 )
                                 Text(
-                                    "Download do modelo ${if (aiModelProfile == "ANIME") "AnimeVideo-v3 (aprox. 1,2 MB)" else "Real-ESRGAN x4plus (aprox. 33 MB)"}: ${(modelDownloadProgress * 100).toInt()}% • os arquivos ficam salvos no aparelho.",
+                                    "$modelDownloadStage • ${(modelDownloadProgress * 100).toInt()}% • os arquivos ficam salvos no aparelho.",
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary
                                 )
                             }
