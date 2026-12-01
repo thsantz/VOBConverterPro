@@ -302,13 +302,30 @@ object VobConversionEngine {
             val filters = mutableListOf<String>()
             var cleanupNotice = ""
             if (simpleCleanup) {
-                val cleanupFilter = SimpleVideoCleanup.resolveFilter(simpleCleanupLevel, availableFilters)
-                if (cleanupFilter != null) {
+                // Do not trust only the textual -filters table: verify that this exact
+                // FFmpegKit binary can initialize and execute hqdn3d against the user's
+                // real source before starting a potentially long conversion.
+                val cleanupFilter = SimpleVideoCleanup.filter(simpleCleanupLevel)
+                val filterProbeCommand = "-hide_banner -i ${quote(input.absolutePath)} -vf ${quote(cleanupFilter)} -frames:v 2 -an -f null -"
+                diagnosticLog.appendLine("=== TESTE REAL DO FILTRO HQDN3D ===")
+                    .appendLine("Filtro solicitado: $cleanupFilter")
+                    .appendLine("Presente na lista -filters: ${"hqdn3d" in availableFilters}")
+                    .appendLine("Comando de validação: " + filterProbeCommand.replace(input.absolutePath, "<ARQUIVO_FONTE>"))
+                val filterProbe = FFmpegKit.execute(filterProbeCommand)
+                val filterProbeLog = filterProbe.allLogsAsString.orEmpty()
+                diagnosticLog.appendLine("Código do teste hqdn3d: ${filterProbe.returnCode}")
+                    .appendLine(filterProbeLog.takeLast(9000))
+                if (ReturnCode.isSuccess(filterProbe.returnCode)) {
                     filters.add(cleanupFilter)
-                    diagnosticLog.appendLine("Limpeza simples " + SimpleVideoCleanup.label(simpleCleanupLevel) + " ativada: filtro hqdn3d disponível; não amplia a imagem por si só.")
+                    diagnosticLog.appendLine("CONFIRMADO: hqdn3d executou com sucesso na fonte real; será aplicado à conversão.")
                 } else {
-                    cleanupNotice = " A limpeza simples foi ignorada porque esta compilação do FFmpeg não inclui o filtro hqdn3d; a conversão foi executada sem esse efeito."
-                    diagnosticLog.appendLine("AVISO: limpeza simples solicitada, mas hqdn3d não está disponível nesta compilação. Conversão seguirá sem o filtro para evitar falha.")
+                    val reason = filterProbeLog.lineSequence()
+                        .filter { it.contains("error", true) || it.contains("not found", true) || it.contains("no such", true) || it.contains("option", true) }
+                        .takeLast(4).joinToString(" ").ifBlank { "o teste do filtro retornou código ${filterProbe.returnCode}" }
+                    val message = "A limpeza simples foi ativada, mas o filtro hqdn3d não pôde ser executado nesta compilação do FFmpeg. A conversão foi interrompida para não gerar um vídeo sem a limpeza solicitada. Detalhe: $reason"
+                    diagnosticLog.appendLine("FALHA: $message")
+                    input.delete()
+                    return ConversionResult(false, null, message, mediaInfo, diagnosticLog.toString().takeLast(30000))
                 }
             }
             val finalOutputWidth = outputWidth
