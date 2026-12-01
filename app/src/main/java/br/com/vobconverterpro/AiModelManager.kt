@@ -28,13 +28,15 @@ object AiModelManager {
 
     fun installGeneralModel(
         context: Context,
+        onStage: (String) -> Unit = {},
         onProgress: (downloaded: Long, total: Long) -> Unit
-    ): InstalledAiModel = installDirectModel(context, MODEL_BASE, 64L * 1024 * 1024, onProgress)
+    ): InstalledAiModel = installDirectModel(context, MODEL_BASE, 64L * 1024 * 1024, onStage, onProgress)
 
     fun installAnimeVideoModel(
         context: Context,
+        onStage: (String) -> Unit = {},
         onProgress: (downloaded: Long, total: Long) -> Unit
-    ): InstalledAiModel = installDirectModel(context, ANIME_MODEL_BASE, 8L * 1024 * 1024, onProgress)
+    ): InstalledAiModel = installDirectModel(context, ANIME_MODEL_BASE, 8L * 1024 * 1024, onStage, onProgress)
 
     /**
      * Fetches only the selected NCNN .param/.bin pair from the verified
@@ -45,8 +47,10 @@ object AiModelManager {
         context: Context,
         modelBase: String,
         maxWeightsBytes: Long,
+        onStage: (String) -> Unit,
         onProgress: (downloaded: Long, total: Long) -> Unit
     ): InstalledAiModel {
+        onStage("Verificando arquivos locais do modelo...")
         val directory = File(context.filesDir, "ai-models/$modelBase")
         val param = File(directory, "$modelBase.param")
         val weights = File(directory, "$modelBase.bin")
@@ -61,6 +65,7 @@ object AiModelManager {
         val paramSpec = AiModelIntegrity.spec(modelBase, "param")
         val weightsSpec = AiModelIntegrity.spec(modelBase, "bin")
         require(paramSpec != null && weightsSpec != null) { "Versão de modelo sem checksums fixados: $modelBase." }
+        onStage("Conectando ao Hugging Face para baixar os parâmetros (.param)...")
         downloadModelFile(
             "$baseUrl$modelBase.param?download=true",
             param,
@@ -68,6 +73,7 @@ object AiModelManager {
             paramSpec.byteCount,
             paramSpec.sha256
         ) { fraction -> onProgress((fraction * 10_000).toLong(), 20_000L) }
+        onStage("Baixando pesos da rede neural (.bin)...")
         downloadModelFile(
             "$baseUrl$modelBase.bin?download=true",
             weights,
@@ -75,10 +81,12 @@ object AiModelManager {
             weightsSpec.byteCount,
             weightsSpec.sha256
         ) { fraction -> onProgress((10_000L + fraction * 10_000L).toLong(), 20_000L) }
+        onStage("Validando tamanho, SHA-256 e estrutura NCNN dos arquivos...")
         check(isValidPair(param, weights, modelBase)) {
             "O download de $modelBase terminou, mas os arquivos .param/.bin não passaram na validação."
         }
         onProgress(20_000L, 20_000L)
+        onStage("Arquivos baixados e validados. Preparando o carregamento NCNN...")
         return InstalledAiModel(param, weights)
     }
 
