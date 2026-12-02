@@ -37,6 +37,9 @@ class VideoConversionWorker(
             val videoBitrate = inputData.getInt(KEY_VIDEO_BITRATE, 6000)
             val audioBitrate = inputData.getInt(KEY_AUDIO_BITRATE, 192)
             var lastHistoryWriteAt = 0L
+            var lastProcessedMs = 0L
+            var lastTotalMs = 0L
+            var lastFps = 0.0
             val result = withContext(Dispatchers.IO) {
                 VobConversionEngine.convert(
                     context = applicationContext,
@@ -60,6 +63,9 @@ class VideoConversionWorker(
                     simpleCleanup = inputData.getBoolean(KEY_SIMPLE_CLEANUP, false),
                     simpleCleanupLevel = inputData.getString(KEY_CLEANUP_LEVEL) ?: SimpleVideoCleanup.BALANCED
                 ) { processed, total, fps ->
+                    lastProcessedMs = processed
+                    lastTotalMs = total
+                    lastFps = fps
                     setProgressAsync(Data.Builder()
                         .putLong(KEY_PROGRESS, processed)
                         .putLong(KEY_TOTAL, total)
@@ -105,7 +111,10 @@ class VideoConversionWorker(
                     appendLine("Configurações: $settingsSummary")
                     appendLine(result.diagnostics)
                 }.takeLast(30000)
-                saveHistory(jobId, sourceName, "Concluído", result.message, format, destination.absolutePath, diagnostic)
+                saveHistory(
+                    jobId, sourceName, "Concluído", result.message, format, destination.absolutePath,
+                    diagnostic, lastProcessedMs, lastTotalMs, lastFps
+                )
                 Result.success(Data.Builder()
                     .putString(KEY_OUTPUT_PATH, destination.absolutePath)
                     .putString(KEY_FORMAT, format)

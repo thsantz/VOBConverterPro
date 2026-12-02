@@ -506,6 +506,12 @@ object VobConversionEngine {
                     val expectedDurationMs = if (previewDurationSeconds > 0) {
                         minOf(previewDurationSeconds * 1000L, previewRemainingMs)
                     } else sourceDurationMs
+                    diagnosticLog.appendLine("=== LOG DA CONVERSÃO CONCLUÍDA ($encoder) ===")
+                        .appendLine(session.allLogsAsString.orEmpty().takeLast(14000))
+                    diagnosticLog.appendLine("=== INSPEÇÃO DO ARQUIVO DE SAÍDA ===")
+                        .appendLine(outputProbe.takeLast(10000))
+                    val outputSummary = summarizeMedia(outputProbe)
+                    diagnosticLog.appendLine("Resumo da saída: $outputSummary")
                     val validation = validateOutput(
                         outputProbe,
                         expectedDurationMs,
@@ -518,11 +524,15 @@ object VobConversionEngine {
                         output.delete()
                         continue
                     }
+                    // Persist a terminal 100% progress event even when MediaCodec
+                    // does not emit usable FFmpeg statistics during the encode.
+                    onProgress(expectedDurationMs, expectedDurationMs, 0.0)
+                    diagnosticLog.appendLine("Progresso final: $expectedDurationMs / $expectedDurationMs ms")
                     input.delete()
                     return ConversionResult(true, output,
                         (if (previewDurationSeconds > 0) "Prévia de até $previewDurationSeconds segundos gerada e validada usando $encoder."
                         else "Conversão concluída e validada usando $encoder. ${inputUris.size} arquivo(s) processado(s).") + cleanupNotice,
-                        mediaInfo + " • Verificação final: $normalizedFormat com vídeo $normalizedVideoCodec" +
+                        mediaInfo + " • Saída verificada: $outputSummary • Verificação final: $normalizedFormat com vídeo $normalizedVideoCodec" +
                             if (outputProbe.contains("Audio:")) " e áudio $normalizedAudioCodec presente." else "; sem faixa de áudio.")
                 }
                 if (ReturnCode.isCancel(session.returnCode)) {
