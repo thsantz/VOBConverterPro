@@ -274,6 +274,46 @@ private fun VobConverterApp() {
             status = "Exportação cancelada."
         }
     }
+    fun savePreviewFile(destination: Uri?) {
+        val file = previewVideoFile
+        if (destination == null) {
+            status = "Salvamento da prévia cancelado. A prévia continua disponível."
+            return
+        }
+        if (file == null || !file.isFile || file.length() <= 0L) {
+            status = "A prévia não está mais disponível para salvar."
+            return
+        }
+        scope.launch {
+            status = "Salvando prévia já renderizada..."
+            val saveResult = withContext(Dispatchers.IO) {
+                runCatching {
+                    val copied = context.contentResolver.openOutputStream(destination)?.use { output ->
+                        file.inputStream().use { input -> input.copyTo(output) }
+                    } ?: error("Não foi possível criar o arquivo de destino.")
+                    check(copied > 0L && copied == file.length()) {
+                        "A cópia ficou incompleta ($copied de ${file.length()} bytes)."
+                    }
+                    copied
+                }
+            }
+            status = if (saveResult.isSuccess) {
+                "Prévia salva sem nova renderização (${saveResult.getOrNull()} bytes)."
+            } else {
+                "Falha ao salvar a prévia: ${saveResult.exceptionOrNull()?.localizedMessage ?: "erro desconhecido"}"
+            }
+        }
+    }
+    val savePreviewMp4Picker = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(outputMimeType("MP4"))
+    ) { savePreviewFile(it) }
+    val savePreviewMkvPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(outputMimeType("MKV"))
+    ) { savePreviewFile(it) }
+    val savePreviewMovPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(outputMimeType("MOV"))
+    ) { savePreviewFile(it) }
+
     val saveMp4Picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(outputMimeType("MP4"))) { savePendingOutput(it) }
     val saveMkvPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(outputMimeType("MKV"))) { savePendingOutput(it) }
     val saveMovPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(outputMimeType("MOV"))) { savePendingOutput(it) }
@@ -1320,6 +1360,19 @@ private fun VobConverterApp() {
                             },
                             update = { }
                         )
+                        OutlinedButton(
+                            onClick = {
+                                previewVideoView?.pause()
+                                when (outputFormat.uppercase()) {
+                                    "MKV" -> savePreviewMkvPicker.launch("VOBConverterPro_previa.mkv")
+                                    "MOV" -> savePreviewMovPicker.launch("VOBConverterPro_previa.mov")
+                                    else -> savePreviewMp4Picker.launch("VOBConverterPro_previa.mp4")
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("SALVAR / BAIXAR PRÉVIA")
+                        }
                         OutlinedButton(
                             onClick = {
                                 val selectedUris = sources
