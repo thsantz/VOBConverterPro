@@ -48,11 +48,17 @@ RealESRGAN::RealESRGAN(int gpuid, bool _tta_mode)
     scale = 4;
     tilesize = 128;
     prepadding = 10;
+    // Select the fastest precision modes that this Vulkan device actually supports.
+    // This keeps FP16 arithmetic off on GPUs that cannot execute it natively,
+    // while allowing capable Adreno/Mali devices to use their FP16 ALUs.
+    const ncnn::GpuInfo& gpu_info = ncnn::get_gpu_info(gpuid);
     net.opt.use_vulkan_compute = true;
-    net.opt.use_fp16_packed = true;
-    net.opt.use_fp16_storage = true;
-    net.opt.use_fp16_arithmetic = false;
-    net.opt.use_int8_storage = true;
+    net.opt.use_fp16_packed = gpu_info.support_fp16_packed();
+    net.opt.use_fp16_storage = gpu_info.support_fp16_storage();
+    net.opt.use_fp16_arithmetic =
+        gpu_info.support_fp16_storage() && gpu_info.support_fp16_arithmetic();
+    net.opt.use_int8_storage = gpu_info.support_int8_storage();
+    // Keep INT8 arithmetic disabled to avoid unnecessary quality loss in restoration.
     net.opt.use_int8_arithmetic = false;
 
     net.set_vulkan_device(gpuid);
