@@ -19,6 +19,12 @@ object AiUpscaleLimits {
         return sourcePixels * 10L + outputPixels * 14L + MEMORY_RESERVE_BYTES
     }
 
+    private fun percentageOf(value: Long, percent: Long): Long {
+        // Split quotient and remainder to avoid overflow without losing the
+        // fractional bytes that matter at the exact preflight boundary.
+        return (value / 100L) * percent + (value % 100L) * percent / 100L
+    }
+
     fun validate(
         width: Int,
         height: Int,
@@ -35,7 +41,7 @@ object AiUpscaleLimits {
         }
         if (availableHeapBytes < 0L) return "Não foi possível estimar a memória disponível para IA."
         if (availableHeapBytes != Long.MAX_VALUE) {
-            val budget = availableHeapBytes / 100L * AVAILABLE_HEAP_BUDGET_PERCENT
+            val budget = percentageOf(availableHeapBytes, AVAILABLE_HEAP_BUDGET_PERCENT)
             val required = estimatedAdditionalBytes(width, height, scale)
             if (required > budget) {
                 val requiredMb = (required + 1024L * 1024L - 1L) / (1024L * 1024L)
