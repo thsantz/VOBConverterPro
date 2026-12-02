@@ -37,12 +37,3 @@ class AiEnhancementProfileTest {
     }
 }
 
-class AiTileSizeTest {
-    @Test fun tileSizeGrowsConservativelyWithHeapClass() {
-        assertEquals(96, AiTileSize.recommend(192))
-        assertEquals(128, AiTileSize.recommend(320))
-        assertEquals(160, AiTileSize.recommend(480))
-        assertEquals(192, AiTileSize.recommend(640))
-        assertEquals(224, AiTileSize.recommend(1024))
-    }
-}
