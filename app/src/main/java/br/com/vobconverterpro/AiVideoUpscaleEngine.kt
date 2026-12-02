@@ -338,6 +338,15 @@ object AiVideoUpscaleEngine {
                     val runtime = Runtime.getRuntime()
                     val usedHeapBytes = runtime.totalMemory() - runtime.freeMemory()
                     val availableHeapBytes = (runtime.maxMemory() - usedHeapBytes).coerceAtLeast(0L)
+                    val requiredBytes = AiUpscaleLimits.estimatedAdditionalBytes(width, height, MODEL_INFERENCE_SCALE)
+                    val safeBudgetBytes = availableHeapBytes / 100L * AiUpscaleLimits.AVAILABLE_HEAP_BUDGET_PERCENT
+                    diagnosticLog.appendLine(
+                        "Memória IA — quadro ${processedFrames + localIndex + 1}: " +
+                            "${width}x$height • heap máximo=${runtime.maxMemory() / (1024 * 1024)} MB • " +
+                            "heap usado=${usedHeapBytes / (1024 * 1024)} MB • heap disponível=${availableHeapBytes / (1024 * 1024)} MB • " +
+                            "estimativa=${(requiredBytes + 1024 * 1024 - 1) / (1024 * 1024)} MB • " +
+                            "orçamento=${safeBudgetBytes / (1024 * 1024)} MB (${AiUpscaleLimits.AVAILABLE_HEAP_BUDGET_PERCENT}%)."
+                    )
                     AiUpscaleLimits.validate(width, height, MODEL_INFERENCE_SCALE, availableHeapBytes)?.let { error(it) }
 
                     val bitmap = BitmapFactory.decodeFile(frame.absolutePath)

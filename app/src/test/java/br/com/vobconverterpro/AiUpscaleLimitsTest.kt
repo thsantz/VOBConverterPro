@@ -59,6 +59,22 @@ class AiUpscaleLimitsTest {
     }
 
     @Test
+    fun acceptsDvdFourTimesAtSeventyPercentHeapBudgetBoundary() {
+        val required = AiUpscaleLimits.estimatedAdditionalBytes(720, 480, 4)
+        val heapNeeded = (required * 100L + AiUpscaleLimits.AVAILABLE_HEAP_BUDGET_PERCENT - 1L) /
+            AiUpscaleLimits.AVAILABLE_HEAP_BUDGET_PERCENT
+        assertNull(AiUpscaleLimits.validate(720, 480, 4, heapNeeded))
+    }
+
+    @Test
+    fun keepsRejectingDvdFourTimesWhenHeapIsBelowNewBudget() {
+        assertEquals(
+            "Memória disponível insuficiente para este quadro: estimativa de 142 MB, orçamento seguro de 136 MB. Feche outros aplicativos ou reduza a resolução/escala.",
+            AiUpscaleLimits.validate(720, 480, 4, 195L * 1024L * 1024L)
+        )
+    }
+
+    @Test
     fun estimatedMemoryIncludesWorkspaceReserve() {
         val estimate = AiUpscaleLimits.estimatedAdditionalBytes(720, 480, 4)
         org.junit.Assert.assertTrue(estimate > AiUpscaleLimits.MEMORY_RESERVE_BYTES)
