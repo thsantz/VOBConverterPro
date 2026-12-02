@@ -152,11 +152,22 @@ Java_br_com_vobconverterpro_AiUpscaleNative_nativeInit(
         return env->NewStringUTF(g_upscaleError.c_str());
     }
 
+    const ncnn::GpuInfo& selectedGpu = ncnn::get_gpu_info(0);
+    std::ostringstream gpuReport;
+    gpuReport << "Real-ESRGAN carregado com sucesso."
+              << " GPU NCNN 0: " << selectedGpu.device_name()
+              << "; Vulkan compute: ativo"
+              << "; FP16 packed: " << (selectedGpu.support_fp16_packed() ? "sim" : "não")
+              << "; FP16 storage: " << (selectedGpu.support_fp16_storage() ? "sim" : "não")
+              << "; FP16 arithmetic: "
+              << (selectedGpu.support_fp16_storage() && selectedGpu.support_fp16_arithmetic() ? "ativo" : "não suportado")
+              << "; INT8 storage: " << (selectedGpu.support_int8_storage() ? "sim" : "não")
+              << "; INT8 arithmetic: desativado para preservar qualidade"
+              << "; saída " << g_upscaleScale << "x"
+              << "; tile inicial " << g_realesrgan->tilesize << " px"
+              << ".";
     g_upscaleError.clear();
-    return env->NewStringUTF(
-        ("Real-ESRGAN carregado com sucesso. GPU NCNN 0; saída " +
-         std::to_string(g_upscaleScale) + "x; tile " +
-         std::to_string(g_realesrgan->tilesize) + " px.").c_str());
+    return env->NewStringUTF(gpuReport.str().c_str());
 }
 
 extern "C" JNIEXPORT jbyteArray JNICALL
