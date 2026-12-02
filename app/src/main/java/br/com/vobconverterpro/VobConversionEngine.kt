@@ -280,7 +280,7 @@ object VobConversionEngine {
             val detectedEncoders = CodecProfiles.availableEncoderNames(encoderList)
             val availableEncoders = videoCandidates.filter { it in detectedEncoders }
             diagnosticLog.appendLine("=== CODECS SELECIONADOS ===")
-                .appendLine("Limpeza simples: " + if (simpleCleanup) "${SimpleVideoCleanup.label(simpleCleanupLevel)} (${SimpleVideoCleanup.filter(simpleCleanupLevel)})" else "desativada")
+                .appendLine("Limpeza simples: " + if (simpleCleanup) "${SimpleVideoCleanup.label(simpleCleanupLevel)} (atadenoise adaptativo)" else "desativada")
                 .appendLine("Vídeo: $normalizedVideoCodec • encoders: ${availableEncoders.joinToString().ifBlank { "nenhum" }}")
                 .appendLine("Áudio: $normalizedAudioCodec • encoder: $audioEncoder")
                 .appendLine("Encoders detectados: ${detectedEncoders.sorted().joinToString().take(1800)}")
@@ -302,27 +302,34 @@ object VobConversionEngine {
             val filters = mutableListOf<String>()
             var cleanupNotice = ""
             if (simpleCleanup) {
-                // Do not trust only the textual -filters table: verify that this exact
-                // FFmpegKit binary can initialize and execute hqdn3d against the user's
-                // real source before starting a potentially long conversion.
-                val cleanupFilter = SimpleVideoCleanup.filter(simpleCleanupLevel)
+                // Select only a filter actually present in this FFmpeg build.
+                // atadenoise is available in the user's Android FFmpeg binary;
+                // validate it against the real source before starting conversion.
+                val cleanupFilter = SimpleVideoCleanup.resolveFilter(simpleCleanupLevel, availableFilters)
+                if (cleanupFilter == null) {
+                    val message = "A limpeza simples foi solicitada, mas esta compilação do FFmpeg não disponibiliza atadenoise. Desative a limpeza ou use uma versão do motor com esse filtro."
+                    diagnosticLog.appendLine("FALHA: $message")
+                    input.delete()
+                    return ConversionResult(false, null, message, mediaInfo, diagnosticLog.toString().takeLast(30000))
+                }
                 val filterProbeCommand = "-hide_banner -i ${quote(input.absolutePath)} -vf ${quote(cleanupFilter)} -frames:v 2 -an -f null -"
-                diagnosticLog.appendLine("=== TESTE REAL DO FILTRO HQDN3D ===")
+                diagnosticLog.appendLine("=== TESTE REAL DA LIMPEZA TEMPORAL ===")
                     .appendLine("Filtro solicitado: $cleanupFilter")
-                    .appendLine("Presente na lista -filters: ${"hqdn3d" in availableFilters}")
+                    .appendLine("Presente na lista -filters: ${"atadenoise" in availableFilters}")
                     .appendLine("Comando de validação: " + filterProbeCommand.replace(input.absolutePath, "<ARQUIVO_FONTE>"))
                 val filterProbe = FFmpegKit.execute(filterProbeCommand)
                 val filterProbeLog = filterProbe.allLogsAsString.orEmpty()
-                diagnosticLog.appendLine("Código do teste hqdn3d: ${filterProbe.returnCode}")
+                diagnosticLog.appendLine("Código do teste atadenoise: ${filterProbe.returnCode}")
                     .appendLine(filterProbeLog.takeLast(9000))
                 if (ReturnCode.isSuccess(filterProbe.returnCode)) {
                     filters.add(cleanupFilter)
-                    diagnosticLog.appendLine("CONFIRMADO: hqdn3d executou com sucesso na fonte real; será aplicado à conversão.")
+                    cleanupNotice = " Limpeza temporal adaptativa aplicada (${SimpleVideoCleanup.label(simpleCleanupLevel).lowercase(java.util.Locale.ROOT)})."
+                    diagnosticLog.appendLine("CONFIRMADO: atadenoise executou com sucesso na fonte real; será aplicado à conversão.")
                 } else {
                     val reason = filterProbeLog.lineSequence()
                         .filter { it.contains("error", true) || it.contains("not found", true) || it.contains("no such", true) || it.contains("option", true) }
                         .toList().takeLast(4).joinToString(" ").ifBlank { "o teste do filtro retornou código ${filterProbe.returnCode}" }
-                    val message = "A limpeza simples foi ativada, mas o filtro hqdn3d não pôde ser executado nesta compilação do FFmpeg. A conversão foi interrompida para não gerar um vídeo sem a limpeza solicitada. Detalhe: $reason"
+                    val message = "A limpeza simples não pôde ser inicializada pelo FFmpeg. A conversão foi interrompida para não gerar um vídeo sem a limpeza solicitada. Filtro: atadenoise. Detalhe: $reason"
                     diagnosticLog.appendLine("FALHA: $message")
                     input.delete()
                     return ConversionResult(false, null, message, mediaInfo, diagnosticLog.toString().takeLast(30000))
