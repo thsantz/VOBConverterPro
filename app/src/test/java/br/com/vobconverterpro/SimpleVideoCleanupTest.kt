@@ -7,21 +7,27 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SimpleVideoCleanupTest {
-    @Test fun cleanupLevelsUseNamedHqdn3dOptionsWithoutUpscaling() {
+    @Test fun cleanupLevelsUseAdaptiveTemporalDenoiserWithoutUpscaling() {
         listOf(SimpleVideoCleanup.LIGHT, SimpleVideoCleanup.BALANCED, SimpleVideoCleanup.STRONG).forEach { level ->
             val filter = SimpleVideoCleanup.filter(level)
-            assertTrue(filter.startsWith("hqdn3d=luma_spatial="))
-            assertTrue(filter.contains(":chroma_spatial="))
-            assertTrue(filter.contains(":luma_tmp="))
-            assertTrue(filter.contains(":chroma_tmp="))
+            assertTrue(filter.startsWith("atadenoise="))
+            assertTrue(filter.contains(":0a=") || filter.contains("0a="))
+            assertTrue(filter.contains(":0b="))
+            assertTrue(filter.contains(":s="))
             assertTrue(!filter.contains("scale="))
         }
     }
 
-    @Test fun cleanupLevelsHaveExpectedStrengthProfiles() {
-        assertEquals("hqdn3d=luma_spatial=0.8:chroma_spatial=0.6:luma_tmp=2:chroma_tmp=1.5", SimpleVideoCleanup.filter(SimpleVideoCleanup.LIGHT))
-        assertEquals("hqdn3d=luma_spatial=1.2:chroma_spatial=1.2:luma_tmp=3:chroma_tmp=3", SimpleVideoCleanup.filter(SimpleVideoCleanup.BALANCED))
-        assertEquals("hqdn3d=luma_spatial=2.0:chroma_spatial=1.5:luma_tmp=4:chroma_tmp=3", SimpleVideoCleanup.filter(SimpleVideoCleanup.STRONG))
+    @Test fun cleanupLevelsHaveIncreasingTemporalStrength() {
+        val light = SimpleVideoCleanup.filter(SimpleVideoCleanup.LIGHT)
+        val balanced = SimpleVideoCleanup.filter(SimpleVideoCleanup.BALANCED)
+        val strong = SimpleVideoCleanup.filter(SimpleVideoCleanup.STRONG)
+        assertTrue(light.contains("0a=0.01"))
+        assertTrue(balanced.contains("0a=0.02"))
+        assertTrue(strong.contains("0a=0.04"))
+        assertTrue(light.endsWith("s=5"))
+        assertTrue(balanced.endsWith("s=9"))
+        assertTrue(strong.endsWith("s=9"))
     }
 
     @Test fun parsesAvailableFiltersFromFfmpegTable() {
@@ -29,18 +35,18 @@ class SimpleVideoCleanupTest {
             Filters:
               T.. = Timeline support
               ... = Slice threading
-             TSC hqdn3d V->V Denoise frames using 3D DCT
+             TSC atadenoise V->V Adaptive temporal denoiser
              T.. scale V->V Scale the input video size
         """.trimIndent()
-        assertEquals(setOf("hqdn3d", "scale"), SimpleVideoCleanup.availableFilterNames(output))
+        assertEquals(setOf("atadenoise", "scale"), SimpleVideoCleanup.availableFilterNames(output))
     }
 
-    @Test fun missingHqdn3dSkipsCleanupInsteadOfFailingConversion() {
+    @Test fun missingAtadenoiseIsReportedAsUnavailable() {
         assertNull(SimpleVideoCleanup.resolveFilter(SimpleVideoCleanup.BALANCED, setOf("scale", "yadif")))
     }
 
-    @Test fun availableHqdn3dResolvesSelectedStrength() {
-        assertEquals(SimpleVideoCleanup.filter(SimpleVideoCleanup.STRONG), SimpleVideoCleanup.resolveFilter(SimpleVideoCleanup.STRONG, setOf("hqdn3d")))
+    @Test fun availableAtadenoiseResolvesSelectedStrength() {
+        assertEquals(SimpleVideoCleanup.filter(SimpleVideoCleanup.STRONG), SimpleVideoCleanup.resolveFilter(SimpleVideoCleanup.STRONG, setOf("atadenoise")))
     }
 
     @Test fun unknownLevelIsRejected() {
