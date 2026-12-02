@@ -10,7 +10,7 @@ object AiUpscaleLimits {
     const val MAX_SOURCE_SIDE = 8192
     const val MAX_OUTPUT_PIXELS = 16_000_000L
     const val MEMORY_RESERVE_BYTES = 64L * 1024L * 1024L
-    const val AVAILABLE_HEAP_BUDGET_PERCENT = 70L
+    const val AVAILABLE_HEAP_BUDGET_PERCENT = 80L
 
     fun estimatedAdditionalBytes(width: Int, height: Int, scale: Int): Long {
         val sourcePixels = width.toLong() * height.toLong()
