@@ -336,16 +336,28 @@ object AiVideoUpscaleEngine {
                             (processedFrames + localIndex + 1) + "."
                     }
                     val runtime = Runtime.getRuntime()
-                    val usedHeapBytes = runtime.totalMemory() - runtime.freeMemory()
-                    val availableHeapBytes = (runtime.maxMemory() - usedHeapBytes).coerceAtLeast(0L)
                     val requiredBytes = AiUpscaleLimits.estimatedAdditionalBytes(width, height, MODEL_INFERENCE_SCALE)
-                    val safeBudgetBytes = availableHeapBytes / 100L * AiUpscaleLimits.AVAILABLE_HEAP_BUDGET_PERCENT
+                    var usedHeapBytes = runtime.totalMemory() - runtime.freeMemory()
+                    var availableHeapBytes = (runtime.maxMemory() - usedHeapBytes).coerceAtLeast(0L)
+                    var safeBudgetBytes = availableHeapBytes / 100L * AiUpscaleLimits.AVAILABLE_HEAP_BUDGET_PERCENT
+                    var memoryRecoveryAttempted = false
+                    // Previous JNI/Bitmap buffers may be unreachable but not yet reclaimed.
+                    // Ask Android for one collection before rejecting the next frame.
+                    if (requiredBytes > safeBudgetBytes) {
+                        System.gc()
+                        Thread.yield()
+                        memoryRecoveryAttempted = true
+                        usedHeapBytes = runtime.totalMemory() - runtime.freeMemory()
+                        availableHeapBytes = (runtime.maxMemory() - usedHeapBytes).coerceAtLeast(0L)
+                        safeBudgetBytes = availableHeapBytes / 100L * AiUpscaleLimits.AVAILABLE_HEAP_BUDGET_PERCENT
+                    }
                     diagnosticLog.appendLine(
                         "Memória IA — quadro ${processedFrames + localIndex + 1}: " +
                             "${width}x$height • heap máximo=${runtime.maxMemory() / (1024 * 1024)} MB • " +
                             "heap usado=${usedHeapBytes / (1024 * 1024)} MB • heap disponível=${availableHeapBytes / (1024 * 1024)} MB • " +
                             "estimativa=${(requiredBytes + 1024 * 1024 - 1) / (1024 * 1024)} MB • " +
-                            "orçamento=${safeBudgetBytes / (1024 * 1024)} MB (${AiUpscaleLimits.AVAILABLE_HEAP_BUDGET_PERCENT}%)."
+                            "orçamento=${safeBudgetBytes / (1024 * 1024)} MB (${AiUpscaleLimits.AVAILABLE_HEAP_BUDGET_PERCENT}%)" +
+                            (if (memoryRecoveryAttempted) " • coleta de memória solicitada" else "") + "."
                     )
                     AiUpscaleLimits.validate(width, height, MODEL_INFERENCE_SCALE, availableHeapBytes)?.let { error(it) }
 
