@@ -20,7 +20,7 @@ internal object SimpleVideoCleanup {
 
     /** Parse FFmpeg's -filters table (three capability flags followed by filter name). */
     fun availableFilterNames(output: String): Set<String> {
-        val pattern = Regex("""^\\s*[TSC.]{3}\\s+([A-Za-z0-9_]+)\\s""")
+        val pattern = Regex("""^\s*[TSC.]{3}\s+([A-Za-z0-9_]+)\s""")
         return output.lineSequence().mapNotNull { pattern.find(it)?.groupValues?.get(1) }
             .toSet()
     }
