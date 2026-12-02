@@ -726,6 +726,7 @@ private fun VobConverterApp() {
                             }
                             Text("IMDN_RTC faz super-resolução neural em 2x. Se escolher 3x ou 4x, o restante será redimensionamento convencional. Para o resultado mais fiel ao modelo, use 2x.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                             Text("O modelo é leve (cerca de 102 KB), baixado automaticamente e validado antes de carregar. O app tenta a GPU TensorFlow Lite e usa CPU se necessário.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text("IMDN_RTC • modelo único", style = MaterialTheme.typography.titleSmall)
                                 Text("Checkpoint oficial TensorFlow Lite. Não há seleção de modelos ou perfis.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
