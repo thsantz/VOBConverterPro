@@ -118,9 +118,10 @@ class VideoConversionWorker(
                     appendLine(result.diagnostics)
                 }.takeLast(30000)
                 saveHistory(jobId, sourceName, "Falhou", result.message, format, "", diagnostic)
+                // Full diagnostics are persisted in ConversionHistoryStore.
+                // WorkManager Data is limited to 10 KB; only return a short summary here.
                 Result.failure(Data.Builder()
-                    .putString(KEY_MESSAGE, result.message)
-                    .putString(KEY_DIAGNOSTICS, diagnostic)
+                    .putString(KEY_MESSAGE, result.message.take(1500))
                     .build())
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -133,9 +134,9 @@ class VideoConversionWorker(
                 appendLine("Configurações: $settingsSummary")
             }.takeLast(30000)
             saveHistory(jobId, sourceName, "Falhou", error.localizedMessage ?: error.javaClass.simpleName, format, "", detail)
+            // Keep stack traces in the app history, not in WorkManager's 10 KB Data payload.
             Result.failure(Data.Builder()
-                .putString(KEY_MESSAGE, error.localizedMessage ?: error.javaClass.simpleName)
-                .putString(KEY_DIAGNOSTICS, detail)
+                .putString(KEY_MESSAGE, (error.localizedMessage ?: error.javaClass.simpleName).take(1500))
                 .build())
         }
     }
