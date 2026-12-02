@@ -592,11 +592,15 @@ private fun VobConverterApp() {
                     ExposedDropdownMenu(expanded = outputPresetExpanded, onDismissRequest = { outputPresetExpanded = false }) {
                         val presets = listOf(
                             Triple("SOURCE", "Original da fonte", ""),
-                            Triple("480P_16_9", "480p • 854×480", "854x480"),
-                            Triple("720P_16_9", "720p HD • 1280×720", "1280x720"),
-                            Triple("1080P_16_9", "1080p Full HD • 1920×1080", "1920x1080"),
-                            Triple("1440P_16_9", "1440p QHD • 2560×1440", "2560x1440"),
-                            Triple("2160P_16_9", "2160p 4K • 3840×2160", "3840x2160"),
+                            Triple("480P_16_9", "480p • 854×480 (16:9)", "854x480"),
+                            Triple("720P_16_9", "720p HD • 1280×720 (16:9)", "1280x720"),
+                            Triple("1080P_16_9", "1080p Full HD • 1920×1080 (16:9)", "1920x1080"),
+                            Triple("1440P_16_9", "1440p QHD • 2560×1440 (16:9)", "2560x1440"),
+                            Triple("2160P_16_9", "2160p 4K • 3840×2160 (16:9)", "3840x2160"),
+                            Triple("480P_4_3", "480p • 640×480 (4:3)", "640x480"),
+                            Triple("720P_4_3", "720p • 960×720 (4:3)", "960x720"),
+                            Triple("1080P_4_3", "1080p • 1440×1080 (4:3)", "1440x1080"),
+                            Triple("2160P_4_3", "4K • 2880×2160 (4:3)", "2880x2160"),
                             Triple("CUSTOM", "Personalizada (editar dimensões)", "")
                         )
                         presets.forEach { item ->
@@ -609,6 +613,10 @@ private fun VobConverterApp() {
                                     "1080P_16_9" -> { outputWidth = "1920"; outputHeight = "1080"; outputAspect = "SOURCE" }
                                     "1440P_16_9" -> { outputWidth = "2560"; outputHeight = "1440"; outputAspect = "SOURCE" }
                                     "2160P_16_9" -> { outputWidth = "3840"; outputHeight = "2160"; outputAspect = "SOURCE" }
+                                    "480P_4_3" -> { outputWidth = "640"; outputHeight = "480"; outputAspect = "SOURCE" }
+                                    "720P_4_3" -> { outputWidth = "960"; outputHeight = "720"; outputAspect = "SOURCE" }
+                                    "1080P_4_3" -> { outputWidth = "1440"; outputHeight = "1080"; outputAspect = "SOURCE" }
+                                    "2160P_4_3" -> { outputWidth = "2880"; outputHeight = "2160"; outputAspect = "SOURCE" }
                                     "CUSTOM" -> outputAspect = "SOURCE"
                                 }
                                 outputPresetExpanded = false
@@ -622,7 +630,7 @@ private fun VobConverterApp() {
                     OutlinedTextField(value = outputHeight, onValueChange = { outputHeight = it.filter(Char::isDigit).take(4); outputPreset = "CUSTOM" },
                         label = { Text("Altura (px)") }, modifier = Modifier.weight(1f), singleLine = true)
                 }
-                Text("Escolha Original, 480p, 720p, 1080p, 1440p ou 4K. Também é possível informar dimensões personalizadas. Sem IA, aumentar a resolução é redimensionamento convencional.",
+                Text("Escolha Original, presets widescreen 16:9 ou formatos clássicos 4:3 (640×480, 960×720, 1440×1080 e 2880×2160). Também é possível informar dimensões personalizadas. Sem IA, aumentar a resolução é redimensionamento convencional.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                 Text("QUALIDADE DE VÍDEO", style = MaterialTheme.typography.titleMedium)
                 var expanded by remember { mutableStateOf(false) }
