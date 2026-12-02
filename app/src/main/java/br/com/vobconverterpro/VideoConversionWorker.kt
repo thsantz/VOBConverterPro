@@ -3,6 +3,8 @@ package br.com.vobconverterpro
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Intent
 import android.content.Context
 import android.content.pm.ServiceInfo
 import android.net.Uri
@@ -115,6 +117,10 @@ class VideoConversionWorker(
                     jobId, sourceName, "Concluído", result.message, format, destination.absolutePath,
                     diagnostic, lastProcessedMs, lastTotalMs, lastFps
                 )
+                showTerminalNotification(
+                    "Conversão concluída",
+                    "$sourceName • arquivo $format pronto no histórico do aplicativo."
+                )
                 Result.success(Data.Builder()
                     .putString(KEY_OUTPUT_PATH, destination.absolutePath)
                     .putString(KEY_FORMAT, format)
@@ -127,6 +133,7 @@ class VideoConversionWorker(
                     appendLine(result.diagnostics)
                 }.takeLast(30000)
                 saveHistory(jobId, sourceName, "Falhou", result.message, format, "", diagnostic)
+                showTerminalNotification("Falha na conversão", result.message.take(220))
                 // Full diagnostics are persisted in ConversionHistoryStore.
                 // WorkManager Data is limited to 10 KB; only return a short summary here.
                 Result.failure(Data.Builder()
@@ -135,6 +142,7 @@ class VideoConversionWorker(
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             saveHistory(jobId, sourceName, "Cancelado", "O trabalho foi cancelado.", format, "", settingsSummary)
+            showTerminalNotification("Conversão cancelada", sourceName)
             throw cancelled
         } catch (error: Exception) {
             val detail = buildString {
@@ -143,6 +151,7 @@ class VideoConversionWorker(
                 appendLine("Configurações: $settingsSummary")
             }.takeLast(30000)
             saveHistory(jobId, sourceName, "Falhou", error.localizedMessage ?: error.javaClass.simpleName, format, "", detail)
+            showTerminalNotification("Falha na conversão", error.localizedMessage ?: error.javaClass.simpleName)
             // Keep stack traces in the app history, not in WorkManager's 10 KB Data payload.
             Result.failure(Data.Builder()
                 .putString(KEY_MESSAGE, (error.localizedMessage ?: error.javaClass.simpleName).take(1500))
@@ -179,8 +188,11 @@ class VideoConversionWorker(
             @Suppress("DEPRECATION")
             Notification.Builder(applicationContext)
         }
-        val notification = builder.setContentTitle("VOB Converter Pro")
+        val notification = builder.setContentTitle("VOB Converter Pro • conversão em andamento")
             .setContentText(message)
+            .setSubText("Toque para abrir o aplicativo")
+            .setContentIntent(openAppPendingIntent())
+            .setCategory(Notification.CATEGORY_PROGRESS)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -194,6 +206,42 @@ class VideoConversionWorker(
         } else {
             ForegroundInfo(NOTIFICATION_ID, notification)
         }
+    }
+
+    private fun openAppPendingIntent(): PendingIntent {
+        val intent = Intent(applicationContext, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        return PendingIntent.getActivity(
+            applicationContext,
+            4107,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun showTerminalNotification(title: String, message: String) {
+        val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(
+                NotificationChannel(COMPLETED_CHANNEL_ID, "Resultados das conversões", NotificationManager.IMPORTANCE_DEFAULT)
+            )
+        }
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(applicationContext, COMPLETED_CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(applicationContext)
+        }
+        val notification = builder
+            .setContentTitle(title)
+            .setContentText(message)
+            .setStyle(Notification.BigTextStyle().bigText(message))
+            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setContentIntent(openAppPendingIntent())
+            .setAutoCancel(true)
+            .build()
+        manager.notify(TERMINAL_NOTIFICATION_ID, notification)
     }
 
     companion object {
@@ -225,6 +273,8 @@ class VideoConversionWorker(
         const val KEY_MESSAGE = "message"
         const val KEY_DIAGNOSTICS = "diagnostics"
         private const val CHANNEL_ID = "vob_conversion_channel"
+        private const val COMPLETED_CHANNEL_ID = "vob_conversion_results"
         private const val NOTIFICATION_ID = 4107
+        private const val TERMINAL_NOTIFICATION_ID = 4108
     }
 }

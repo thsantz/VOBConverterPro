@@ -6,6 +6,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.app.ActivityManager
 import android.content.Context
+import android.Manifest
+import android.content.pm.PackageManager
 import android.provider.OpenableColumns
 import android.os.Bundle
 import android.os.Build
@@ -70,6 +72,19 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun VobConverterApp() {
     val context = LocalContext.current
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (!granted && Build.VERSION.SDK_INT >= 33) {
+            status = "Notificações bloqueadas pelo Android. A conversão ainda pode continuar em segundo plano, mas o andamento não aparecerá na barra de notificações até você permitir as notificações do VOB Converter Pro nas configurações do aparelho."
+        }
+    }
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
     val scope = rememberCoroutineScope()
     var sources by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var sourceName by remember { mutableStateOf("Nenhum arquivo selecionado") }
