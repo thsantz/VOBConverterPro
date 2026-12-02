@@ -817,8 +817,8 @@ private fun VobConverterApp() {
                                             try {
                                                 val result = withContext(Dispatchers.IO) {
                                                     val startedAt = System.nanoTime()
-                                                    val testWidth = 480
-                                                    val testHeight = 720
+                                                    val testWidth = 720
+                                                    val testHeight = 480
                                                     val frame = ByteArray(testWidth * testHeight * 3)
                                                     for (y in 0 until testHeight) for (x in 0 until testWidth) {
                                                         val index = (y * testWidth + x) * 3
@@ -879,7 +879,7 @@ private fun VobConverterApp() {
                             ) { Text(if (checkingNcnn) "VERIFICANDO..." else "DIAGNÓSTICO DO IMDN_RTC") }
                             Text(ncnnStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                             if (aiUpscale) {
-                                Text("Fator interno do modelo: ${upscaleFactor}. A resolução do arquivo final fica limitada a 1080p.",
+                                Text("Escala neural IMDN_RTC: 2x • saída final selecionada: ${upscaleFactor}. A resolução do arquivo final fica limitada a 1080p.",
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                             }
                         }
