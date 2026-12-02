@@ -583,16 +583,25 @@ object AiVideoUpscaleEngine {
             recordStage("CANCELAMENTO", cancel.message.orEmpty())
             return ConversionResult(false, null, "Upscale por IA cancelado.", diagnostics = diagnosticLog.toString().takeLast(30000))
         } catch (memory: OutOfMemoryError) {
-            // Release the native model as well as Java-side temporary files.
+            // Release native GPU/model resources before collecting Java-side garbage.
+            val nativeError = AiUpscaleNative.lastUpscaleError()
             runCatching { AiUpscaleNative.shutdownUpscale() }
             output.delete()
             cleanup()
+            val runtime = Runtime.getRuntime()
+            val usedHeap = runtime.totalMemory() - runtime.freeMemory()
+            val availableHeap = (runtime.maxMemory() - usedHeap).coerceAtLeast(0L)
+            val activityManager = context.getSystemService(android.app.ActivityManager::class.java)
+            System.gc()
             return ConversionResult(
                 false, null,
                 "Memória insuficiente durante o upscale. A sessão de IA foi encerrada para liberar memória. Reduza a escala, use uma resolução menor ou feche outros aplicativos.",
                 diagnostics = diagnosticLog.appendLine("\n=== OUT OF MEMORY ===")
                     .appendLine("Tipo: " + memory.javaClass.name)
-                    .appendLine("A sessão NCNN/Vulkan foi encerrada; reinicialize o modelo antes de tentar novamente.")
+                    .appendLine("Heap máximo: ${runtime.maxMemory() / (1024 * 1024)} MB • usado antes da coleta: ${usedHeap / (1024 * 1024)} MB • disponível: ${availableHeap / (1024 * 1024)} MB")
+                    .appendLine("Heap class do Android: ${activityManager?.memoryClass ?: -1} MB • large memory class: ${activityManager?.largeMemoryClass ?: -1} MB")
+                    .appendLine("Último estado nativo: " + nativeError.takeLast(2500))
+                    .appendLine("A sessão NCNN/Vulkan foi encerrada e a coleta de memória foi solicitada; reinicialize o modelo antes de tentar novamente.")
                     .toString().takeLast(30000)
             )
         } catch (error: Exception) {
