@@ -123,10 +123,10 @@ object AiVideoUpscaleEngine {
             require(CodecProfiles.isCompatible(normalizedFormat, normalizedVideoCodec, normalizedAudioCodec)) {
                 "$normalizedVideoCodec + $normalizedAudioCodec não é uma combinação recomendada para $normalizedFormat. Escolha MKV para maior compatibilidade."
             }
-            diagnosticLog.appendLine("Motor: Real-ESRGAN / NCNN")
+            diagnosticLog.appendLine("Motor: IMDN_RTC / TensorFlow Lite")
                 .appendLine("Codecs de saída: $normalizedVideoCodec / $normalizedAudioCodec")
                 .appendLine("Tratamento de imagem: ${AiEnhancementProfile.label(normalizedEnhancement)}")
-                .appendLine("Inferência Real-ESRGAN: ${MODEL_INFERENCE_SCALE}x • Saída final: ${scale}x • Bitrate: ${videoBitrateKbps} kbps")
+                .appendLine("Inferência IMDN_RTC: ${MODEL_INFERENCE_SCALE}x • Saída final: ${scale}x • Bitrate: ${videoBitrateKbps} kbps")
                 .appendLine("Prévia: ${previewDurationSeconds}s a partir de ${previewStartSeconds}s")
                 .appendLine("Lote: ${CHUNK_FRAMES} quadros • Limite: ${MAX_OUTPUT_PIXELS} pixels")
             require(uris.isNotEmpty()) { "Selecione pelo menos um arquivo de vídeo." }
@@ -375,7 +375,7 @@ object AiVideoUpscaleEngine {
                             }
                         if (!gpuRecoveryLogged) {
                             val nativeStatus = AiUpscaleRuntime.lastUpscaleError()
-                            val recoveryLine = nativeStatus.lineSequence().firstOrNull { it.startsWith("GPU_RECOVERY:") }
+                            val recoveryLine = nativeStatus.lineSequence().firstOrNull { it.startsWith("TFLITE_RECOVERY:") }
                             if (recoveryLine != null) {
                                 recordStage("RECUPERAÇÃO AUTOMÁTICA DA GPU", "Quadro: ${processedFrames + localIndex + 1} • ${recoveryLine.removePrefix("GPU_RECOVERY:").trim()}")
                                 gpuRecoveryLogged = true

@@ -12,7 +12,7 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
-        // NCNN Vulkan SDK is currently staged and validated for ARM64 only.
+        // TensorFlow Lite GPU delegate is preferred, with CPU fallback.
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     compileOptions {

@@ -2,8 +2,7 @@ package br.com.vobconverterpro
 
 /**
  * Conservative per-frame memory guard for Android AI inference.
- * Accounts for the decoded source Bitmap, Kotlin RGB buffer, native RGB copy,
- * native output, JNI output buffer, output Bitmap and a model/workspace reserve.
+ * Accounts for the decoded source Bitmap, Kotlin RGB buffer, TensorFlow Lite input/output tensors, output RGB buffer, output Bitmap and a model/workspace reserve.
  * This preflight is an estimate, not a guarantee against Vulkan/driver allocations.
  */
 object AiUpscaleLimits {
@@ -15,7 +14,7 @@ object AiUpscaleLimits {
     fun estimatedAdditionalBytes(width: Int, height: Int, scale: Int): Long {
         val sourcePixels = width.toLong() * height.toLong()
         val outputPixels = sourcePixels * scale.toLong() * scale.toLong()
-        // Output memory includes NCNN RGB, JNI/Kotlin RGB buffers and an ARGB_8888 Bitmap.
+        // Output memory includes TensorFlow Lite tensors and Kotlin RGB buffers and an ARGB_8888 Bitmap.
         return sourcePixels * 10L + outputPixels * 14L + MEMORY_RESERVE_BYTES
     }
 

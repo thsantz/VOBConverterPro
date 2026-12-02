@@ -91,7 +91,7 @@ private fun VobConverterApp() {
     var aiEnhancementExpanded by remember { mutableStateOf(false) }
     var vulkanStatus by remember { mutableStateOf("GPU ainda não verificada.") }
     var checkingVulkan by remember { mutableStateOf(false) }
-    var ncnnStatus by remember { mutableStateOf("Runtime NCNN ainda não verificado.") }
+    var ncnnStatus by remember { mutableStateOf("Runtime IMDN_RTC ainda não verificado.") }
     var checkingNcnn by remember { mutableStateOf(false) }
     var loadingAiModel by remember { mutableStateOf(false) }
     var aiModelLoaded by remember { mutableStateOf(false) }
@@ -870,7 +870,7 @@ private fun VobConverterApp() {
                                 onClick = {
                                     checkingNcnn = true
                                     scope.launch {
-                                        ncnnStatus = withContext(Dispatchers.IO) { AiUpscaleRuntime.probeNcnn() }
+                                        ncnnStatus = withContext(Dispatchers.IO) { AiUpscaleRuntime.probeRuntime() }
                                         checkingNcnn = false
                                     }
                                 },
@@ -980,7 +980,7 @@ private fun VobConverterApp() {
                                             result.outputFile?.delete()
                                             if (result.message.contains("sessão de IA foi encerrada", ignoreCase = true)) {
                                                 aiModelLoaded = false
-                                                ncnnStatus = "A sessão NCNN/Vulkan foi encerrada após falta de memória. Carregue o modelo novamente antes de tentar outra prévia."
+                                                ncnnStatus = "A sessão TensorFlow Lite foi encerrada após falta de memória. Carregue o modelo novamente antes de tentar outra prévia."
                                             }
                                             status = "Não foi possível gerar a prévia com IA: " + result.message
                                         }
@@ -1209,7 +1209,7 @@ private fun VobConverterApp() {
                 Card {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("DIAGNÓSTICO DA OPERAÇÃO", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
-                        Text("Gere um relatório depois de uma conversão, prévia ou teste de IA — mesmo quando tudo funcionar. Ele reúne configurações, aparelho, memória, armazenamento, estados do Vulkan/NCNN e logs técnicos disponíveis.", style = MaterialTheme.typography.bodySmall)
+                        Text("Gere um relatório depois de uma conversão, prévia ou teste de IA — mesmo quando tudo funcionar. Ele reúne configurações, aparelho, memória, armazenamento, estado do backend TensorFlow Lite e logs técnicos disponíveis.", style = MaterialTheme.typography.bodySmall)
                         OutlinedButton(
                             onClick = {
                                 val settings = listOf(
@@ -1237,7 +1237,7 @@ private fun VobConverterApp() {
                                     videoInspection.ifBlank { "Não disponível." },
                                     "=== MOTOR DE IA ===",
                                     "Vulkan: $vulkanStatus",
-                                    "NCNN: $ncnnStatus",
+                                    "IMDN_RTC: $ncnnStatus",
                                     "Inferência em andamento: $testingAiInference",
                                     "Modelo em carregamento: $loadingAiModel"
                                 ).joinToString("\n")
