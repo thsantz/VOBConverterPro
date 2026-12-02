@@ -51,15 +51,16 @@ class AiUpscaleLimitsTest {
 
     @Test
     fun dvdFourTimesUsesConservativeOutputBufferEstimate() {
-        val availableHeap = 256L * 1024L * 1024L
-        assertNull(AiUpscaleLimits.validate(720, 480, 4, availableHeap))
+        val enoughHeap = 180L * 1024L * 1024L
+        val insufficientHeap = 176L * 1024L * 1024L
+        assertNull(AiUpscaleLimits.validate(720, 480, 4, enoughHeap))
         org.junit.Assert.assertNotNull(
-            AiUpscaleLimits.validate(720, 480, 4, 192L * 1024L * 1024L)
+            AiUpscaleLimits.validate(720, 480, 4, insufficientHeap)
         )
     }
 
     @Test
-    fun acceptsDvdFourTimesAtSeventyPercentHeapBudgetBoundary() {
+    fun acceptsDvdFourTimesAtEightyPercentHeapBudgetBoundary() {
         val required = AiUpscaleLimits.estimatedAdditionalBytes(720, 480, 4)
         val heapNeeded = (required * 100L + AiUpscaleLimits.AVAILABLE_HEAP_BUDGET_PERCENT - 1L) /
             AiUpscaleLimits.AVAILABLE_HEAP_BUDGET_PERCENT
@@ -69,8 +70,8 @@ class AiUpscaleLimitsTest {
     @Test
     fun keepsRejectingDvdFourTimesWhenHeapIsBelowNewBudget() {
         assertEquals(
-            "Memória disponível insuficiente para este quadro: estimativa de 142 MB, orçamento seguro de 136 MB. Feche outros aplicativos ou reduza a resolução/escala.",
-            AiUpscaleLimits.validate(720, 480, 4, 195L * 1024L * 1024L)
+            "Memória disponível insuficiente para este quadro: estimativa de 142 MB, orçamento seguro de 140 MB. Feche outros aplicativos ou reduza a resolução/escala.",
+            AiUpscaleLimits.validate(720, 480, 4, 176L * 1024L * 1024L)
         )
     }
 
