@@ -6,7 +6,6 @@ plugins {
 android {
     namespace = "br.com.vobconverterpro"
     compileSdk = 35
-    ndkVersion = "30.0.16248370"
     defaultConfig {
         applicationId = "br.com.vobconverterpro"
         minSdk = 26
@@ -24,12 +23,6 @@ android {
         jvmTarget = "17"
     }
     buildFeatures { compose = true }
-    externalNativeBuild {
-        cmake {
-            path = file("src/main/cpp/CMakeLists.txt")
-            version = "3.22.1"
-        }
-    }
 }
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
@@ -41,6 +34,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.work:work-runtime-ktx:2.10.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("org.tensorflow:tensorflow-lite:2.17.0")
+    implementation("org.tensorflow:tensorflow-lite-gpu:2.17.0")
 
     // Community-maintained Android FFmpegKit continuation (LGPL artifact; no GPL x264).
     implementation("dev.ffmpegkit-maintained:ffmpeg-kit-full:8.1.9")

@@ -1,36 +1,12 @@
 package br.com.vobconverterpro
-
 import java.io.File
 import java.security.MessageDigest
-
-/** Immutable lock for the exact Real-ESRGAN NCNN model files used by the app. */
 internal object AiModelIntegrity {
-    const val SOURCE_REVISION = "b8b8b5de432a09da4ef74279243dcdd66c82d484"
-    data class FileSpec(val byteCount: Long, val sha256: String)
-
-    fun spec(modelBase: String, extension: String): FileSpec? = when ("$modelBase.$extension") {
-        "realesrgan-x4plus.param" -> FileSpec(117030L, "c8a066c12541a1ef01ba90fddd90688278bdc11536847699239be29225015bc8")
-        "realesrgan-x4plus.bin" -> FileSpec(33424520L, "713ee713b0353afaa27976f0563a64a5043bd70b9bd8936c2e26e25ebcdbcddf")
-        "realesr-animevideov3-x4.param" -> FileSpec(3077L, "850a248e7c14c27e5bd8cf7265113a9441036a7db63963bb8aa5169d788a435e")
-        "realesr-animevideov3-x4.bin" -> FileSpec(1247368L, "548a36f9c3f4ab8da56cd3b13badf23968bee207b396dad14d04b830e5f2ab2d")
-        else -> null
-    }
-
-    fun sha256(file: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().buffered().use { input ->
-            val buffer = ByteArray(64 * 1024)
-            while (true) {
-                val count = input.read(buffer)
-                if (count < 0) break
-                digest.update(buffer, 0, count)
-            }
-        }
-        return digest.digest().joinToString("") { "%02x".format(it) }
-    }
-
-    fun matches(file: File, spec: FileSpec): Boolean {
-        if (!file.isFile || file.length() != spec.byteCount) return false
-        return runCatching { sha256(file).equals(spec.sha256, ignoreCase = true) }.getOrDefault(false)
-    }
+ const val SOURCE_REVISION="8f158e6a5ac9db6e5857d9159fd4a6c4214da574"
+ const val MODEL_BYTES=104_488L
+ const val MODEL_GIT_BLOB_SHA1="3d62e53abf8ea419eaff2166e591c38db7653fcc"
+ const val MODEL_URL="https://raw.githubusercontent.com/Zheng222/IMDN/$SOURCE_REVISION/TF_model/imdn_rtc_time.tflite"
+ fun gitBlobSha1(file:File):String{val d=MessageDigest.getInstance("SHA-1");d.update("blob ${file.length()}\u0000".toByteArray(Charsets.UTF_8));file.inputStream().buffered().use{input->val b=ByteArray(16384);while(true){val n=input.read(b);if(n<0)break;d.update(b,0,n)}};return d.digest().joinToString(""){"%02x".format(it)}}
+ fun matches(file:File)=file.isFile&&file.length()==MODEL_BYTES&&runCatching{gitBlobSha1(file).equals(MODEL_GIT_BLOB_SHA1,true)}.getOrDefault(false)
 }
+internal fun modelDownloadProgressFraction(received:Long,contentLength:Long,expectedBytes:Long):Float{val total=if(contentLength>0)contentLength else expectedBytes;return if(total<=0)0f else(received.toFloat()/total).coerceIn(0f,1f)}

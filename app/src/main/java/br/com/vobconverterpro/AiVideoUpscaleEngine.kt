@@ -12,7 +12,7 @@ import java.util.Locale
 import kotlinx.coroutines.CancellationException
 
 /**
- * Experimental Real-ESRGAN pipeline. Frames are extracted, enhanced and encoded
+ * IMDN_RTC pipeline. Frames are extracted, enhanced and encoded
  * in short batches so temporary PNG storage stays bounded on Android devices.
  */
 object AiVideoUpscaleEngine {
@@ -20,7 +20,7 @@ object AiVideoUpscaleEngine {
     private const val CHUNK_FRAMES = 12
     private const val MIN_FREE_BYTES = 256L * 1024L * 1024L
     private const val MAX_OUTPUT_PIXELS = AiUpscaleLimits.MAX_OUTPUT_PIXELS
-    private const val MODEL_INFERENCE_SCALE = AiUpscaleNative.MODEL_INFERENCE_SCALE
+    private const val MODEL_INFERENCE_SCALE = AiUpscaleRuntime.MODEL_INFERENCE_SCALE
     @Volatile private var cancelled = false
 
     fun cancel() {
@@ -49,7 +49,7 @@ object AiVideoUpscaleEngine {
                 rgb[offset + 2] = (color and 255).toByte()
             }
         }
-        return AiUpscaleNative.upscaleRgbFrame(rgb, width, height)
+        return AiUpscaleRuntime.upscaleRgbFrame(rgb, width, height)
     }
 
     suspend fun convert(
@@ -368,13 +368,13 @@ object AiVideoUpscaleEngine {
                         // unreachable before allocating the much larger output Bitmap.
                         val result = upscaleBitmapRgb(bitmap, width, height)
                             ?: run {
-                                val nativeError = AiUpscaleNative.lastUpscaleError()
+                                val nativeError = AiUpscaleRuntime.lastUpscaleError()
                                 recordStage("ERRO DE INFERÊNCIA", "Quadro: ${processedFrames + localIndex + 1} • Dimensão: ${width}x$height • Inferência: ${MODEL_INFERENCE_SCALE}x • Saída final: ${scale}x\n$nativeError")
                                 error("Inferência IA falhou no quadro " + (processedFrames + localIndex + 1) +
                                     ": " + nativeError)
                             }
                         if (!gpuRecoveryLogged) {
-                            val nativeStatus = AiUpscaleNative.lastUpscaleError()
+                            val nativeStatus = AiUpscaleRuntime.lastUpscaleError()
                             val recoveryLine = nativeStatus.lineSequence().firstOrNull { it.startsWith("GPU_RECOVERY:") }
                             if (recoveryLine != null) {
                                 recordStage("RECUPERAÇÃO AUTOMÁTICA DA GPU", "Quadro: ${processedFrames + localIndex + 1} • ${recoveryLine.removePrefix("GPU_RECOVERY:").trim()}")
@@ -573,7 +573,7 @@ object AiVideoUpscaleEngine {
                 true, output,
                 if (previewDurationSeconds in 1..300)
                     "Prévia IA de até $previewDurationSeconds segundos concluída: $processedFrames quadros em ${scale}x."
-                else "Upscale Real-ESRGAN concluído: $processedFrames quadros em ${scale}x; encoder $encoder; áudio $normalizedAudioCodec incluído.",
+                else "Upscale IMDN_RTC concluído: $processedFrames quadros em ${scale}x; encoder $encoder; áudio $normalizedAudioCodec incluído.",
                 "FPS: $fps • Quadros: $processedFrames • Lotes: $segmentIndex • Encoder: $encoder • Áudio: $normalizedAudioCodec • Escala: ${scale}x",
                 diagnosticLog.toString().takeLast(30000)
             )
@@ -584,8 +584,8 @@ object AiVideoUpscaleEngine {
             return ConversionResult(false, null, "Upscale por IA cancelado.", diagnostics = diagnosticLog.toString().takeLast(30000))
         } catch (memory: OutOfMemoryError) {
             // Release native GPU/model resources before collecting Java-side garbage.
-            val nativeError = AiUpscaleNative.lastUpscaleError()
-            runCatching { AiUpscaleNative.shutdownUpscale() }
+            val nativeError = AiUpscaleRuntime.lastUpscaleError()
+            runCatching { AiUpscaleRuntime.shutdownUpscale() }
             output.delete()
             cleanup()
             val runtime = Runtime.getRuntime()
@@ -600,8 +600,8 @@ object AiVideoUpscaleEngine {
                     .appendLine("Tipo: " + memory.javaClass.name)
                     .appendLine("Heap máximo: ${runtime.maxMemory() / (1024 * 1024)} MB • usado antes da coleta: ${usedHeap / (1024 * 1024)} MB • disponível: ${availableHeap / (1024 * 1024)} MB")
                     .appendLine("Heap class do Android: ${activityManager?.memoryClass ?: -1} MB • large memory class: ${activityManager?.largeMemoryClass ?: -1} MB")
-                    .appendLine("Último estado nativo: " + nativeError.takeLast(2500))
-                    .appendLine("A sessão NCNN/Vulkan foi encerrada e a coleta de memória foi solicitada; reinicialize o modelo antes de tentar novamente.")
+                    .appendLine("Último estado do runtime: " + nativeError.takeLast(2500))
+                    .appendLine("A sessão TensorFlow Lite foi encerrada e a coleta de memória foi solicitada; reinicialize o modelo antes de tentar novamente.")
                     .toString().takeLast(30000)
             )
         } catch (error: Exception) {

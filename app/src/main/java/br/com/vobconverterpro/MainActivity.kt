@@ -86,9 +86,8 @@ private fun VobConverterApp() {
     var simpleCleanup by remember { mutableStateOf(false) }
     var simpleCleanupLevel by remember { mutableStateOf(SimpleVideoCleanup.BALANCED) }
     var simpleCleanupLevelExpanded by remember { mutableStateOf(false) }
-    var upscaleFactor by remember { mutableStateOf("4x") }
-    var aiModelProfile by remember { mutableStateOf("GENERAL") }
-    var aiEnhancementProfile by remember { mutableStateOf("BALANCED") }
+    var upscaleFactor by remember { mutableStateOf("2x") }
+        var aiEnhancementProfile by remember { mutableStateOf("BALANCED") }
     var aiEnhancementExpanded by remember { mutableStateOf(false) }
     var vulkanStatus by remember { mutableStateOf("GPU ainda não verificada.") }
     var checkingVulkan by remember { mutableStateOf(false) }
@@ -715,41 +714,8 @@ private fun VobConverterApp() {
                     Card {
                         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("RECURSOS DE IA", style = MaterialTheme.typography.labelLarge)
-                            Text("A IA permanece desligada até você ativar o interruptor abaixo. Os botões de download, teste e diagnóstico só ficam disponíveis depois dessa ativação.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                            Text("PERFIL DE RESTAURAÇÃO IA", style = MaterialTheme.typography.labelLarge)
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                RadioButton(selected = aiModelProfile == "GENERAL", onClick = { aiModelProfile = "GENERAL" }, enabled = aiUpscale && !loadingAiModel && !aiModelLoaded)
-                                Column(Modifier.weight(1f)) {
-                                    Text("Filmes e cenas reais")
-                                    Text("Real-ESRGAN x4plus", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                                }
-                            }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                RadioButton(selected = aiModelProfile == "ANIME", onClick = { aiModelProfile = "ANIME" }, enabled = aiUpscale && !loadingAiModel && !aiModelLoaded)
-                                Column(Modifier.weight(1f)) {
-                                    Text("Animação e desenhos")
-                                    Text("Real-ESRGAN AnimeVideo-v3", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                                }
-                            }
-                            Text("TRATAMENTO DA IMAGEM", style = MaterialTheme.typography.labelLarge)
-                            ExposedDropdownMenuBox(expanded = aiEnhancementExpanded, onExpandedChange = { if (aiUpscale) aiEnhancementExpanded = it }) {
-                                OutlinedTextField(
-                                    value = AiEnhancementProfile.label(aiEnhancementProfile), onValueChange = {}, readOnly = true,
-                                    label = { Text("Perfil de melhoria") },
-                                    supportingText = { Text(AiEnhancementProfile.description(aiEnhancementProfile)) },
-                                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(aiEnhancementExpanded) },
-                                    modifier = Modifier.menuAnchor().fillMaxWidth(),
-                                    enabled = aiUpscale
-                                )
-                                ExposedDropdownMenu(expanded = aiEnhancementExpanded, onDismissRequest = { aiEnhancementExpanded = false }) {
-                                    listOf("BALANCED", "DENOISE", "DETAIL").forEach { profile ->
-                                        DropdownMenuItem(text = { Text(AiEnhancementProfile.label(profile)) }, onClick = {
-                                            aiEnhancementProfile = profile; aiEnhancementExpanded = false
-                                        })
-                                    }
-                                }
-                            }
-                            Text("FATOR DE AMPLIAÇÃO", style = MaterialTheme.typography.labelLarge)
+                            Text("Modelo único: IMDN_RTC • TensorFlow Lite • ampliação neural real em 2x.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                            Text("FATOR DE AMPLIAÇÃO FINAL", style = MaterialTheme.typography.labelLarge)
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 listOf("2x", "3x", "4x").forEach { factor ->
                                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
@@ -758,29 +724,12 @@ private fun VobConverterApp() {
                                     }
                                 }
                             }
-                            Text(
-                                if (aiModelProfile == "ANIME")
-                                    "AnimeVideo-v3 é otimizado para animação e restaura em 4x. Você escolhe a saída final 2x, 3x ou 4x; 2x/3x usam redução Lanczos."
-                                else
-                                    "Real-ESRGAN para filmes e cenas reais restaura em 4x. Escolha a saída final 2x, 3x ou 4x; 2x/3x usam redução Lanczos. A saída continua limitada a 1080p.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.secondary
-                            )
-                            Text(
-                                "Limite temporário da saída IA: até 1920×1080 (16:9) ou 1440×1080 (4:3). Presets de 720p também são aceitos; resoluções maiores serão reduzidas automaticamente, sem esticar a imagem.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(if (aiModelProfile == "ANIME") "Real-ESRGAN AnimeVideo-v3" else "Real-ESRGAN x4plus", style = MaterialTheme.typography.titleSmall)
-                                    Text(
-                                        if (aiModelProfile == "ANIME")
-                                            "Modelo compacto especializado em animação. O download e a instalação são automáticos."
-                                        else
-                                            "Modelo recomendado para filmes, pessoas e cenas reais. O aplicativo baixa, instala e prepara tudo automaticamente; você não precisa procurar arquivos .param ou .bin.",
-                                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                                }
+                            Text("IMDN_RTC faz super-resolução neural em 2x. Se escolher 3x ou 4x, o restante será redimensionamento convencional. Para o resultado mais fiel ao modelo, use 2x.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                            Text("O modelo é leve (cerca de 102 KB), baixado automaticamente e validado antes de carregar. O app tenta a GPU TensorFlow Lite e usa CPU se necessário.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("IMDN_RTC • modelo único", style = MaterialTheme.typography.titleSmall)
+                                Text("Checkpoint oficial TensorFlow Lite. Não há seleção de modelos ou perfis.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                            }
                                 Switch(
                                     checked = aiUpscale,
                                     enabled = !loadingAiModel && !testingAiInference && !converting,
@@ -789,8 +738,8 @@ private fun VobConverterApp() {
                                         if (enabled) simpleCleanup = false
                                         if (!enabled && aiModelLoaded) {
                                             aiModelLoaded = false
-                                            scope.launch(Dispatchers.IO) { AiUpscaleNative.shutdownUpscale() }
-                                            ncnnStatus = "Sessão de IA encerrada para liberar memória."
+                                            scope.launch(Dispatchers.IO) { AiUpscaleRuntime.shutdownUpscale() }
+                                            ncnnStatus = "Sessão IMDN_RTC encerrada para liberar memória."
                                         }
                                     }
                                 )
@@ -799,7 +748,7 @@ private fun VobConverterApp() {
                                 onClick = {
                                     checkingVulkan = true
                                     scope.launch {
-                                        vulkanStatus = withContext(Dispatchers.IO) { AiUpscaleNative.probeVulkan() }
+                                        vulkanStatus = withContext(Dispatchers.IO) { AiUpscaleRuntime.probeVulkan() }
                                         checkingVulkan = false
                                     }
                                 },
@@ -813,76 +762,32 @@ private fun VobConverterApp() {
                                 onClick = {
                                     loadingAiModel = true
                                     aiModelLoaded = false
-                                    ncnnStatus = "Baixando o modelo oficial Real-ESRGAN..."
+                                    ncnnStatus = "Baixando o modelo IMDN_RTC..."
                                     modelDownloadProgress = 0f
                                     modelDownloadStage = "Iniciando download..."
-                                    val selectedProfile = aiModelProfile
-                                    val selectedScale = upscaleFactor.removeSuffix("x").toIntOrNull() ?: 4
                                     scope.launch {
                                         val result = withContext(Dispatchers.IO) {
                                             runCatching {
-                                                val files = if (selectedProfile == "ANIME") {
-                                                    AiModelManager.installAnimeVideoModel(
-                                                        context,
-                                                        onStage = { stage -> scope.launch { modelDownloadStage = stage; ncnnStatus = stage } },
-                                                        onProgress = { downloaded, total ->
-                                                            val progress = if (total > 0L) downloaded.toFloat() / total.toFloat() else 0f
-                                                            scope.launch { modelDownloadProgress = progress.coerceIn(0f, 1f) }
-                                                        }
-                                                    )
-                                                } else {
-                                                    AiModelManager.installGeneralModel(
-                                                        context,
-                                                        onStage = { stage -> scope.launch { modelDownloadStage = stage; ncnnStatus = stage } },
-                                                        onProgress = { downloaded, total ->
-                                                            val progress = if (total > 0L) downloaded.toFloat() / total.toFloat() else 0f
-                                                            scope.launch { modelDownloadProgress = progress.coerceIn(0f, 1f) }
-                                                        }
-                                                    )
-                                                }
-                                                val memoryClassMb = context.getSystemService(android.app.ActivityManager::class.java)?.memoryClass ?: 256
-                                                val tileSize = AiTileSize.recommend(memoryClassMb)
-                                                val loadMessage = AiUpscaleNative.initializeModel(
-                                                    files.param.absolutePath, files.weights.absolutePath, tileSize, AiUpscaleNative.MODEL_INFERENCE_SCALE
-                                                ) + "\nTile automático: ${tileSize}px • heap class: ${memoryClassMb}MB"
-                                                files to loadMessage
+                                                val model = AiModelManager.installImdnRtcModel(
+                                                    context,
+                                                    onStage = { stage -> scope.launch { modelDownloadStage = stage; ncnnStatus = stage } },
+                                                    onProgress = { downloaded, total ->
+                                                        val fraction = if (total > 0L) downloaded.toFloat() / total else 0f
+                                                        scope.launch { modelDownloadProgress = fraction.coerceIn(0f, 1f) }
+                                                    }
+                                                )
+                                                model to AiUpscaleRuntime.initializeModel(model.absolutePath)
                                             }
                                         }
-                                        result.onSuccess { (files, message) ->
-                                            modelDownloadStage = "Carregando modelo no motor NCNN..."
+                                        result.onSuccess { (model, message) ->
+                                            modelDownloadStage = "Inicializando TensorFlow Lite..."
                                             ncnnStatus = message
-                                            aiModelLoaded = message.contains("carregado com sucesso", ignoreCase = true)
-                                            if (aiModelLoaded) {
-                                                ncnnStatus += "\nModelo instalado: ${files.param.name} • inferência 4x; saída final ${upscaleFactor}"
-                                                lastOperationTechnicalLogs = "MODELO IA — INSTALAÇÃO CONCLUÍDA\n" +
-                                                    "Arquivo: ${files.param.name}\nPeso: ${files.weights.length()} bytes\n" +
-                                                    "Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\n" +
-                                                    "ABI: ${Build.SUPPORTED_ABIS.joinToString()}"
-                                            }
+                                            aiModelLoaded = message.contains("IMDN_RTC pronto", ignoreCase = true)
+                                            if (aiModelLoaded) lastOperationTechnicalLogs =
+                                                "IMDN_RTC INSTALADO\nArquivo: ${model.name}\nTamanho: ${model.length()} bytes\nBackend: ${AiUpscaleRuntime.backendName()}\nAndroid: ${Build.VERSION.RELEASE} API ${Build.VERSION.SDK_INT}\nAparelho: ${Build.MANUFACTURER} ${Build.MODEL}"
                                         }.onFailure { error ->
-                                            val causeChain = generateSequence(error as Throwable?) { it.cause }
-                                                .take(8).joinToString("\n") { cause ->
-                                                    "${cause.javaClass.name}: ${cause.localizedMessage ?: "(sem mensagem)"}"
-                                                }
-                                            ncnnStatus = "Não foi possível instalar/carregar o modelo: " +
-                                                (error.localizedMessage ?: error.javaClass.simpleName) +
-                                                "\nAbra DIAGNÓSTICO para copiar os detalhes técnicos."
-                                            lastOperationTechnicalLogs = buildString {
-                                                appendLine("=== FALHA NO DOWNLOAD / INICIALIZAÇÃO DO MODELO IA ===")
-                                                appendLine("Modelo: " + if (selectedProfile == "ANIME") "AnimeVideo-v3" else "Real-ESRGAN x4plus")
-                                                appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
-                                                appendLine("Fabricante/modelo: ${Build.MANUFACTURER} ${Build.MODEL}")
-                                                appendLine("ABIs: ${Build.SUPPORTED_ABIS.joinToString()}")
-                                                appendLine("Etapa em que falhou: $modelDownloadStage")
-                                                appendLine("Progresso reportado: ${(modelDownloadProgress * 100).toInt()}%")
-                                                appendLine("Revisão dos modelos: ${AiModelIntegrity.SOURCE_REVISION}")
-                                                appendLine("Vulkan: $vulkanStatus")
-                                                appendLine("NCNN: ${AiUpscaleNative.probeNcnn()}")
-                                                appendLine("Cadeia de erros:")
-                                                appendLine(causeChain)
-                                                appendLine("Stack trace:")
-                                                appendLine(error.stackTraceToString().takeLast(12000))
-                                            }
+                                            ncnnStatus = "Falha ao instalar IMDN_RTC: ${error.localizedMessage ?: error.javaClass.simpleName}"
+                                            lastOperationTechnicalLogs = "FALHA IMDN_RTC\nEtapa: $modelDownloadStage\nProgresso: ${(modelDownloadProgress * 100).toInt()}%\nGPU: ${AiUpscaleRuntime.probeVulkan()}\n${error.stackTraceToString().takeLast(10000)}"
                                         }
                                         loadingAiModel = false
                                     }
@@ -912,19 +817,21 @@ private fun VobConverterApp() {
                                             try {
                                                 val result = withContext(Dispatchers.IO) {
                                                     val startedAt = System.nanoTime()
-                                                    val testSide = 128
-                                                    val frame = ByteArray(testSide * testSide * 3)
-                                                    for (y in 0 until testSide) for (x in 0 until testSide) {
-                                                        val index = (y * testSide + x) * 3
-                                                        frame[index] = (x * 2).toByte()
-                                                        frame[index + 1] = (y * 2).toByte()
+                                                    val testWidth = 480
+                                                    val testHeight = 720
+                                                    val frame = ByteArray(testWidth * testHeight * 3)
+                                                    for (y in 0 until testHeight) for (x in 0 until testWidth) {
+                                                        val index = (y * testWidth + x) * 3
+                                                        frame[index] = (x * 255 / testWidth).toByte()
+                                                        frame[index + 1] = (y * 255 / testHeight).toByte()
                                                         frame[index + 2] = ((x * 3 + y * 5) and 255).toByte()
                                                     }
-                                                    val output = AiUpscaleNative.upscaleRgbFrame(frame, testSide, testSide)
+                                                    val output = AiUpscaleRuntime.upscaleRgbFrame(frame, testWidth, testHeight)
                                                     val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
-                                                    val scale = AiUpscaleNative.currentScale()
-                                                    val expectedSide = testSide * scale
-                                                    if (output?.size == expectedSide * expectedSide * 3) {
+                                                    val scale = AiUpscaleRuntime.currentScale()
+                                                    val expectedWidth = testWidth * scale
+                                                    val expectedHeight = testHeight * scale
+                                                    if (output?.size == expectedWidth * expectedHeight * 3) {
                                                         var minValue = 255
                                                         var maxValue = 0
                                                         var nonZeroSamples = 0
@@ -935,12 +842,12 @@ private fun VobConverterApp() {
                                                             if (value != 0) nonZeroSamples++
                                                         }
                                                         if (maxValue - minValue >= 8 && nonZeroSamples > 8) {
-                                                            "IA aprovada: quadro sintético ${testSide}×${testSide} → ${expectedSide}×${expectedSide} (${scale}x) em ${elapsedMs} ms; variação RGB confirmada. Tempo de um quadro de teste, não é FPS de vídeo."
+                                                            "IA aprovada: quadro ${testWidth}×${testHeight} → ${expectedWidth}×${expectedHeight} (${scale}x) em ${elapsedMs} ms; variação RGB confirmada. Tempo de um quadro de teste, não é FPS de vídeo."
                                                         } else {
                                                             "A inferência devolveu as dimensões corretas, mas a saída parece vazia ou uniforme. Verifique o driver Vulkan e os pesos do modelo."
                                                         }
                                                     } else {
-                                                        "Inferência não concluída: " + AiUpscaleNative.lastUpscaleError() +
+                                                        "Inferência não concluída: " + AiUpscaleRuntime.lastUpscaleError() +
                                                             " • Tempo: ${elapsedMs} ms"
                                                     }
                                                 }
@@ -963,13 +870,13 @@ private fun VobConverterApp() {
                                 onClick = {
                                     checkingNcnn = true
                                     scope.launch {
-                                        ncnnStatus = withContext(Dispatchers.IO) { AiUpscaleNative.probeNcnn() }
+                                        ncnnStatus = withContext(Dispatchers.IO) { AiUpscaleRuntime.probeNcnn() }
                                         checkingNcnn = false
                                     }
                                 },
                                 enabled = aiUpscale && !checkingNcnn && !converting,
                                 modifier = Modifier.fillMaxWidth()
-                            ) { Text(if (checkingNcnn) "VERIFICANDO NCNN..." else "DIAGNÓSTICO DO MOTOR DE IA") }
+                            ) { Text(if (checkingNcnn) "VERIFICANDO..." else "DIAGNÓSTICO DO IMDN_RTC") }
                             Text(ncnnStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                             if (aiUpscale) {
                                 Text("Fator interno do modelo: ${upscaleFactor}. A resolução do arquivo final fica limitada a 1080p.",
@@ -1016,8 +923,8 @@ private fun VobConverterApp() {
                                         totalMs = 1L
                                         progressFps = 0.0
                                         val startSecond = (previewStartInput.toIntOrNull() ?: 0).coerceIn(0, 86400)
-                                        val scale = upscaleFactor.removeSuffix("x").toIntOrNull() ?: 4
-                                        status = "Preparando prévia de 15 segundos com Real-ESRGAN..."
+                                        val scale = upscaleFactor.removeSuffix("x").toIntOrNull() ?: 2
+                                        status = "Preparando prévia de 15 segundos com IMDN_RTC..."
                                         val result = try {
                                             withContext(Dispatchers.IO) {
                                                                                         AiVideoUpscaleEngine.convert(
@@ -1310,7 +1217,7 @@ private fun VobConverterApp() {
                                     "Bitrate de vídeo: ${if (bitrate == "custom") customBitrate else bitrate} kbps • Controle: $rateControl",
                                     "Bitrate de áudio: $audioBitrate kbps",
                                     "Faixa de áudio: ${selectedAudioIndex ?: "automática"}",
-                                    "Perfil IA: ${if (aiModelProfile == "GENERAL") "Geral" else "Anime"} • Escala: $upscaleFactor • IA ativada: $aiUpscale",
+                                    "Modelo IA: IMDN_RTC • Escala: $upscaleFactor • IA ativada: $aiUpscale",
                                     "Limpeza simples sem IA: $simpleCleanup • intensidade: ${SimpleVideoCleanup.label(simpleCleanupLevel)}",
                                     "Modelo IA carregado: $aiModelLoaded",
                                     "FPS / entrelaçamento: ${fpsMode.name}",
