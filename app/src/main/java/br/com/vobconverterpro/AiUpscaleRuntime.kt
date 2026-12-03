@@ -151,19 +151,27 @@ object AiUpscaleRuntime {
 
             // Precompute coordinate transforms once per frame instead of doing
             // divisions and bounds checks for every individual RGB channel.
-            val sourceXByTensorX = IntArray(IW) { x ->
-                ((x + 0.5 - left) / fit).toInt()
+            val sourceXByTensorY = IntArray(IH) { y ->
+                ((y + 0.5 - top) / fit).toInt()
             }
-            val sourceYByTensorY = IntArray(IH) { y ->
-                (height - 1 - (y + 0.5 - top) / fit).toInt()
+            val sourceYByTensorX = IntArray(IW) { x ->
+                (height - 1 - (x + 0.5 - left) / fit).toInt()
+            }
+            val sourceXValidByTensorY = BooleanArray(IH) { y ->
+                val coordinate = (y + 0.5 - top) / fit
+                coordinate >= 0.0 && coordinate < width
+            }
+            val sourceYValidByTensorX = BooleanArray(IW) { x ->
+                val coordinate = (x + 0.5 - left) / fit
+                coordinate >= 0.0 && coordinate < height
             }
             val preparationStarted = System.nanoTime()
             for (y in 0 until IH) {
-                val sy = sourceYByTensorY[y]
-                val rowValid = sy in 0 until height
+                val sx = sourceXByTensorY[y]
+                val rowValid = sourceXValidByTensorY[y]
                 for (x in 0 until IW) {
-                    val sx = sourceXByTensorX[x]
-                    if (rowValid && sx in 0 until width) {
+                    val sy = sourceYByTensorX[x]
+                    if (rowValid && sourceYValidByTensorX[x]) {
                         val pixel = (sy * width + sx) * C
                         input.put((rgb[pixel].toInt() and 255) / 255f)
                         input.put((rgb[pixel + 1].toInt() and 255) / 255f)
