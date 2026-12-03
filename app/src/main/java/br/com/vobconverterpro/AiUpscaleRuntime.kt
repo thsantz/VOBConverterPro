@@ -46,12 +46,13 @@ object AiUpscaleRuntime {
             val delegate = GpuDelegate()
             var candidate: Interpreter? = null
             try {
-                candidate = Interpreter(mapped, Interpreter.Options().addDelegate(delegate).setNumThreads(4))
-                validate(candidate)
+                val createdInterpreter = Interpreter(mapped, Interpreter.Options().addDelegate(delegate).setNumThreads(4))
+                candidate = createdInterpreter
+                validate(createdInterpreter)
                 val input = allocateTensor(IH * IW * C)
                 val output = allocateTensor(OH * OW * C)
                 gpu = delegate
-                interpreter = candidate
+                interpreter = createdInterpreter
                 inputBuffer = input
                 outputBuffer = output
                 backend = "GPU delegate"
