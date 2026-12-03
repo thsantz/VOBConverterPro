@@ -325,7 +325,8 @@ object AiVideoUpscaleEngine {
                 val rawOutput = File(enhanced, "frames.rgb24").apply { delete() }
                 var rawFrameWidth = 0
                 var rawFrameHeight = 0
-                frames.forEachIndexed { localIndex, frame ->
+                rawOutput.outputStream().buffered(1024 * 1024).use { rawStream ->
+                    frames.forEachIndexed { localIndex, frame ->
                     checkCancelled()
                     // Inspect PNG dimensions without allocating its full Bitmap. The memory
                     // guard must run before decodeFile(), otherwise a large frame can OOM
@@ -413,7 +414,7 @@ object AiVideoUpscaleEngine {
                         }
                         // Write raw RGB bytes directly. This avoids creating an ARGB Bitmap
                         // and PNG-compressing every AI frame before FFmpeg encodes the video.
-                        rawOutput.appendBytes(result)
+                        rawStream.write(result)
                     } finally {
                         bitmap.recycle()
                     }
@@ -431,7 +432,9 @@ object AiVideoUpscaleEngine {
                         completedFrames * 1000.0 / elapsedMs
                     }
                     onProgress(completedFrames, estimatedFrames, effectiveFps)
+                    }
                 }
+
 
                 val segment = File(segments, "segment_%06d.mkv".format(Locale.US, segmentIndex))
                 // Try alternatives only while encoding the first real batch. Once
