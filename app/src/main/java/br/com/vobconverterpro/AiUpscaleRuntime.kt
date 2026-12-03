@@ -6,6 +6,7 @@ import org.tensorflow.lite.gpu.GpuDelegate
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.FloatBuffer
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -27,10 +28,13 @@ object AiUpscaleRuntime {
     @Volatile private var backend = "não inicializado"
     @Volatile private var errorText = "IMDN_RTC ainda não carregado."
     @Volatile private var lastInferenceMs = 0L
+    @Volatile private var lastPreparationMs = 0L
+    @Volatile private var lastOutputMs = 0L
+    @Volatile private var lastTotalMs = 0L
 
-    // Allocate once per model session, then clear/reuse for every frame.
-    private var inputBuffer: ByteBuffer? = null
-    private var outputBuffer: ByteBuffer? = null
+    // Direct FloatBuffers are allocated once and reused for every frame.
+    private var inputBuffer: FloatBuffer? = null
+    private var outputBuffer: FloatBuffer? = null
     private val lock = Any()
 
     fun initializeModel(path: String): String = synchronized(lock) {
@@ -85,8 +89,10 @@ object AiUpscaleRuntime {
         }
     }
 
-    private fun allocateTensor(elements: Int): ByteBuffer =
-        ByteBuffer.allocateDirect(elements * FLOAT_BYTES).order(ByteOrder.nativeOrder())
+    private fun allocateTensor(elements: Int): FloatBuffer =
+        ByteBuffer.allocateDirect(elements * FLOAT_BYTES)
+            .order(ByteOrder.nativeOrder())
+            .asFloatBuffer()
 
     private fun validate(candidate: Interpreter) {
         require(candidate.getInputTensor(0).shape().contentEquals(intArrayOf(1, IH, IW, C))) {
@@ -116,7 +122,7 @@ object AiUpscaleRuntime {
     }
 
     fun probeRuntime() =
-        "Modelo IMDN_RTC • TensorFlow Lite • backend: $backend • escala neural: 2x • última inferência: ${lastInferenceMs} ms."
+        "Modelo IMDN_RTC • TensorFlow Lite • backend: $backend • escala neural: 2x • último quadro: total ${lastTotalMs} ms (preparo ${lastPreparationMs} ms, IA ${lastInferenceMs} ms, saída ${lastOutputMs} ms)."
 
     fun backendName() = backend
     fun currentScale() = MODEL_INFERENCE_SCALE
@@ -133,6 +139,7 @@ object AiUpscaleRuntime {
         }
 
         try {
+            val totalStarted = System.nanoTime()
             val input = inputBuffer ?: error("Buffer de entrada IMDN_RTC não inicializado.")
             val output = outputBuffer ?: error("Buffer de saída IMDN_RTC não inicializado.")
             input.clear()
@@ -142,49 +149,65 @@ object AiUpscaleRuntime {
             val left = (IW - height * fit) / 2.0
             val top = (IH - width * fit) / 2.0
 
+            // Precompute coordinate transforms once per frame instead of doing
+            // divisions and bounds checks for every individual RGB channel.
+            val sourceXByTensorX = IntArray(IW) { x ->
+                ((x + 0.5 - left) / fit).toInt()
+            }
+            val sourceYByTensorY = IntArray(IH) { y ->
+                (height - 1 - (y + 0.5 - top) / fit).toInt()
+            }
+            val preparationStarted = System.nanoTime()
             for (y in 0 until IH) {
+                val sy = sourceYByTensorY[y]
+                val rowValid = sy in 0 until height
                 for (x in 0 until IW) {
-                    val rx = (x + 0.5 - left) / fit
-                    val ry = (y + 0.5 - top) / fit
-                    if (rx >= 0 && rx < height && ry >= 0 && ry < width) {
-                        val sx = ry.toInt().coerceIn(0, width - 1)
-                        val sy = (height - 1 - rx).toInt().coerceIn(0, height - 1)
+                    val sx = sourceXByTensorX[x]
+                    if (rowValid && sx in 0 until width) {
                         val pixel = (sy * width + sx) * C
-                        input.putFloat((rgb[pixel].toInt() and 255) / 255f)
-                        input.putFloat((rgb[pixel + 1].toInt() and 255) / 255f)
-                        input.putFloat((rgb[pixel + 2].toInt() and 255) / 255f)
+                        input.put((rgb[pixel].toInt() and 255) / 255f)
+                        input.put((rgb[pixel + 1].toInt() and 255) / 255f)
+                        input.put((rgb[pixel + 2].toInt() and 255) / 255f)
                     } else {
-                        input.putFloat(0f)
-                        input.putFloat(0f)
-                        input.putFloat(0f)
+                        input.put(0f)
+                        input.put(0f)
+                        input.put(0f)
                     }
                 }
             }
-
             input.rewind()
             output.rewind()
-            val started = System.nanoTime()
+            lastPreparationMs = (System.nanoTime() - preparationStarted) / 1_000_000L
+
+            val inferenceStarted = System.nanoTime()
             activeInterpreter.run(input, output)
-            lastInferenceMs = (System.nanoTime() - started) / 1_000_000L
+            lastInferenceMs = (System.nanoTime() - inferenceStarted) / 1_000_000L
 
             val outputWidth = width * MODEL_INFERENCE_SCALE
             val outputHeight = height * MODEL_INFERENCE_SCALE
             val result = ByteArray(outputWidth * outputHeight * C)
-            for (y in 0 until outputHeight) {
+            val modelXByOutputY = IntArray(outputHeight) { y ->
                 val oy = (y + 0.5) / MODEL_INFERENCE_SCALE
-                val mx = ((left + (height - oy) * fit) * 2).toInt().coerceIn(0, OW - 1)
+                ((left + (height - oy) * fit) * 2).toInt().coerceIn(0, OW - 1)
+            }
+            val modelYByOutputX = IntArray(outputWidth) { x ->
+                val ox = (x + 0.5) / MODEL_INFERENCE_SCALE
+                ((top + ox * fit) * 2).toInt().coerceIn(0, OH - 1)
+            }
+            val outputStarted = System.nanoTime()
+            for (y in 0 until outputHeight) {
+                val modelRow = modelXByOutputY[y]
                 for (x in 0 until outputWidth) {
-                    val ox = (x + 0.5) / MODEL_INFERENCE_SCALE
-                    val my = ((top + ox * fit) * 2).toInt().coerceIn(0, OH - 1)
+                    val modelColumn = modelYByOutputX[x]
+                    val source = (modelColumn * OW + modelRow) * C
                     val destination = (y * outputWidth + x) * C
-                    val source = (my * OW + mx) * C * FLOAT_BYTES
-                    for (channel in 0 until C) {
-                        result[destination + channel] =
-                            (output.getFloat(source + channel * FLOAT_BYTES).coerceIn(0f, 1f) * 255)
-                                .roundToInt().toByte()
-                    }
+                    result[destination] = (output.get(source).coerceIn(0f, 1f) * 255).roundToInt().toByte()
+                    result[destination + 1] = (output.get(source + 1).coerceIn(0f, 1f) * 255).roundToInt().toByte()
+                    result[destination + 2] = (output.get(source + 2).coerceIn(0f, 1f) * 255).roundToInt().toByte()
                 }
             }
+            lastOutputMs = (System.nanoTime() - outputStarted) / 1_000_000L
+            lastTotalMs = (System.nanoTime() - totalStarted) / 1_000_000L
             errorText = "IMDN_RTC inferência 2x concluída • $backend • $lastInferenceMs ms."
             result
         } catch (error: OutOfMemoryError) {
@@ -206,6 +229,9 @@ object AiUpscaleRuntime {
         inputBuffer = null
         outputBuffer = null
         lastInferenceMs = 0L
+        lastPreparationMs = 0L
+        lastOutputMs = 0L
+        lastTotalMs = 0L
         backend = "não inicializado"
     }
 }
