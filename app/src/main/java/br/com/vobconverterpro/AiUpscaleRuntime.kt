@@ -37,7 +37,7 @@ object AiUpscaleRuntime {
     private var outputBuffer: FloatBuffer? = null
     private val lock = Any()
 
-    fun initializeModel(path: String): String = synchronized(lock) {
+    fun initializeModel(path: String, profile: String = "BALANCED"): String = synchronized(lock) {
         closeLocked()
         val file = File(path)
         require(AiModelIntegrity.matches(file)) { "Checkpoint IMDN_RTC ausente ou inválido." }
@@ -47,10 +47,11 @@ object AiUpscaleRuntime {
 
         var gpuError = "delegate indisponível"
         try {
-            val delegate = GpuDelegate()
+            val delegateOptions = GpuDelegate.Options().setPrecisionLossAllowed(profile == "TURBO")
+            val delegate = GpuDelegate(delegateOptions)
             var candidate: Interpreter? = null
             try {
-                val createdInterpreter = Interpreter(mapped, Interpreter.Options().addDelegate(delegate).setNumThreads(4))
+                val createdInterpreter = Interpreter(mapped, Interpreter.Options().addDelegate(delegate).setNumThreads(if (profile == "QUALITY") 4 else 2))
                 candidate = createdInterpreter
                 validate(createdInterpreter)
                 val input = allocateTensor(IH * IW * C)
@@ -73,7 +74,7 @@ object AiUpscaleRuntime {
             gpuError = error.localizedMessage ?: error.javaClass.simpleName
         }
 
-        val cpu = Interpreter(mapped, Interpreter.Options().setNumThreads(4))
+        val cpu = Interpreter(mapped, Interpreter.Options().setNumThreads(if (profile == "TURBO") 4 else 2))
         try {
             validate(cpu)
             inputBuffer = allocateTensor(IH * IW * C)

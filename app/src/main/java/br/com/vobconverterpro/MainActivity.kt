@@ -755,6 +755,37 @@ private fun VobConverterApp() {
                         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("RECURSOS DE IA", style = MaterialTheme.typography.labelLarge)
                             Text("Modelo único: IMDN_RTC • TensorFlow Lite • ampliação neural real em 2x.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                            Text("PERFIL DE DESEMPENHO", style = MaterialTheme.typography.labelLarge)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                listOf("TURBO" to "Turbo", "BALANCED" to "Equilibrado", "QUALITY" to "Qualidade").forEach { (value, label) ->
+                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                        RadioButton(
+                                            selected = aiEnhancementProfile == value,
+                                            onClick = {
+                                                if (aiEnhancementProfile != value) {
+                                                    aiEnhancementProfile = value
+                                                    if (aiModelLoaded) {
+                                                        aiModelLoaded = false
+                                                        scope.launch(Dispatchers.IO) { AiUpscaleRuntime.shutdownUpscale() }
+                                                        ncnnStatus = "Perfil alterado. Carregue IMDN_RTC novamente para aplicar."
+                                                    }
+                                                }
+                                            },
+                                            enabled = !loadingAiModel && !testingAiInference && !converting
+                                        )
+                                        Text(label, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
+                            Text(
+                                when (aiEnhancementProfile) {
+                                    "TURBO" -> "Turbo: permite precisão reduzida na GPU para priorizar velocidade. Pode haver pequena diferença visual."
+                                    "QUALITY" -> "Qualidade: prioriza precisão e usa mais threads na CPU quando necessário."
+                                    else -> "Equilibrado: mantém precisão padrão e consumo moderado."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.secondary
+                            )
                             Text("FATOR DE AMPLIAÇÃO FINAL", style = MaterialTheme.typography.labelLarge)
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 listOf("2x", "3x", "4x").forEach { factor ->
@@ -817,7 +848,7 @@ private fun VobConverterApp() {
                                                         scope.launch { modelDownloadProgress = fraction.coerceIn(0f, 1f) }
                                                     }
                                                 )
-                                                model to AiUpscaleRuntime.initializeModel(model.absolutePath)
+                                                model to AiUpscaleRuntime.initializeModel(model.absolutePath, aiEnhancementProfile)
                                             }
                                         }
                                         result.onSuccess { (model, message) ->
