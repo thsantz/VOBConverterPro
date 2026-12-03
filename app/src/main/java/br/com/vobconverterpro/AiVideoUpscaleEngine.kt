@@ -413,9 +413,7 @@ object AiVideoUpscaleEngine {
                         }
                         // Write raw RGB bytes directly. This avoids creating an ARGB Bitmap
                         // and PNG-compressing every AI frame before FFmpeg encodes the video.
-                        rawOutput.outputStream().buffered().use { stream ->
-                            stream.write(result)
-                        }
+                        rawOutput.appendBytes(result)
                     } finally {
                         bitmap.recycle()
                     }
