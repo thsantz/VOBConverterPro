@@ -322,6 +322,9 @@ object AiVideoUpscaleEngine {
                 }
                 diagnosticLog.appendLine("Lote ${segmentIndex + 1}: ${frames.size}/$framesToExtract quadros extraídos.")
 
+                val rawOutput = File(enhanced, "frames.rgb24").apply { delete() }
+                var rawFrameWidth = 0
+                var rawFrameHeight = 0
                 frames.forEachIndexed { localIndex, frame ->
                     checkCancelled()
                     // Inspect PNG dimensions without allocating its full Bitmap. The memory
@@ -400,30 +403,18 @@ object AiVideoUpscaleEngine {
                                 requestedFinalHeight
                             )
                         }
-                        // Rebuild the output Bitmap row-by-row instead of allocating
-                        // another output-sized IntArray (4 bytes per output pixel).
-                        val outBitmap = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
-                        try {
-                            val outputRow = IntArray(outW)
-                            for (y in 0 until outH) {
-                                val rowOffset = y * outW * 3
-                                for (x in 0 until outW) {
-                                    val offset = rowOffset + x * 3
-                                    outputRow[x] = (0xff shl 24) or
-                                        ((result[offset].toInt() and 255) shl 16) or
-                                        ((result[offset + 1].toInt() and 255) shl 8) or
-                                        (result[offset + 2].toInt() and 255)
-                                }
-                                outBitmap.setPixels(outputRow, 0, outW, 0, y, outW, 1)
+                        if (rawFrameWidth == 0) {
+                            rawFrameWidth = outW
+                            rawFrameHeight = outH
+                        } else {
+                            check(rawFrameWidth == outW && rawFrameHeight == outH) {
+                                "A resolução dos quadros mudou durante o lote; não é possível gravar RGB24 contínuo."
                             }
-                            val destination = File(enhanced, frame.name)
-                            destination.outputStream().buffered().use { stream ->
-                                check(outBitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
-                                    "Falha ao gravar quadro ampliado."
-                                }
-                            }
-                        } finally {
-                            outBitmap.recycle()
+                        }
+                        // Write raw RGB bytes directly. This avoids creating an ARGB Bitmap
+                        // and PNG-compressing every AI frame before FFmpeg encodes the video.
+                        rawOutput.outputStream().buffered().use { stream ->
+                            stream.write(result)
                         }
                     } finally {
                         bitmap.recycle()
@@ -454,8 +445,8 @@ object AiVideoUpscaleEngine {
                     checkCancelled()
                     segment.delete()
                     val attempt = FFmpegKit.execute(
-                        "-y -hide_banner -framerate $fps -start_number 1 -i " +
-                            quote(File(enhanced, "frame_%08d.png").absolutePath) +
+                        "-y -hide_banner -f rawvideo -pixel_format rgb24 -video_size ${rawFrameWidth}x${rawFrameHeight} -framerate $fps -i " +
+                            quote(rawOutput.absolutePath) +
                             " -frames:v ${frames.size}" +
                             (resolvedOutputSize?.let { size ->
                                 " -vf scale=${size.width}:${size.height}:force_original_aspect_ratio=decrease:flags=lanczos," +
