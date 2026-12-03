@@ -44,8 +44,9 @@ object AiUpscaleRuntime {
         var gpuError = "delegate indisponível"
         try {
             val delegate = GpuDelegate()
+            var candidate: Interpreter? = null
             try {
-                val candidate = Interpreter(mapped, Interpreter.Options().addDelegate(delegate).setNumThreads(4))
+                candidate = Interpreter(mapped, Interpreter.Options().addDelegate(delegate).setNumThreads(4))
                 validate(candidate)
                 val input = allocateTensor(IH * IW * C)
                 val output = allocateTensor(OH * OW * C)
@@ -57,6 +58,9 @@ object AiUpscaleRuntime {
                 errorText = "IMDN_RTC pronto • TensorFlow Lite • GPU • neural 2x."
                 return@synchronized errorText
             } catch (error: Throwable) {
+                // If tensor validation/allocation fails after Interpreter creation,
+                // release it before falling back to CPU so GPU resources don't leak.
+                runCatching { candidate?.close() }
                 runCatching { delegate.close() }
                 gpuError = error.localizedMessage ?: error.javaClass.simpleName
             }
