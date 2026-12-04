@@ -39,7 +39,7 @@ object AiUpscaleRuntime {
     private var outputBuffer: FloatBuffer? = null
     private val lock = Any()
 
-    fun initializeModel(path: String, profile: String = "BALANCED", backendPreference: String = "GPU"): String = synchronized(lock) {
+    fun initializeModel(path: String, profile: String = "BALANCED", backendPreference: String = "GPU", skelLibraryDir: String = ""): String = synchronized(lock) {
         closeLocked()
         val file = File(path)
         require(AiModelIntegrity.matches(file)) { "Checkpoint IMDN_RTC ausente ou inválido." }
@@ -56,7 +56,7 @@ object AiUpscaleRuntime {
                 val options = optionsClass.getDeclaredConstructor().newInstance()
                 val htp = backendClass.enumConstants.firstOrNull { (it as Enum<*>).name == "HTP_BACKEND" } ?: error("Backend HTP indisponível.")
                 optionsClass.getMethod("setBackendType", backendClass).invoke(options, htp)
-                optionsClass.getMethod("setSkelLibraryDir", String::class.java).invoke(options, File(path).parentFile?.absolutePath ?: "")
+                optionsClass.getMethod("setSkelLibraryDir", String::class.java).invoke(options, skelLibraryDir)
                 val delegate = delegateClass.getConstructor(optionsClass).newInstance(options) as Delegate
                 try {
                     val candidate = Interpreter(mapped, Interpreter.Options().addDelegate(delegate).setNumThreads(2))
