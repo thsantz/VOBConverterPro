@@ -88,6 +88,7 @@ private fun VobConverterApp() {
     var simpleCleanupLevelExpanded by remember { mutableStateOf(false) }
     var upscaleFactor by remember { mutableStateOf("2x") }
         var aiEnhancementProfile by remember { mutableStateOf("BALANCED") }
+    var aiBackendPreference by remember { mutableStateOf("GPU") }
     var aiEnhancementExpanded by remember { mutableStateOf(false) }
     var vulkanStatus by remember { mutableStateOf("GPU ainda não verificada.") }
     var checkingVulkan by remember { mutableStateOf(false) }
@@ -755,6 +756,36 @@ private fun VobConverterApp() {
                         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("RECURSOS DE IA", style = MaterialTheme.typography.labelLarge)
                             Text("Modelo único: IMDN_RTC • TensorFlow Lite • ampliação neural real em 2x.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                            Text("ACELERADOR DE IA", style = MaterialTheme.typography.labelLarge)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                listOf("GPU" to "GPU Adreno", "QNN" to "NPU Snapdragon").forEach { (value, label) ->
+                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                        RadioButton(
+                                            selected = aiBackendPreference == value,
+                                            onClick = {
+                                                if (aiBackendPreference != value) {
+                                                    aiBackendPreference = value
+                                                    if (aiModelLoaded) {
+                                                        aiModelLoaded = false
+                                                        scope.launch(Dispatchers.IO) { AiUpscaleRuntime.shutdownUpscale() }
+                                                        ncnnStatus = "Acelerador alterado. Carregue IMDN_RTC novamente para aplicar."
+                                                    }
+                                                }
+                                            },
+                                            enabled = !loadingAiModel && !testingAiInference && !converting
+                                        )
+                                        Text(label, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
+                            Text(
+                                if (aiBackendPreference == "QNN")
+                                    "NPU Qualcomm QNN/HTP: requer Snapdragon compatível e suporte do firmware. Se não estiver disponível, o app informa o erro sem fingir que usou a NPU."
+                                else
+                                    "GPU Adreno via TensorFlow Lite GPU Delegate. Se a GPU não inicializar, o app informa o backend real no diagnóstico.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.secondary
+                            )
                             Text("PERFIL DE DESEMPENHO", style = MaterialTheme.typography.labelLarge)
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 listOf("TURBO" to "Turbo", "BALANCED" to "Equilibrado", "QUALITY" to "Qualidade").forEach { (value, label) ->
@@ -796,7 +827,7 @@ private fun VobConverterApp() {
                                 }
                             }
                             Text("IMDN_RTC faz super-resolução neural em 2x. Se escolher 3x ou 4x, o restante será redimensionamento convencional. Para o resultado mais fiel ao modelo, use 2x.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                            Text("O modelo é leve (cerca de 102 KB), baixado automaticamente e validado antes de carregar. O app tenta a GPU TensorFlow Lite e usa CPU se necessário.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                            Text("O modelo é leve (cerca de 102 KB), baixado automaticamente e validado antes de carregar. Escolha GPU Adreno ou NPU Qualcomm QNN. O diagnóstico informa o acelerador realmente inicializado.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                             Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text("IMDN_RTC • modelo único", style = MaterialTheme.typography.titleSmall)
@@ -848,7 +879,7 @@ private fun VobConverterApp() {
                                                         scope.launch { modelDownloadProgress = fraction.coerceIn(0f, 1f) }
                                                     }
                                                 )
-                                                model to AiUpscaleRuntime.initializeModel(model.absolutePath, aiEnhancementProfile)
+                                                model to AiUpscaleRuntime.initializeModel(model.absolutePath, aiEnhancementProfile, aiBackendPreference)
                                             }
                                         }
                                         result.onSuccess { (model, message) ->
