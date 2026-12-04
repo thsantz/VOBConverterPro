@@ -39,6 +39,10 @@ dependencies {
     // The GPU delegate API is a separate artifact in recent TensorFlow Lite releases.
     implementation("org.tensorflow:tensorflow-lite-gpu-api:2.17.0")
 
+    // Qualcomm AI Engine Direct delegate for Snapdragon Hexagon NPU.
+    implementation("com.qualcomm.qti:qnn-runtime:2.34.0")
+    implementation("com.qualcomm.qti:qnn-litert-delegate:2.34.0")
+
     // Community-maintained Android FFmpegKit continuation (LGPL artifact; no GPL x264).
     implementation("dev.ffmpegkit-maintained:ffmpeg-kit-full:8.1.9")
 
