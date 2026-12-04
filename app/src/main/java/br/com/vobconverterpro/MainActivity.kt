@@ -879,7 +879,7 @@ private fun VobConverterApp() {
                                                         scope.launch { modelDownloadProgress = fraction.coerceIn(0f, 1f) }
                                                     }
                                                 )
-                                                model to AiUpscaleRuntime.initializeModel(model.absolutePath, aiEnhancementProfile, aiBackendPreference)
+                                                model to AiUpscaleRuntime.initializeModel(model.absolutePath, aiEnhancementProfile, aiBackendPreference, context.applicationInfo.nativeLibraryDir)
                                             }
                                         }
                                         result.onSuccess { (model, message) ->
