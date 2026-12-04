@@ -47,6 +47,7 @@ object AiUpscaleRuntime {
             it.map(java.nio.channels.FileChannel.MapMode.READ_ONLY, 0, it.size())
         }
 
+        var qnnError = ""
         if (backendPreference == "QNN") {
             try {
                 val dollar = "$"
@@ -73,9 +74,9 @@ object AiUpscaleRuntime {
                     throw failure
                 }
             } catch (failure: Throwable) {
-                backend = "QNN indisponível"
-                errorText = "Falha ao iniciar NPU Qualcomm: " + (failure.cause?.localizedMessage ?: failure.localizedMessage ?: failure.javaClass.simpleName)
-                throw IllegalStateException(errorText, failure)
+                backend = "QNN indisponível; tentando GPU Adreno"
+                qnnError = "Falha ao iniciar NPU Qualcomm: " + (failure.cause?.localizedMessage ?: failure.localizedMessage ?: failure.javaClass.simpleName)
+                errorText = "$qnnError. Tentando GPU Adreno automaticamente."
             }
         }
 
@@ -94,8 +95,8 @@ object AiUpscaleRuntime {
                 interpreter = createdInterpreter
                 inputBuffer = input
                 outputBuffer = output
-                backend = "GPU delegate"
-                errorText = "IMDN_RTC pronto • TensorFlow Lite • GPU • neural 2x."
+                backend = if (qnnError.isNotBlank()) "GPU Adreno (fallback após falha QNN)" else "GPU Adreno"
+                errorText = "IMDN_RTC pronto • TensorFlow Lite • $backend • neural 2x." + if (qnnError.isNotBlank()) "\n$qnnError" else ""
                 return@synchronized errorText
             } catch (error: Throwable) {
                 // If tensor validation/allocation fails after Interpreter creation,
@@ -115,7 +116,7 @@ object AiUpscaleRuntime {
             outputBuffer = allocateTensor(OH * OW * C)
             interpreter = cpu
             backend = "CPU fallback"
-            errorText = "IMDN_RTC pronto • TensorFlow Lite • CPU fallback. GPU: $gpuError"
+            errorText = "IMDN_RTC pronto • TensorFlow Lite • CPU fallback. " + (if (qnnError.isNotBlank()) "$qnnError. " else "") + "GPU: $gpuError"
             errorText
         } catch (error: Throwable) {
             runCatching { cpu.close() }
