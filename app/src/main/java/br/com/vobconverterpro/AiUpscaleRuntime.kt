@@ -1,6 +1,7 @@
 package br.com.vobconverterpro
 
 import org.tensorflow.lite.DataType
+import org.tensorflow.lite.Delegate
 import org.tensorflow.lite.Interpreter
 import org.tensorflow.lite.gpu.GpuDelegate
 import java.io.File
@@ -25,6 +26,7 @@ object AiUpscaleRuntime {
 
     @Volatile private var interpreter: Interpreter? = null
     @Volatile private var gpu: GpuDelegate? = null
+    @Volatile private var qnnDelegate: Delegate? = null
     @Volatile private var backend = "não inicializado"
     @Volatile private var errorText = "IMDN_RTC ainda não carregado."
     @Volatile private var lastInferenceMs = 0L
@@ -37,12 +39,44 @@ object AiUpscaleRuntime {
     private var outputBuffer: FloatBuffer? = null
     private val lock = Any()
 
-    fun initializeModel(path: String, profile: String = "BALANCED"): String = synchronized(lock) {
+    fun initializeModel(path: String, profile: String = "BALANCED", backendPreference: String = "GPU"): String = synchronized(lock) {
         closeLocked()
         val file = File(path)
         require(AiModelIntegrity.matches(file)) { "Checkpoint IMDN_RTC ausente ou inválido." }
         val mapped = file.inputStream().channel.use {
             it.map(java.nio.channels.FileChannel.MapMode.READ_ONLY, 0, it.size())
+        }
+
+        if (backendPreference == "QNN") {
+            try {
+                val dollar = "$"
+                val delegateClass = Class.forName("com.qualcomm.qti.QnnDelegate")
+                val optionsClass = Class.forName("com.qualcomm.qti.QnnDelegate" + dollar + "Options")
+                val backendClass = Class.forName("com.qualcomm.qti.QnnDelegate" + dollar + "Options" + dollar + "BackendType")
+                val options = optionsClass.getDeclaredConstructor().newInstance()
+                val htp = backendClass.enumConstants.firstOrNull { (it as Enum<*>).name == "HTP_BACKEND" } ?: error("Backend HTP indisponível.")
+                optionsClass.getMethod("setBackendType", backendClass).invoke(options, htp)
+                optionsClass.getMethod("setSkelLibraryDir", String::class.java).invoke(options, File(path).parentFile?.absolutePath ?: "")
+                val delegate = delegateClass.getConstructor(optionsClass).newInstance(options) as Delegate
+                try {
+                    val candidate = Interpreter(mapped, Interpreter.Options().addDelegate(delegate).setNumThreads(2))
+                    validate(candidate)
+                    qnnDelegate = delegate
+                    interpreter = candidate
+                    inputBuffer = allocateTensor(IH * IW * C)
+                    outputBuffer = allocateTensor(OH * OW * C)
+                    backend = "Qualcomm QNN - Hexagon HTP"
+                    errorText = "IMDN_RTC pronto - NPU Qualcomm QNN/HTP - neural 2x."
+                    return@synchronized errorText
+                } catch (failure: Throwable) {
+                    runCatching { delegate.close() }
+                    throw failure
+                }
+            } catch (failure: Throwable) {
+                backend = "QNN indisponível"
+                errorText = "Falha ao iniciar NPU Qualcomm: " + (failure.cause?.localizedMessage ?: failure.localizedMessage ?: failure.javaClass.simpleName)
+                throw IllegalStateException(errorText, failure)
+            }
         }
 
         var gpuError = "delegate indisponível"
@@ -235,6 +269,8 @@ object AiUpscaleRuntime {
         interpreter = null
         runCatching { gpu?.close() }
         gpu = null
+        runCatching { qnnDelegate?.close() }
+        qnnDelegate = null
         inputBuffer = null
         outputBuffer = null
         lastInferenceMs = 0L
