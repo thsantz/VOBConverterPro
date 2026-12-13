@@ -426,7 +426,8 @@ object VobConversionEngine {
                 val cw = even(sw - x - rightPx)
                 val ch = even(sh - y - bottomPx)
                 require(cw >= 2 && ch >= 2) { "O corte manual deixou uma área de imagem pequena demais." }
-                "$x:$y:$cw:$ch"
+                // FFmpeg crop syntax is width:height:x:y (not x:y:width:height).
+                "$cw:$ch:$x:$y"
             } else manualCrop
             val hasManualCrop = !resolvedManualCrop.isNullOrBlank()
             val selectedCrop = if (!cropEnabled && !hasManualCrop) null else when {
@@ -435,6 +436,12 @@ object VobConversionEngine {
                 else -> null
             }
             if (selectedCrop != null) {
+                // Validate the normalized FFmpeg order before constructing the filter.
+                val cropValues = selectedCrop.split(":").mapNotNull { it.toIntOrNull() }
+                require(cropValues.size == 4 && cropValues[0] >= 2 && cropValues[1] >= 2 &&
+                    cropValues[2] >= 0 && cropValues[3] >= 0) {
+                    "Parâmetros do corte manual inválidos. Refaça o corte e tente novamente."
+                }
                 filters.add("crop=$selectedCrop")
                 mediaInfo += " • Recorte manual de imagem aplicado"
             }
