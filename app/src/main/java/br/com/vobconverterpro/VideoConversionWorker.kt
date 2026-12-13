@@ -76,7 +76,7 @@ class VideoConversionWorker(
                     val now = System.currentTimeMillis()
                     if (now - lastHistoryWriteAt >= 1500L || (total > 0L && processed >= total)) {
                         val percent = if (total > 0L) (processed * 100L / total).coerceIn(0L, 100L).toInt() else null
-                        val progressText = if (percent != null) "Convertendo: $percent% • %.2f FPS".format(java.util.Locale.US, fps) else "Convertendo vídeo…"
+                        val progressText = if (percent != null) "Convertendo: %d%% • %.2f FPS".format(java.util.Locale.US, percent, fps) else "Convertendo vídeo…"
                         setForegroundAsync(createForegroundInfo(progressText, percent))
                         saveHistory(
                             jobId, sourceName, "Convertendo",
