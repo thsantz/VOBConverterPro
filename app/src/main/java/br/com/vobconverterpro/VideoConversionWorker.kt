@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.Context
 import android.content.pm.ServiceInfo
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.os.Build
 import androidx.work.CoroutineWorker
 import androidx.work.Data
@@ -28,6 +29,7 @@ class VideoConversionWorker(
         val sourceName = inputData.getString(KEY_SOURCE_NAME).orEmpty()
         val format = inputData.getString(KEY_FORMAT) ?: "MP4"
         val settingsSummary = inputData.getString(KEY_SETTINGS).orEmpty()
+        val outputFolderUri = inputData.getString(KEY_OUTPUT_FOLDER_URI)?.let(Uri::parse)
         if (uris.isEmpty()) {
             saveHistory(jobId, sourceName, "Falhou", "Nenhum arquivo de origem foi informado.", format, "", settingsSummary)
             return Result.failure(Data.Builder().putString(KEY_MESSAGE, "Nenhum arquivo de origem foi informado.").build())
@@ -107,24 +109,41 @@ class VideoConversionWorker(
                     }
                     result.outputFile.delete()
                 }
+                var autoSavedUri: Uri? = null
+                var autoSaveWarning: String? = null
+                if (outputFolderUri != null) {
+                    val autoSave = runCatching {
+                        copyToSelectedFolder(destination, outputFolderUri, sourceName, format, jobId)
+                    }
+                    if (autoSave.isSuccess) autoSavedUri = autoSave.getOrNull()
+                    else autoSaveWarning = autoSave.exceptionOrNull()?.localizedMessage ?: "falha desconhecida"
+                }
+                val finalMessage = when {
+                    autoSavedUri != null -> "Conversão concluída e salva automaticamente na pasta escolhida."
+                    autoSaveWarning != null -> "Conversão concluída, mas o salvamento automático falhou: $autoSaveWarning. O arquivo continua disponível no histórico para salvar manualmente."
+                    else -> result.message
+                }
                 val diagnostic = buildString {
-                    appendLine("Resultado: ${result.message}")
+                    appendLine("Resultado: $finalMessage")
                     appendLine("Mídia: ${result.mediaInfo}")
                     appendLine("Configurações: $settingsSummary")
+                    if (outputFolderUri != null) appendLine("Pasta automática: ${autoSavedUri ?: "FALHA: $autoSaveWarning"}")
                     appendLine(result.diagnostics)
                 }.takeLast(30000)
                 saveHistory(
-                    jobId, sourceName, "Concluído", result.message, format, destination.absolutePath,
+                    jobId, sourceName, "Concluído", finalMessage, format, destination.absolutePath,
                     diagnostic, lastProcessedMs, lastTotalMs, lastFps
                 )
                 showTerminalNotification(
                     "Conversão concluída",
-                    "$sourceName • arquivo $format pronto no histórico do aplicativo."
+                    if (autoSavedUri != null) "$sourceName • salvo na pasta escolhida."
+                    else "$sourceName • arquivo $format pronto no histórico do aplicativo."
                 )
                 Result.success(Data.Builder()
                     .putString(KEY_OUTPUT_PATH, destination.absolutePath)
+                    .putString(KEY_OUTPUT_URI, autoSavedUri?.toString())
                     .putString(KEY_FORMAT, format)
-                    .putString(KEY_MESSAGE, result.message)
+                    .putString(KEY_MESSAGE, finalMessage)
                     .build())
             } else {
                 val diagnostic = buildString {
@@ -156,6 +175,44 @@ class VideoConversionWorker(
             Result.failure(Data.Builder()
                 .putString(KEY_MESSAGE, (error.localizedMessage ?: error.javaClass.simpleName).take(1500))
                 .build())
+        }
+    }
+
+    private fun copyToSelectedFolder(
+        source: File,
+        treeUri: Uri,
+        sourceName: String,
+        format: String,
+        jobId: String
+    ): Uri {
+        val resolver = applicationContext.contentResolver
+        val treeDocumentId = DocumentsContract.getTreeDocumentId(treeUri)
+        val rootDocumentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, treeDocumentId)
+        val baseName = sourceName.substringAfterLast('/').substringBeforeLast('.', sourceName)
+            .replace(Regex("[^A-Za-z0-9._ -]"), "_")
+            .trim()
+            .take(70)
+            .ifBlank { "Video" }
+        val extension = format.lowercase()
+        val mimeType = when (extension) {
+            "mkv" -> "video/x-matroska"
+            "mov" -> "video/quicktime"
+            else -> "video/mp4"
+        }
+        val displayName = "${baseName}_convertido_${jobId.take(8)}.$extension"
+        val createdUri = DocumentsContract.createDocument(resolver, rootDocumentUri, mimeType, displayName)
+            ?: error("O provedor de arquivos não conseguiu criar o vídeo na pasta escolhida.")
+        try {
+            val copied = resolver.openOutputStream(createdUri, "w")?.use { output ->
+                source.inputStream().use { input -> input.copyTo(output) }
+            } ?: error("Não foi possível abrir o arquivo de destino.")
+            check(copied > 0L && copied == source.length()) {
+                "A cópia automática ficou incompleta ($copied de ${source.length()} bytes)."
+            }
+            return createdUri
+        } catch (error: Exception) {
+            runCatching { DocumentsContract.deleteDocument(resolver, createdUri) }
+            throw error
         }
     }
 
@@ -270,6 +327,8 @@ class VideoConversionWorker(
         const val KEY_TOTAL = "total_ms"
         const val KEY_FPS = "fps"
         const val KEY_OUTPUT_PATH = "output_path"
+        const val KEY_OUTPUT_URI = "output_uri"
+        const val KEY_OUTPUT_FOLDER_URI = "output_folder_uri"
         const val KEY_MESSAGE = "message"
         const val KEY_DIAGNOSTICS = "diagnostics"
         private const val CHANNEL_ID = "vob_conversion_channel"

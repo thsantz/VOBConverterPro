@@ -165,6 +165,28 @@ private fun VobConverterApp() {
     var activeWorkId by remember { mutableStateOf(ConversionHistoryStore.activeWorkId(context)) }
     var handledWorkId by remember { mutableStateOf<String?>(null) }
     var showFullHistory by remember { mutableStateOf(false) }
+    var outputFolderUri by remember {
+        mutableStateOf(context.getSharedPreferences("vob_converter_settings", Context.MODE_PRIVATE)
+            .getString("output_folder_uri", null))
+    }
+    var autoSavedOutputUri by remember { mutableStateOf<String?>(null) }
+    val outputFolderPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, flags) }
+                .onSuccess {
+                    outputFolderUri = uri.toString()
+                    context.getSharedPreferences("vob_converter_settings", Context.MODE_PRIVATE)
+                        .edit().putString("output_folder_uri", uri.toString()).apply()
+                    status = "Pasta de destino salva. Os próximos vídeos serão exportados automaticamente para ela."
+                }
+                .onFailure { error ->
+                    status = "Não foi possível autorizar essa pasta: ${error.localizedMessage ?: "erro desconhecido"}"
+                }
+        }
+    }
 
     LaunchedEffect(Unit) {
         ConversionHistoryStore.recoverInterruptedAiPreviews(context)
@@ -350,9 +372,15 @@ private fun VobConverterApp() {
                             if (handledWorkId != activeWorkId) {
                                 handledWorkId = activeWorkId
                                 val path = info.outputData.getString(VideoConversionWorker.KEY_OUTPUT_PATH)
+                                val savedUri = info.outputData.getString(VideoConversionWorker.KEY_OUTPUT_URI)
                                 outputFormat = info.outputData.getString(VideoConversionWorker.KEY_FORMAT) ?: outputFormat
                                 pendingOutput = path?.let { File(it) }
-                                status = info.outputData.getString(VideoConversionWorker.KEY_MESSAGE) ?: "Conversão concluída. Resultado preservado no histórico."
+                                autoSavedOutputUri = savedUri
+                                status = if (!savedUri.isNullOrBlank()) {
+                                    "Conversão concluída e salva automaticamente na pasta escolhida."
+                                } else {
+                                    info.outputData.getString(VideoConversionWorker.KEY_MESSAGE) ?: "Conversão concluída. Resultado preservado no histórico."
+                                }
                                 historyItems = ConversionHistoryStore.load(context)
                                 ConversionHistoryStore.setActiveWorkId(context, null)
                                 activeWorkId = null
@@ -573,6 +601,42 @@ private fun VobConverterApp() {
                             },
                             enabled = sources.isNotEmpty() && !converting && !previewingVideo
                         )
+                    }
+                }
+                Text("PASTA DE DESTINO AUTOMÁTICA", style = MaterialTheme.typography.titleMedium)
+                Card {
+                    Column(
+                        Modifier.fillMaxWidth().padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            if (outputFolderUri != null) "Pasta personalizada ativada" else "Nenhuma pasta personalizada selecionada",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            if (outputFolderUri != null)
+                                "Os vídeos convertidos serão salvos nela automaticamente. A autorização fica guardada no aparelho."
+                            else
+                                "Escolha uma pasta para não precisar selecionar o local de salvamento depois de cada conversão.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                        OutlinedButton(
+                            onClick = { outputFolderPicker.launch(outputFolderUri?.let { Uri.parse(it) }) },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !converting
+                        ) { Text(if (outputFolderUri != null) "ALTERAR PASTA DE DESTINO" else "ESCOLHER PASTA DE DESTINO") }
+                        if (outputFolderUri != null) {
+                            TextButton(
+                                onClick = {
+                                    outputFolderUri = null
+                                    context.getSharedPreferences("vob_converter_settings", Context.MODE_PRIVATE)
+                                        .edit().remove("output_folder_uri").apply()
+                                    status = "Pasta personalizada removida. O salvamento voltará a ser manual."
+                                },
+                                enabled = !converting
+                            ) { Text("REMOVER PASTA PERSONALIZADA") }
+                        }
                     }
                 }
                 Text("FORMATO E RESOLUÇÃO DE SAÍDA", style = MaterialTheme.typography.titleMedium)
@@ -1291,6 +1355,7 @@ private fun VobConverterApp() {
                                     .putString(VideoConversionWorker.KEY_SOURCE_NAME, sourceName)
                                     .putString(VideoConversionWorker.KEY_FORMAT, outputFormat)
                                     .putString(VideoConversionWorker.KEY_SETTINGS, settingsSummary)
+                                    .putString(VideoConversionWorker.KEY_OUTPUT_FOLDER_URI, outputFolderUri)
                                     .putInt(VideoConversionWorker.KEY_VIDEO_BITRATE, kbps)
                                     .putInt(VideoConversionWorker.KEY_AUDIO_BITRATE, audioBitrate)
                                     .putString(VideoConversionWorker.KEY_MODE, fpsMode.name)
@@ -1324,7 +1389,8 @@ private fun VobConverterApp() {
                                 progressFps = 0.0
                                 diagnosticReport = ""
                                 lastOperationTechnicalLogs = ""
-                                status = "Trabalho salvo. A conversão continuará em segundo plano mesmo se você fechar o aplicativo."
+                                autoSavedOutputUri = null
+                                status = if (outputFolderUri != null) "Trabalho salvo. O vídeo será exportado automaticamente para a pasta escolhida." else "Trabalho salvo. A conversão continuará em segundo plano mesmo se você fechar o aplicativo."
                                 historyItems = ConversionHistoryStore.load(context)
                             }
                         }
@@ -1367,7 +1433,7 @@ private fun VobConverterApp() {
                     }
                 }
                 Text(status, style = MaterialTheme.typography.bodySmall)
-                if (pendingOutput != null && pendingOutput?.exists() == true) {
+                if (pendingOutput != null && pendingOutput?.exists() == true && autoSavedOutputUri.isNullOrBlank()) {
                     OutlinedButton(onClick = {
                         when (outputFormat.uppercase()) {
                             "MKV" -> saveMkvPicker.launch("VOB_Convertido.mkv")
