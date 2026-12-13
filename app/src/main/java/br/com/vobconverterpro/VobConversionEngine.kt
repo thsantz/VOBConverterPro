@@ -406,8 +406,31 @@ object VobConversionEngine {
                 // Keep the source frame rate; send_field would double 29.97i to 59.94p.
                 "DEINTERLACE" -> filters.add("bwdif=mode=send_frame:parity=auto:deint=all")
             }
-            val selectedCrop = if (!cropEnabled) null else when {
-                !manualCrop.isNullOrBlank() && Regex("""^\d+:\d+:\d+:\d+$""").matches(manualCrop) -> manualCrop
+            val resolvedManualCrop = if (manualCrop?.startsWith("P:") == true) {
+                val parts = manualCrop.split(':')
+                val dimensions = Regex("""(\d{3,5})x(\d{3,5})""").find(videoLine)
+                    ?: error("Não foi possível identificar a resolução para aplicar o corte manual.")
+                val sw = dimensions.groupValues[1].toInt()
+                val sh = dimensions.groupValues[2].toInt()
+                val topPct = parts.getOrNull(1)?.toIntOrNull() ?: 0
+                val bottomPct = parts.getOrNull(2)?.toIntOrNull() ?: 0
+                val leftPct = parts.getOrNull(3)?.toIntOrNull() ?: 0
+                val rightPct = parts.getOrNull(4)?.toIntOrNull() ?: 0
+                require(topPct in 0..35 && bottomPct in 0..35 && leftPct in 0..25 && rightPct in 0..25 &&
+                    topPct + bottomPct < 80 && leftPct + rightPct < 60) { "Percentuais do corte manual inválidos." }
+                fun even(v: Int) = (v / 2) * 2
+                val x = even(sw * leftPct / 100)
+                val y = even(sh * topPct / 100)
+                val rightPx = even(sw * rightPct / 100)
+                val bottomPx = even(sh * bottomPct / 100)
+                val cw = even(sw - x - rightPx)
+                val ch = even(sh - y - bottomPx)
+                require(cw >= 2 && ch >= 2) { "O corte manual deixou uma área de imagem pequena demais." }
+                "$x:$y:$cw:$ch"
+            } else manualCrop
+            val hasManualCrop = !resolvedManualCrop.isNullOrBlank()
+            val selectedCrop = if (!cropEnabled && !hasManualCrop) null else when {
+                !resolvedManualCrop.isNullOrBlank() && Regex("""^\d+:\d+:\d+:\d+$""").matches(resolvedManualCrop) -> resolvedManualCrop
                 !crop.isNullOrBlank() && Regex("""^\d+:\d+:\d+:\d+$""").matches(crop) -> crop
                 else -> null
             }
@@ -417,7 +440,7 @@ object VobConversionEngine {
             }
 
             // Crop to the requested display aspect ratio while accounting for DVD non-square pixels.
-            val targetRatio = if (cropEnabled) {
+            val targetRatio = if (cropEnabled && !hasManualCrop) {
                 AspectCrop.targetDisplayRatio(aspectMode, outputAspect, finalOutputWidth, finalOutputHeight)
             } else null
             if (cropEnabled && targetRatio != null && targetRatio.isFinite() && targetRatio > 0.0) {
