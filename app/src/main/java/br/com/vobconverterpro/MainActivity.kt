@@ -108,6 +108,8 @@ private fun VobConverterApp() {
         }
     }
     LaunchedEffect(Unit) {
+        ConversionHistoryStore.recoverInterruptedAiPreviews(context)
+        historyItems = ConversionHistoryStore.load(context)
         if (Build.VERSION.SDK_INT >= 33 &&
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -1027,6 +1029,32 @@ private fun VobConverterApp() {
                                         progressFps = 0.0
                                         val startSecond = (previewStartInput.toIntOrNull() ?: 0).coerceIn(0, 86400)
                                         val scale = upscaleFactor.removeSuffix("x").toIntOrNull() ?: 2
+                                        val previewAttemptId = "ai-preview-${System.currentTimeMillis()}"
+                                        val previewStartedAt = System.currentTimeMillis()
+                                        val previewInitialDiagnostics = buildString {
+                                            appendLine("PRÉVIA IA — TENTATIVA INICIADA")
+                                            appendLine("Aparelho: ${Build.MANUFACTURER} ${Build.MODEL} • Android ${Build.VERSION.RELEASE} API ${Build.VERSION.SDK_INT}")
+                                            appendLine("Backend solicitado: $aiBackendPreference")
+                                            appendLine("Backend/runtime reportado: ${AiUpscaleRuntime.backendName()}")
+                                            appendLine("Modelo carregado: $aiModelLoaded")
+                                            appendLine("Status do motor: $ncnnStatus")
+                                            appendLine("Início: $previewStartedAt")
+                                            appendLine("Origem: $sourceName")
+                                            appendLine("Prévia: 15s a partir de $startSecond s • Escala final: ${scale}x")
+                                        }
+                                        var previewLastSavedFrame = -12
+                                        var previewLastProgress = 0
+                                        ConversionHistoryStore.save(context, ConversionHistoryItem(
+                                            id = previewAttemptId,
+                                            sourceName = sourceName,
+                                            state = "EM_ANDAMENTO",
+                                            message = "Prévia IA iniciada; aguardando processamento dos quadros.",
+                                            format = "AI_PREVIEW",
+                                            outputPath = "",
+                                            diagnostics = previewInitialDiagnostics,
+                                            updatedAt = previewStartedAt
+                                        ))
+                                        historyItems = ConversionHistoryStore.load(context)
                                         status = "Preparando prévia de 15 segundos com IMDN_RTC..."
                                         val result = try {
                                             withContext(Dispatchers.IO) {
@@ -1052,6 +1080,23 @@ private fun VobConverterApp() {
                                                                                             audioCodec = audioCodec,
                                                                                             enhancementProfile = aiEnhancementProfile,
                                                                                             onProgress = { processed, total, fps ->
+                                                                                                if (processed - previewLastSavedFrame >= 12 || processed >= total) {
+                                                                                                    previewLastSavedFrame = processed
+                                                                                                    previewLastProgress = processed
+                                                                                                    ConversionHistoryStore.save(context, ConversionHistoryItem(
+                                                                                                        id = previewAttemptId,
+                                                                                                        sourceName = sourceName,
+                                                                                                        state = "EM_ANDAMENTO",
+                                                                                                        message = "Prévia IA em processamento: $processed/$total quadros.",
+                                                                                                        format = "AI_PREVIEW",
+                                                                                                        outputPath = "",
+                                                                                                        diagnostics = previewInitialDiagnostics + "\\nProgresso: $processed/$total quadros • %.2f FPS".format(java.util.Locale.US, fps),
+                                                                                                        updatedAt = System.currentTimeMillis(),
+                                                                                                        progressMs = processed.toLong(),
+                                                                                                        totalMs = total.toLong(),
+                                                                                                        fps = fps
+                                                                                                    ))
+                                                                                                }
                                                                                                 scope.launch {
                                                                                                     processedMs = processed.toLong()
                                                                                                     totalMs = total.toLong().coerceAtLeast(1L)
@@ -1074,6 +1119,36 @@ private fun VobConverterApp() {
                                         }
                                         lastOperationTechnicalLogs = result.diagnostics
                                         mediaInfo = result.mediaInfo
+                                        val previewFinalState = when {
+                                            result.success -> "SUCESSO"
+                                            result.message.contains("cancel", ignoreCase = true) -> "CANCELADO"
+                                            else -> "FALHA"
+                                        }
+                                        val previewFinalDiagnostics = buildString {
+                                            appendLine(previewInitialDiagnostics)
+                                            appendLine()
+                                            appendLine("=== RESULTADO DA TENTATIVA ===")
+                                            appendLine("Estado: $previewFinalState")
+                                            appendLine("Mensagem: ${result.message}")
+                                            appendLine("Runtime final: ${AiUpscaleRuntime.probeRuntime()}")
+                                            appendLine("Backend final: ${AiUpscaleRuntime.backendName()}")
+                                            appendLine("=== LOG COMPLETO DA OPERAÇÃO ===")
+                                            appendLine(result.diagnostics.ifBlank { "O motor não retornou log detalhado." })
+                                        }
+                                        ConversionHistoryStore.save(context, ConversionHistoryItem(
+                                            id = previewAttemptId,
+                                            sourceName = sourceName,
+                                            state = previewFinalState,
+                                            message = result.message,
+                                            format = "AI_PREVIEW",
+                                            outputPath = "",
+                                            diagnostics = previewFinalDiagnostics,
+                                            updatedAt = System.currentTimeMillis(),
+                                            progressMs = previewLastProgress.toLong(),
+                                            totalMs = totalMs,
+                                            fps = progressFps
+                                        ))
+                                        historyItems = ConversionHistoryStore.load(context)
                                         if (result.success && result.outputFile != null) {
                                             previewVideoFile?.delete()
                                             previewVideoFile = result.outputFile

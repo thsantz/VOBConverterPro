@@ -88,6 +88,20 @@ object ConversionHistoryStore {
     }
 
     @Synchronized
+    fun recoverInterruptedAiPreviews(context: Context) {
+        load(context)
+            .filter { it.format == "AI_PREVIEW" && it.state == "EM_ANDAMENTO" }
+            .forEach { item ->
+                save(context, item.copy(
+                    state = "INTERROMPIDO",
+                    message = "O processo foi encerrado antes de a prévia terminar. O último progresso e diagnóstico foram preservados.",
+                    updatedAt = System.currentTimeMillis(),
+                    diagnostics = item.diagnostics + "\\n\\n=== RECUPERAÇÃO DE SESSÃO ===\\nO aplicativo foi reaberto enquanto esta prévia ainda constava como em andamento."
+                ))
+            }
+    }
+
+    @Synchronized
     fun setActiveWorkId(context: Context, id: String?) {
         check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(ACTIVE_ID, id).commit()) { "Não foi possível salvar o identificador do trabalho ativo." }
