@@ -144,6 +144,17 @@ private fun VobConverterApp() {
     var audioBitrate by remember { mutableStateOf(192) }
     var audioBitrateExpanded by remember { mutableStateOf(false) }
     var crop16x9Enabled by remember { mutableStateOf(false) }
+    var manualCropTop by remember { mutableFloatStateOf(0f) }
+    var manualCropBottom by remember { mutableFloatStateOf(0f) }
+    var manualCropLeft by remember { mutableFloatStateOf(0f) }
+    var manualCropRight by remember { mutableFloatStateOf(0f) }
+    var showManualCropDialog by remember { mutableStateOf(false) }
+    var manualCropBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var manualCropFrameFile by remember { mutableStateOf<File?>(null) }
+    var loadingManualCropFrame by remember { mutableStateOf(false) }
+    val manualCropSpec = if (manualCropTop + manualCropBottom + manualCropLeft + manualCropRight > 0.01f)
+        "P:${manualCropTop.toInt()}:${manualCropBottom.toInt()}:${manualCropLeft.toInt()}:${manualCropRight.toInt()}"
+    else null
     var aspectMode by remember { mutableStateOf("AUTO") }
     var outputFormat by remember { mutableStateOf("MP4") }
     var outputFormatExpanded by remember { mutableStateOf(false) }
@@ -601,6 +612,56 @@ private fun VobConverterApp() {
                             },
                             enabled = sources.isNotEmpty() && !converting && !previewingVideo
                         )
+                    }
+                }
+                Card {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("CORTE MANUAL DO LETTERBOX", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            if (manualCropSpec == null) "Nenhum corte manual definido."
+                            else "Topo ${manualCropTop.toInt()}% • base ${manualCropBottom.toInt()}% • esquerda ${manualCropLeft.toInt()}% • direita ${manualCropRight.toInt()}%",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                if (sources.isNotEmpty() && !loadingManualCropFrame) {
+                                    loadingManualCropFrame = true
+                                    scope.launch {
+                                        val result = withContext(Dispatchers.IO) {
+                                            runCatching {
+                                                val frame = VobConversionEngine.createPreviewFrame(
+                                                    context, sources, (previewStartInput.toIntOrNull() ?: 0).coerceAtLeast(0)
+                                                )
+                                                val bitmap = decodeComparisonBitmap(frame)
+                                                    ?: error("Não foi possível abrir o quadro para selecionar o corte.")
+                                                frame to bitmap
+                                            }
+                                        }
+                                        loadingManualCropFrame = false
+                                        result.onSuccess { (frame, bitmap) ->
+                                            manualCropFrameFile?.delete()
+                                            manualCropFrameFile = frame
+                                            manualCropBitmap = bitmap
+                                            showManualCropDialog = true
+                                        }.onFailure { error ->
+                                            status = "Falha ao abrir o corte manual: ${error.localizedMessage ?: "erro desconhecido"}"
+                                        }
+                                    }
+                                }
+                            },
+                            enabled = sources.isNotEmpty() && !converting && !previewingVideo && !loadingManualCropFrame,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            if (loadingManualCropFrame) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            else Text("AJUSTAR CORTE MANUAL")
+                        }
+                        if (manualCropSpec != null) {
+                            TextButton(onClick = {
+                                manualCropTop = 0f; manualCropBottom = 0f
+                                manualCropLeft = 0f; manualCropRight = 0f
+                            }) { Text("REMOVER CORTE MANUAL") }
+                        }
                     }
                 }
                 Text("PASTA DE DESTINO AUTOMÁTICA", style = MaterialTheme.typography.titleMedium)
@@ -1258,7 +1319,7 @@ private fun VobConverterApp() {
                                                                         VobConversionEngine.convert(
                                                                             context, inputUris, kbps, fpsMode.name, selectedAudioIndex,
                                                                             audioBitrate, null,
-                                                                            rateControl, colorMode, aspectMode, null,
+                                                                            rateControl, colorMode, aspectMode, manualCropSpec,
                                                                             outputWidth.toIntOrNull() ?: 0, outputHeight.toIntOrNull() ?: 0, outputAspect,
                                                                             outputFormat = outputFormat,
                                                                             videoCodec = videoCodec,
@@ -1346,6 +1407,7 @@ private fun VobConverterApp() {
                                     "Áudio: $audioBitrate kbps • faixa ${selectedAudioIndex ?: "automática"}",
                                     "Cor: $colorMode",
                                     "Corte 16:9 para letterbox: $crop16x9Enabled",
+                                    "Corte manual (topo:base:esquerda:direita): ${manualCropSpec ?: "desativado"}",
                                     "Saída: $outputFormat • $videoCodec + $audioCodec",
                                     "Dimensões: ${outputWidth.ifBlank { "originais" }}×${outputHeight.ifBlank { "originais" }}",
                                     "Limpeza simples: $simpleCleanup • ${SimpleVideoCleanup.label(simpleCleanupLevel)}"
@@ -1364,7 +1426,7 @@ private fun VobConverterApp() {
                                     .putString(VideoConversionWorker.KEY_RATE_CONTROL, rateControl)
                                     .putString(VideoConversionWorker.KEY_COLOR_MODE, colorMode)
                                     .putString(VideoConversionWorker.KEY_ASPECT_MODE, if (crop16x9Enabled) "CROP_16_9" else "AUTO")
-                                    .putString(VideoConversionWorker.KEY_MANUAL_CROP, null)
+                                    .putString(VideoConversionWorker.KEY_MANUAL_CROP, manualCropSpec)
                                     .putInt(VideoConversionWorker.KEY_WIDTH, outputWidth.toIntOrNull() ?: 0)
                                     .putInt(VideoConversionWorker.KEY_HEIGHT, outputHeight.toIntOrNull() ?: 0)
                                     .putString(VideoConversionWorker.KEY_OUTPUT_ASPECT, outputAspect)
@@ -1558,6 +1620,69 @@ private fun VobConverterApp() {
                     }
                 }
             }
+        }
+        if (showManualCropDialog && manualCropBitmap != null) {
+            AlertDialog(
+                onDismissRequest = {
+                    showManualCropDialog = false
+                    manualCropBitmap = null
+                    manualCropFrameFile?.delete()
+                    manualCropFrameFile = null
+                },
+                title = { Text("Ajuste manual do letterbox") },
+                text = {
+                    Column(Modifier.fillMaxWidth().heightIn(max = 620.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Ajuste as quatro bordas até remover somente as faixas pretas. A área dentro do contorno será mantida.")
+                        val bitmap = manualCropBitmap!!
+                        val ratio = (bitmap.width.toFloat() / bitmap.height.toFloat()).coerceIn(0.6f, 2.2f)
+                        Box(Modifier.fillMaxWidth().aspectRatio(ratio)) {
+                            Image(bitmap.asImageBitmap(), contentDescription = "Quadro original para corte manual", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                            Canvas(Modifier.fillMaxSize()) {
+                                val l = size.width * manualCropLeft / 100f
+                                val r = size.width * (1f - manualCropRight / 100f)
+                                val t = size.height * manualCropTop / 100f
+                                val b = size.height * (1f - manualCropBottom / 100f)
+                                val shade = Color.Black.copy(alpha = 0.62f)
+                                drawRect(shade, Offset.Zero, androidx.compose.ui.geometry.Size(size.width, t))
+                                drawRect(shade, Offset(l, t), androidx.compose.ui.geometry.Size(l, b - t))
+                                drawRect(shade, Offset(r, t), androidx.compose.ui.geometry.Size(size.width - r, b - t))
+                                drawRect(shade, Offset(0f, b), androidx.compose.ui.geometry.Size(size.width, size.height - b))
+                                drawRect(Color(0xFF4CAF50), Offset(l, t), androidx.compose.ui.geometry.Size(r - l, b - t), style = Stroke(2.dp.toPx()))
+                            }
+                        }
+                        Text("Superior • ${manualCropTop.toInt()}%")
+                        Slider(manualCropTop, { manualCropTop = it }, valueRange = 0f..35f)
+                        Text("Inferior • ${manualCropBottom.toInt()}%")
+                        Slider(manualCropBottom, { manualCropBottom = it }, valueRange = 0f..35f)
+                        Text("Esquerda • ${manualCropLeft.toInt()}%")
+                        Slider(manualCropLeft, { manualCropLeft = it }, valueRange = 0f..25f)
+                        Text("Direita • ${manualCropRight.toInt()}%")
+                        Slider(manualCropRight, { manualCropRight = it }, valueRange = 0f..25f)
+                        Text("O corte será aplicado antes do redimensionamento, sem esticar a imagem.", style = MaterialTheme.typography.bodySmall)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showManualCropDialog = false
+                        manualCropBitmap = null
+                        manualCropFrameFile?.delete()
+                        manualCropFrameFile = null
+                        crop16x9Enabled = false
+                        aspectMode = "AUTO"
+                        status = "Corte manual definido. Gere uma prévia para conferir antes da conversão."
+                    }) { Text("APLICAR CORTE") }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        manualCropTop = 0f; manualCropBottom = 0f
+                        manualCropLeft = 0f; manualCropRight = 0f
+                        showManualCropDialog = false
+                        manualCropBitmap = null
+                        manualCropFrameFile?.delete()
+                        manualCropFrameFile = null
+                    }) { Text("CANCELAR / LIMPAR") }
+                }
+            )
         }
         if (showVideoPreview && previewVideoFile != null) {
             AlertDialog(
