@@ -1446,31 +1446,37 @@ private fun VobConverterApp() {
                                 )
                                 val allHistory = ConversionHistoryStore.load(context)
                                 historyItems = allHistory
-                                val completeReport = buildString {
-                                    append(operationReport)
+                                val historySummary = allHistory.take(8).joinToString("\\n") { it.toCompactCopyText() }
+                                val omittedHistory = (allHistory.size - 8).coerceAtLeast(0)
+                                val compactReport = buildString {
+                                    appendLine("VOB CONVERTER PRO • DIAGNÓSTICO COMPACTO")
+                                    appendLine("App: 0.1.x • data: ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date())}")
+                                    appendLine("Origem: ${sourceName.take(100)}")
+                                    appendLine("Status: ${status.take(220)}")
+                                    appendLine("Config: IA=$aiUpscale/$upscaleFactor • FPS=$fpsMode • saída=$outputFormat/$videoCodec • bitrate=${if (bitrate == "custom") customBitrate else bitrate} kbps • áudio=$audioBitrate kbps")
+                                    appendLine("Aparelho: ${Build.MANUFACTURER} ${Build.MODEL} • Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
                                     appendLine()
+                                    appendLine("=== RESUMO TÉCNICO ===")
+                                    appendLine(compactDiagnosticText(operationReport, 5600, 52))
                                     appendLine()
-                                    appendLine("========== HISTÓRICO COMPLETO DE TRABALHOS ==========")
-                                    if (allHistory.isEmpty()) appendLine("Nenhum trabalho registrado.")
-                                    else allHistory.forEachIndexed { index, item ->
-                                        appendLine()
-                                        appendLine("----- TRABALHO ${index + 1} -----")
-                                        appendLine(item.toCopyText())
-                                    }
-                                }
-                                diagnosticReport = completeReport
+                                    appendLine("=== ÚLTIMOS ${minOf(8, allHistory.size)} REGISTROS ===")
+                                    if (historySummary.isBlank()) appendLine("sem histórico")
+                                    else appendLine(historySummary)
+                                    if (omittedHistory > 0) appendLine("…mais $omittedHistory registros preservados no aparelho")
+                                }.trim()
+                                diagnosticReport = compactReport
                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                 if (clipboard != null) {
-                                    clipboard.setPrimaryClip(ClipData.newPlainText("Relatório total VOBConverterPro", completeReport))
-                                    status = "Relatório total da operação e histórico copiados. Pode colar tudo aqui na conversa."
+                                    clipboard.setPrimaryClip(ClipData.newPlainText("Diagnóstico compacto VOBConverterPro", compactReport))
+                                    status = "Relatório compacto copiado (até 8 históricos). Pode colar aqui; os logs completos continuam salvos no aparelho."
                                 } else {
-                                    status = "Relatório montado, mas a área de transferência está indisponível."
+                                    status = "Relatório compacto montado, mas a área de transferência está indisponível."
                                 }
                             },
                             enabled = !converting && !previewingVideo && !loadingAiModel && !testingAiInference,
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("COPIAR RELATÓRIO TOTAL DO APP") }
-                        Text("O relatório pode incluir os nomes dos arquivos selecionados e mensagens técnicas. Revise o conteúdo antes de compartilhar; vídeos e caminhos privados não são anexados.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                        ) { Text("COPIAR RELATÓRIO COMPACTO") }
+                        Text("Resumo enxuto com aparelho, configurações, erros importantes e até 8 registros recentes. Os logs completos continuam preservados no histórico. Revise nomes de arquivos antes de compartilhar.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                     }
                 }
                 if (mediaInfo.isNotBlank()) {

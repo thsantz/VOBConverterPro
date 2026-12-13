@@ -24,12 +24,17 @@ data class ConversionHistoryItem(
         appendLine("Estado: $state")
         appendLine("Mensagem: $message")
         appendLine("Formato: $format")
-        appendLine("Progresso: $progressMs / $totalMs ms • %.2f FPS".format(java.util.Locale.US, fps))
+        appendLine("Progresso: $progressMs/$totalMs ms • %.2f FPS".format(java.util.Locale.US, fps))
         appendLine("Atualizado: $updatedAt")
         appendLine("Arquivo: ${outputPath.ifBlank { "não disponível" }}")
-        appendLine()
-        appendLine("=== DIAGNÓSTICO / LOG ===")
-        appendLine(diagnostics.ifBlank { "Nenhum log técnico registrado." })
+        appendLine("Log: ${diagnostics.ifBlank { "não registrado" }}")
+    }
+
+    fun toCompactCopyText(): String = buildString {
+        appendLine("[$state] $sourceName")
+        appendLine("id=$id • formato=$format • progresso=$progressMs/$totalMs ms • fps=%.2f".format(java.util.Locale.US, fps))
+        if (message.isNotBlank()) appendLine("msg=$message")
+        if (diagnostics.isNotBlank()) appendLine(compactDiagnosticText(diagnostics, 1200, 12))
     }
 }
 
@@ -109,4 +114,27 @@ object ConversionHistoryStore {
 
     fun activeWorkId(context: Context): String? =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(ACTIVE_ID, null)
+}
+
+
+/** Reduz logs para compartilhamento sem alterar o diagnóstico original salvo no histórico. */
+internal fun compactDiagnosticText(raw: String, maxChars: Int = 5200, maxLines: Int = 55): String {
+    if (raw.isBlank()) return "sem detalhes técnicos"
+    val cleaned = raw.lineSequence()
+        .map { it.trim().replace(Regex("\\s+"), " ") }
+        .filter { it.isNotBlank() }
+        .fold(mutableListOf<String>()) { acc, line ->
+            if (acc.lastOrNull() != line) acc.add(line)
+            acc
+        }
+    val important = cleaned.filter { line ->
+        val s = line.lowercase()
+        listOf("error", "erro", "exception", "failed", "falha", "cancel", "timeout",
+            "delegate", "backend", "qnn", "adreno", "gpu", "cpu", "imdn", "fps",
+            "resolu", "codec", "ffmpeg", "warning", "aviso").any { it in s }
+    }
+    val selected = (important.takeLast(24) + cleaned.takeLast(24)).distinct().takeLast(maxLines)
+    val result = selected.joinToString("\\n")
+    if (result.length <= maxChars) return result
+    return result.take(maxChars - 24).substringBeforeLast("\\n") + "\\n[…log reduzido…]"
 }
