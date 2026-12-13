@@ -63,7 +63,8 @@ class VideoConversionWorker(
                     outputFormat = format,
                     videoCodec = inputData.getString(KEY_VIDEO_CODEC) ?: "H264",
                     audioCodec = inputData.getString(KEY_AUDIO_CODEC) ?: "AAC",
-                    cropEnabled = inputData.getBoolean(KEY_CROP_ENABLED, true),
+                    cropEnabled = inputData.getBoolean(KEY_CROP_ENABLED, true) ||
+                        !inputData.getString(KEY_MANUAL_CROP).isNullOrBlank(),
                     simpleCleanup = inputData.getBoolean(KEY_SIMPLE_CLEANUP, false),
                     simpleCleanupLevel = inputData.getString(KEY_CLEANUP_LEVEL) ?: SimpleVideoCleanup.BALANCED
                 ) { processed, total, fps ->
