@@ -1080,6 +1080,7 @@ private fun VobConverterApp() {
                                                                                             audioCodec = audioCodec,
                                                                                             enhancementProfile = aiEnhancementProfile,
                                                                                             onProgress = { processed, total, fps ->
+                                                                                                previewLastProgress = processed
                                                                                                 if (processed - previewLastSavedFrame >= 12 || processed >= total) {
                                                                                                     previewLastSavedFrame = processed
                                                                                                     previewLastProgress = processed
