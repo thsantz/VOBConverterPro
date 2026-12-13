@@ -152,6 +152,7 @@ private fun VobConverterApp() {
     var manualCropBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var manualCropFrameFile by remember { mutableStateOf<File?>(null) }
     var loadingManualCropFrame by remember { mutableStateOf(false) }
+    var manualCropFrameSeconds by remember { mutableStateOf("10") }
     val manualCropSpec = if (manualCropTop + manualCropBottom + manualCropLeft + manualCropRight > 0.01f)
         "P:${manualCropTop.toInt()}:${manualCropBottom.toInt()}:${manualCropLeft.toInt()}:${manualCropRight.toInt()}"
     else null
@@ -631,7 +632,7 @@ private fun VobConverterApp() {
                                         val result = withContext(Dispatchers.IO) {
                                             runCatching {
                                                 val frame = VobConversionEngine.createPreviewFrame(
-                                                    context, sources, (previewStartInput.toIntOrNull() ?: 0).coerceAtLeast(0)
+                                                    context, sources, (manualCropFrameSeconds.toIntOrNull() ?: 0).coerceAtLeast(0)
                                                 )
                                                 val bitmap = decodeComparisonBitmap(frame)
                                                     ?: error("Não foi possível abrir o quadro para selecionar o corte.")
@@ -1632,7 +1633,47 @@ private fun VobConverterApp() {
                 title = { Text("Ajuste manual do letterbox") },
                 text = {
                     Column(Modifier.fillMaxWidth().heightIn(max = 620.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Ajuste as quatro bordas até remover somente as faixas pretas. A área dentro do contorno será mantida.")
+                        Text("Escolha um instante do vídeo para encontrar uma cena clara. Depois ajuste as bordas usando esse quadro como referência.")
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = manualCropFrameSeconds,
+                                onValueChange = { value -> manualCropFrameSeconds = value.filter { it.isDigit() }.take(6) },
+                                label = { Text("Segundo do vídeo") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Button(
+                                onClick = {
+                                    if (!loadingManualCropFrame) {
+                                        loadingManualCropFrame = true
+                                        scope.launch {
+                                            val result = withContext(Dispatchers.IO) {
+                                                runCatching {
+                                                    val seconds = (manualCropFrameSeconds.toIntOrNull() ?: 0).coerceAtLeast(0)
+                                                    val frame = VobConversionEngine.createPreviewFrame(context, sources, seconds)
+                                                    val bitmap = decodeComparisonBitmap(frame)
+                                                        ?: error("Não foi possível abrir o quadro nesse instante.")
+                                                    frame to bitmap
+                                                }
+                                            }
+                                            loadingManualCropFrame = false
+                                            result.onSuccess { (frame, bitmap) ->
+                                                manualCropFrameFile?.delete()
+                                                manualCropFrameFile = frame
+                                                manualCropBitmap = bitmap
+                                            }.onFailure { error ->
+                                                status = "Não foi possível carregar esse frame: " + (error.localizedMessage ?: "verifique o tempo informado")
+                                            }
+                                        }
+                                    }
+                                },
+                                enabled = !loadingManualCropFrame && sources.isNotEmpty()
+                            ) {
+                                if (loadingManualCropFrame) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                else Text("IR")
+                            }
+                        }
+                        Text("Informe, por exemplo, 30 para visualizar o frame aos 30 segundos. Se estiver escuro, tente outro instante.")
                         val bitmap = manualCropBitmap!!
                         val ratio = (bitmap.width.toFloat() / bitmap.height.toFloat()).coerceIn(0.6f, 2.2f)
                         Box(Modifier.fillMaxWidth().aspectRatio(ratio)) {
