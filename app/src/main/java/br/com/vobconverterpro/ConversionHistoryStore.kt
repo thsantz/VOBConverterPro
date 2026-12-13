@@ -134,7 +134,7 @@ internal fun compactDiagnosticText(raw: String, maxChars: Int = 5200, maxLines: 
             "resolu", "codec", "ffmpeg", "warning", "aviso").any { it in s }
     }
     val selected = (important.takeLast(24) + cleaned.takeLast(24)).distinct().takeLast(maxLines)
-    val result = selected.joinToString("\\n")
+    val result = selected.joinToString("\n")
     if (result.length <= maxChars) return result
-    return result.take(maxChars - 24).substringBeforeLast("\\n") + "\\n[…log reduzido…]"
+    return result.take(maxChars - 24).substringBeforeLast("\n") + "\\n[…log reduzido…]"
 }

@@ -1446,7 +1446,7 @@ private fun VobConverterApp() {
                                 )
                                 val allHistory = ConversionHistoryStore.load(context)
                                 historyItems = allHistory
-                                val historySummary = allHistory.take(8).joinToString("\\n") { it.toCompactCopyText() }
+                                val historySummary = allHistory.take(8).joinToString("\n") { it.toCompactCopyText() }
                                 val omittedHistory = (allHistory.size - 8).coerceAtLeast(0)
                                 val compactReport = buildString {
                                     appendLine("VOB CONVERTER PRO • DIAGNÓSTICO COMPACTO")
