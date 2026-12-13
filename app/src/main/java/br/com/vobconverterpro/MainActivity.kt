@@ -108,8 +108,6 @@ private fun VobConverterApp() {
         }
     }
     LaunchedEffect(Unit) {
-        ConversionHistoryStore.recoverInterruptedAiPreviews(context)
-        historyItems = ConversionHistoryStore.load(context)
         if (Build.VERSION.SDK_INT >= 33 &&
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -167,6 +165,11 @@ private fun VobConverterApp() {
     var activeWorkId by remember { mutableStateOf(ConversionHistoryStore.activeWorkId(context)) }
     var handledWorkId by remember { mutableStateOf<String?>(null) }
     var showFullHistory by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        ConversionHistoryStore.recoverInterruptedAiPreviews(context)
+        historyItems = ConversionHistoryStore.load(context)
+    }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) {
