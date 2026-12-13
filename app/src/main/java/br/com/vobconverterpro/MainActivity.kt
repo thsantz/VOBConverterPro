@@ -1207,7 +1207,7 @@ private fun VobConverterApp() {
                                                                                     processedMs = processed
                                                                                     totalMs = total
                                                                                     progressFps = fps
-                                                                                    status = "Gerando prévia: " + (processed * 100L / total.coerceAtLeast(1L)).coerceIn(0L, 100L) + "% • %.2f FPS".format(java.util.Locale.US, fps)
+                                                                                    status = "Gerando prévia: ${(processed * 100L / total.coerceAtLeast(1L)).coerceIn(0L, 100L)}% • ${"%.2f".format(java.util.Locale.US, fps)} FPS"
                                                                                 }
                                                                             },
                                                                             previewDurationSeconds = 15,
