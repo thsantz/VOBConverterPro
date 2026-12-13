@@ -1113,6 +1113,20 @@ private fun VobConverterApp() {
                                                                                         )
                                                                                     }
                                         } catch (cancel: kotlinx.coroutines.CancellationException) {
+                                            ConversionHistoryStore.save(context, ConversionHistoryItem(
+                                                id = previewAttemptId,
+                                                sourceName = sourceName,
+                                                state = "CANCELADO",
+                                                message = "Prévia cancelada pelo usuário ou pelo sistema.",
+                                                format = "AI_PREVIEW",
+                                                outputPath = "",
+                                                diagnostics = previewInitialDiagnostics + "\\n\\n=== CANCELAMENTO ===\\nA coroutine foi cancelada antes de retornar um resultado completo. Último progresso: $previewLastProgress quadros.\\nMotivo: ${cancel.message ?: cancel.javaClass.simpleName}",
+                                                updatedAt = System.currentTimeMillis(),
+                                                progressMs = previewLastProgress.toLong(),
+                                                totalMs = totalMs,
+                                                fps = progressFps
+                                            ))
+                                            historyItems = ConversionHistoryStore.load(context)
                                             throw cancel
                                         } catch (error: Throwable) {
                                             val details = "Falha inesperada na prévia: ${error.javaClass.name}\n${error.stackTraceToString().takeLast(12000)}"
