@@ -1477,10 +1477,10 @@ private fun VobConverterApp() {
                                     "Vídeo: $kbps kbps • $rateControl",
                                     "Áudio: $audioBitrate kbps • faixa ${selectedAudioIndex ?: "automática"}",
                                     "Cor: $colorMode",
-                                    "Corte 16:9 para letterbox: $crop16x9Enabled",
+                                    "Corte de letterbox detectado aplicado: $crop16x9Enabled",
                                     "Corte manual (topo:base:esquerda:direita): ${manualCropSpec ?: "desativado"}",
                                     "Saída: $outputFormat • $videoCodec + $audioCodec",
-                                    "Dimensões: ${outputWidth.ifBlank { "originais" }}×${outputHeight.ifBlank { "originais" }}",
+                                    "Dimensões-base: ${outputWidth.ifBlank { "originais" }}×${outputHeight.ifBlank { "originais" }} • formato ${outputAspect}",
                                     "Limpeza simples: $simpleCleanup • ${SimpleVideoCleanup.label(simpleCleanupLevel)}"
                                 ).joinToString("\n")
                                 val requestData = Data.Builder()
@@ -1496,7 +1496,7 @@ private fun VobConverterApp() {
                                     .putString(VideoConversionWorker.KEY_CROP, if (crop16x9Enabled) detectedLetterboxCrop else null)
                                     .putString(VideoConversionWorker.KEY_RATE_CONTROL, rateControl)
                                     .putString(VideoConversionWorker.KEY_COLOR_MODE, colorMode)
-                                    .putString(VideoConversionWorker.KEY_ASPECT_MODE, if (crop16x9Enabled) "CROP_16_9" else "AUTO")
+                                    .putString(VideoConversionWorker.KEY_ASPECT_MODE, aspectMode)
                                     .putString(VideoConversionWorker.KEY_MANUAL_CROP, manualCropSpec)
                                     .putInt(VideoConversionWorker.KEY_WIDTH, outputWidth.toIntOrNull() ?: 0)
                                     .putInt(VideoConversionWorker.KEY_HEIGHT, outputHeight.toIntOrNull() ?: 0)
