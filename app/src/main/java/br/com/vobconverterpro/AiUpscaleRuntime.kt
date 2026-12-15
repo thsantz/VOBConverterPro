@@ -38,6 +38,7 @@ object AiUpscaleRuntime {
     private var inputBuffer: FloatBuffer? = null
     private var outputBuffer: FloatBuffer? = null
     private var inputValues: FloatArray? = null
+    private var outputValues: FloatArray? = null
     private val lock = Any()
 
     fun initializeModel(path: String, profile: String = "BALANCED", backendPreference: String = "GPU", skelLibraryDir: String = ""): String = synchronized(lock) {
@@ -68,6 +69,9 @@ object AiUpscaleRuntime {
                     inputBuffer = allocateTensor(IH * IW * C)
                     outputBuffer = allocateTensor(OH * OW * C)
                     inputValues = FloatArray(IH * IW * C)
+            outputValues = FloatArray(OH * OW * C)
+                outputValues = FloatArray(OH * OW * C)
+                    outputValues = FloatArray(OH * OW * C)
                     backend = "Qualcomm QNN - Hexagon HTP"
                     errorText = "IMDN_RTC pronto - NPU Qualcomm QNN/HTP - neural 2x."
                     return@synchronized errorText
@@ -183,6 +187,7 @@ object AiUpscaleRuntime {
             val input = inputBuffer ?: error("Buffer de entrada IMDN_RTC não inicializado.")
             val output = outputBuffer ?: error("Buffer de saída IMDN_RTC não inicializado.")
             val inputArray = inputValues ?: error("Array de entrada IMDN_RTC não inicializado.")
+            val outputArray = outputValues ?: error("Array de saída IMDN_RTC não inicializado.")
             input.clear()
             output.clear()
 
@@ -250,18 +255,17 @@ object AiUpscaleRuntime {
             // channel (millions of JNI/ bounds-checked calls per frame). Copy the
             // tensor to a primitive array once, then do plain array reads in the
             // pixel remap loop. This stage was dominating frame time on Adreno.
-            val outputValues = FloatArray(OW * OH * C)
             output.rewind()
-            output.get(outputValues)
+            output.get(outputArray)
             for (y in 0 until outputHeight) {
                 val modelRow = modelXByOutputY[y]
                 val destinationRow = y * outputWidth * C
                 for (x in 0 until outputWidth) {
                     val source = (modelYByOutputX[x] * OW + modelRow) * C
                     val destination = destinationRow + x * C
-                    result[destination] = (outputValues[source].coerceIn(0f, 1f) * 255).roundToInt().toByte()
-                    result[destination + 1] = (outputValues[source + 1].coerceIn(0f, 1f) * 255).roundToInt().toByte()
-                    result[destination + 2] = (outputValues[source + 2].coerceIn(0f, 1f) * 255).roundToInt().toByte()
+                    result[destination] = (outputArray[source].coerceIn(0f, 1f) * 255).roundToInt().toByte()
+                    result[destination + 1] = (outputArray[source + 1].coerceIn(0f, 1f) * 255).roundToInt().toByte()
+                    result[destination + 2] = (outputArray[source + 2].coerceIn(0f, 1f) * 255).roundToInt().toByte()
                 }
             }
             lastOutputMs = (System.nanoTime() - outputStarted) / 1_000_000L
@@ -289,6 +293,7 @@ object AiUpscaleRuntime {
         inputBuffer = null
         outputBuffer = null
         inputValues = null
+        outputValues = null
         lastInferenceMs = 0L
         lastPreparationMs = 0L
         lastOutputMs = 0L
