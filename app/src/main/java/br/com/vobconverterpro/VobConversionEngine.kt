@@ -453,9 +453,7 @@ object VobConversionEngine {
 
             // Apply explicit output framing independently of resolution. Manual/detected
             // letterbox crop takes precedence; an aspect crop is then used only if needed.
-            val targetRatio = if (!hasManualCrop) {
-                AspectCrop.targetDisplayRatio(aspectMode, outputAspect, finalOutputWidth, finalOutputHeight)
-            } else null
+            val targetRatio = AspectCrop.targetDisplayRatio(aspectMode, outputAspect, finalOutputWidth, finalOutputHeight)
             if (targetRatio != null && targetRatio.isFinite() && targetRatio > 0.0) {
                 val sarMatch = Regex("""SAR\s+(\d+):(\d+)""").find(videoLine)
                 val sar = if (sarMatch != null) {
@@ -474,7 +472,7 @@ object VobConversionEngine {
                 }
                 val aspectCrop = AspectCrop.calculate(cropWidth, cropHeight, sar, targetRatio)
                 if (aspectCrop != null) filters.add("crop=$aspectCrop")
-                if (targetRatio != null) mediaInfo += " • Corte central 16:9 aplicado por opção do usuário"
+                if (targetRatio != null) mediaInfo += " • Enquadramento de saída ${outputAspect.takeIf { it != "SOURCE" } ?: "16:9"} aplicado"
             }
             if (finalOutputWidth > 0 || finalOutputHeight > 0) {
                 require(finalOutputWidth in 160..7680 && finalOutputHeight in 120..4320) {
