@@ -63,6 +63,7 @@ object AiVideoUpscaleEngine {
         previewStartSeconds: Int = 0,
         audioStreamIndex: Int? = null,
         cropEnabled: Boolean = true,
+        crop: String? = null,
         aspectMode: String = "AUTO",
         colorMode: String = "BT709_FROM_BT601",
         fpsMode: String = "PRESERVE",
@@ -176,17 +177,31 @@ object AiVideoUpscaleEngine {
             val videoLine = probe.lineSequence().firstOrNull { it.contains("Video:") }.orEmpty()
             require(videoLine.isNotBlank()) { "Faixa de vídeo não encontrada na origem." }
             val inputFilters = mutableListOf<String>()
+            val sizeMatch = Regex("""(\d{3,5})x(\d{3,5})""").find(videoLine)
+                ?: error("Não foi possível identificar a resolução da fonte para calcular o recorte da prévia IA.")
+            val sourceWidth = sizeMatch.groupValues[1].toInt()
+            val sourceHeight = sizeMatch.groupValues[2].toInt()
+            var cropBaseWidth = sourceWidth
+            var cropBaseHeight = sourceHeight
+            if (cropEnabled && !crop.isNullOrBlank()) {
+                val values = crop.split(":").mapNotNull { it.toIntOrNull() }
+                require(values.size == 4 && values[0] >= 2 && values[1] >= 2 &&
+                    values[2] >= 0 && values[3] >= 0 &&
+                    values[2] + values[0] <= sourceWidth && values[3] + values[1] <= sourceHeight) {
+                    "O corte de letterbox detectado é inválido para esta resolução."
+                }
+                inputFilters.add("crop=$crop")
+                cropBaseWidth = values[0]
+                cropBaseHeight = values[1]
+                diagnosticLog.appendLine("Letterbox IA: corte detectado aplicado antes da inferência ($crop).")
+            }
             val targetRatio = if (cropEnabled) {
                 AspectCrop.targetDisplayRatio(aspectMode, outputAspect, outputWidth, outputHeight)
             } else null
             if (targetRatio != null && targetRatio.isFinite() && targetRatio > 0.0) {
                 val sarMatch = Regex("""SAR\s+(\d+):(\d+)""").find(videoLine)
                 val sar = if (sarMatch != null) sarMatch.groupValues[1].toDouble() / sarMatch.groupValues[2].toDouble() else 1.0
-                val sizeMatch = Regex("""(\d{3,5})x(\d{3,5})""").find(videoLine)
-                    ?: error("Não foi possível identificar a resolução da fonte para calcular o recorte da prévia IA.")
-                val width = sizeMatch.groupValues[1].toInt()
-                val height = sizeMatch.groupValues[2].toInt()
-                val aspectCrop = AspectCrop.calculate(width, height, sar, targetRatio)
+                val aspectCrop = AspectCrop.calculate(cropBaseWidth, cropBaseHeight, sar, targetRatio)
                 if (aspectCrop != null) inputFilters.add("crop=$aspectCrop")
             }
             val ntscDvdSource = videoLine.contains("720x480") &&
@@ -220,8 +235,11 @@ object AiVideoUpscaleEngine {
             resolvedInputFilter?.takeIf { it.isNotBlank() }?.let(inputFilters::add)
             if (colorMode == "BT709_FROM_BT601") inputFilters.add(ColorConversion.bt601ToBt709Filter())
             val extractionFilter = if (inputFilters.isEmpty()) "" else " -vf " + quote(inputFilters.joinToString(","))
-            val requestedFinalWidth = if (aspectMode == "OUTPUT_848_480") 848 else outputWidth
-            val requestedFinalHeight = if (aspectMode == "OUTPUT_848_480") 480 else outputHeight
+            val requestedRawWidth = if (aspectMode == "OUTPUT_848_480") 848 else outputWidth
+            val requestedRawHeight = if (aspectMode == "OUTPUT_848_480") 480 else outputHeight
+            val outputCanvas = OutputAspectGeometry.resolve(requestedRawWidth, requestedRawHeight, outputAspect)
+            val requestedFinalWidth = outputCanvas.first
+            val requestedFinalHeight = outputCanvas.second
             require((requestedFinalWidth == 0 && requestedFinalHeight == 0) ||
                 (requestedFinalWidth in 160..7680 && requestedFinalHeight in 120..4320 &&
                     requestedFinalWidth % 2 == 0 && requestedFinalHeight % 2 == 0)) {
