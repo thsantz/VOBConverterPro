@@ -145,6 +145,8 @@ private fun VobConverterApp() {
     var audioBitrate by remember { mutableStateOf(192) }
     var audioBitrateExpanded by remember { mutableStateOf(false) }
     var crop16x9Enabled by remember { mutableStateOf(false) }
+    var detectedLetterboxCrop by remember { mutableStateOf<String?>(null) }
+    var outputAspectExpanded by remember { mutableStateOf(false) }
     var manualCropTop by remember { mutableFloatStateOf(0f) }
     var manualCropBottom by remember { mutableFloatStateOf(0f) }
     var manualCropLeft by remember { mutableFloatStateOf(0f) }
@@ -277,6 +279,8 @@ private fun VobConverterApp() {
                 val tracks = inspection?.audioTracks.orEmpty()
                 audioTracks = tracks
                 videoInspection = inspection?.videoInfo.orEmpty()
+                detectedLetterboxCrop = inspection?.crop
+                crop16x9Enabled = false
                 selectedAudioIndex = tracks.firstOrNull()?.streamIndex
                 inspectingAudio = false
                 val audioStatus = when {
@@ -634,20 +638,18 @@ private fun VobConverterApp() {
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Remover barras pretas • corte 16:9")
+                            Text("Aplicar corte de letterbox detectado")
                             Text(
-                                "Ative somente quando souber que o vídeo é letterbox. Desativado, o quadro inteiro é preservado.",
+                                detectedLetterboxCrop?.let { "Detector analisou 9 pontos do vídeo. Corte sugerido: $it (largura:altura:x:y)." }
+                                    ?: "Nenhuma borda preta consistente foi confirmada em pelo menos dois pontos. O vídeo será preservado sem corte automático.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.secondary
                             )
                         }
                         Switch(
                             checked = crop16x9Enabled,
-                            onCheckedChange = {
-                                crop16x9Enabled = it
-                                aspectMode = if (it) "CROP_16_9" else "AUTO"
-                            },
-                            enabled = sources.isNotEmpty() && !converting && !previewingVideo
+                            onCheckedChange = { crop16x9Enabled = it; aspectMode = "AUTO" },
+                            enabled = detectedLetterboxCrop != null && sources.isNotEmpty() && !converting && !previewingVideo
                         )
                     }
                 }
@@ -789,6 +791,10 @@ private fun VobConverterApp() {
                             "1080P_16_9" -> "1080p Full HD • 1920×1080"
                             "1440P_16_9" -> "1440p QHD • 2560×1440"
                             "2160P_16_9" -> "2160p 4K • 3840×2160"
+                            "480P_4_3" -> "480p • 640×480"
+                            "720P_4_3" -> "720p • 960×720"
+                            "1080P_4_3" -> "1080p • 1440×1080"
+                            "2160P_4_3" -> "4K • 2880×2160"
                             "CUSTOM" -> "Personalizada"
                             else -> "Original da fonte"
                         },
@@ -838,6 +844,33 @@ private fun VobConverterApp() {
                         label = { Text("Altura (px)") }, modifier = Modifier.weight(1f), singleLine = true)
                 }
                 Text("Escolha Original, presets widescreen 16:9 ou formatos clássicos 4:3 (640×480, 960×720, 1440×1080 e 2880×2160). Também é possível informar dimensões personalizadas. Sem IA, aumentar a resolução é redimensionamento convencional.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                ExposedDropdownMenuBox(expanded = outputAspectExpanded, onExpandedChange = { outputAspectExpanded = it }) {
+                    OutlinedTextField(
+                        value = when (outputAspect) {
+                            "16:9" -> "Widescreen • 16:9"
+                            "4:3" -> "Clássico • 4:3"
+                            "1:1" -> "Quadrado • 1:1"
+                            "9:16" -> "Vertical • 9:16"
+                            "21:9" -> "Ultrawide • 21:9"
+                            else -> "Original da fonte"
+                        },
+                        onValueChange = {}, readOnly = true, label = { Text("Formato de tela de saída") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(outputAspectExpanded) },
+                        modifier = Modifier.menuAnchor().fillMaxWidth()
+                    )
+                    ExposedDropdownMenu(expanded = outputAspectExpanded, onDismissRequest = { outputAspectExpanded = false }) {
+                        listOf("SOURCE" to "Original da fonte", "16:9" to "Widescreen • 16:9",
+                            "4:3" to "Clássico • 4:3", "1:1" to "Quadrado • 1:1",
+                            "9:16" to "Vertical • 9:16", "21:9" to "Ultrawide • 21:9").forEach { item ->
+                            DropdownMenuItem(text = { Text(item.second) }, onClick = {
+                                outputAspect = item.first
+                                outputAspectExpanded = false
+                            })
+                        }
+                    }
+                }
+                Text("O formato define o enquadramento final; a resolução define o nível de detalhe. Ao escolher um formato, o app calcula as dimensões correspondentes sem esticar a imagem.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                 Text("QUALIDADE DE VÍDEO", style = MaterialTheme.typography.titleMedium)
                 var expanded by remember { mutableStateOf(false) }
@@ -1459,7 +1492,7 @@ private fun VobConverterApp() {
                                     .putInt(VideoConversionWorker.KEY_AUDIO_BITRATE, audioBitrate)
                                     .putString(VideoConversionWorker.KEY_MODE, fpsMode.name)
                                     .putInt(VideoConversionWorker.KEY_AUDIO_STREAM, selectedAudioIndex ?: -1)
-                                    .putString(VideoConversionWorker.KEY_CROP, null)
+                                    .putString(VideoConversionWorker.KEY_CROP, if (crop16x9Enabled) detectedLetterboxCrop else null)
                                     .putString(VideoConversionWorker.KEY_RATE_CONTROL, rateControl)
                                     .putString(VideoConversionWorker.KEY_COLOR_MODE, colorMode)
                                     .putString(VideoConversionWorker.KEY_ASPECT_MODE, if (crop16x9Enabled) "CROP_16_9" else "AUTO")
@@ -1469,7 +1502,7 @@ private fun VobConverterApp() {
                                     .putString(VideoConversionWorker.KEY_OUTPUT_ASPECT, outputAspect)
                                     .putString(VideoConversionWorker.KEY_VIDEO_CODEC, videoCodec)
                                     .putString(VideoConversionWorker.KEY_AUDIO_CODEC, audioCodec)
-                                    .putBoolean(VideoConversionWorker.KEY_CROP_ENABLED, crop16x9Enabled)
+                                    .putBoolean(VideoConversionWorker.KEY_CROP_ENABLED, crop16x9Enabled || outputAspect != "SOURCE")
                                     .putBoolean(VideoConversionWorker.KEY_SIMPLE_CLEANUP, simpleCleanup)
                                     .putString(VideoConversionWorker.KEY_CLEANUP_LEVEL, simpleCleanupLevel)
                                     .build()
