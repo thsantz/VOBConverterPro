@@ -79,21 +79,25 @@ object VobConversionEngine {
             prepareInput(context, inputUris, input)
             val log = FFmpegKit.execute("-hide_banner -i ${quote(input.absolutePath)}").allLogsAsString.orEmpty()
             val durationMs = parseDurationMillis(log)
-            // Letterbox detection was intentionally removed. The user now opts into
-            // a fixed 16:9 crop manually only when they know the source is letterboxed.
-            val crop: String? = null
-            val fieldFractions = when {
-                durationMs >= 180_000L -> listOf(0.10, 0.30, 0.50, 0.70, 0.90)
-                durationMs >= 45_000L -> listOf(0.15, 0.50, 0.85)
-                else -> listOf(0.0)
-            }
-            val fieldSamples = fieldFractions.map { fraction ->
+            val sourceSize = Regex("""(\\d{3,5})x(\\d{3,5})""").find(log)
+            val sourceWidth = sourceSize?.groupValues?.get(1)?.toIntOrNull() ?: 0
+            val sourceHeight = sourceSize?.groupValues?.get(2)?.toIntOrNull() ?: 0
+            // Nine evenly spaced timeline samples reduce false positives from subtitles,
+            // dark scenes and temporary fades. cropdetect uses a conservative black threshold.
+            val fieldFractions = if (durationMs >= 10_000L)
+                (0..8).map { 0.05 + it * 0.1125 } else listOf(0.0)
+            val fieldSamples = mutableListOf<String>()
+            val cropSamples = mutableListOf<String>()
+            fieldFractions.forEach { fraction ->
                 val seekSeconds = durationMs * fraction / 1000.0
                 val seek = if (seekSeconds > 0.0) "-ss ${String.format(java.util.Locale.US, "%.3f", seekSeconds)} " else ""
-                FFmpegKit.execute(
-                    "-hide_banner ${seek}-i ${quote(input.absolutePath)} -vf idet,metadata=mode=print -frames:v 120 -an -f null -"
+                val sample = FFmpegKit.execute(
+                    "-hide_banner -loglevel info ${seek}-i ${quote(input.absolutePath)} -vf \"idet,cropdetect=limit=0.06:round=2:reset=0\" -frames:v 60 -an -f null -"
                 ).allLogsAsString.orEmpty()
+                fieldSamples.add(sample)
+                cropSamples.add(sample)
             }
+            val crop = LetterboxCropDetector.detect(cropSamples, sourceWidth, sourceHeight)
             val fieldSampleTimes = fieldFractions.map { durationMs * it / 1000.0 }
             val fieldReport = CadenceDiagnostics.summarizeFieldInspection(fieldSamples, fieldSampleTimes)
             MediaInspection(
@@ -335,8 +339,9 @@ object VobConversionEngine {
                     return ConversionResult(false, null, message, mediaInfo, diagnosticLog.toString().takeLast(30000))
                 }
             }
-            val finalOutputWidth = outputWidth
-            val finalOutputHeight = outputHeight
+            val resolvedCanvas = OutputAspectGeometry.resolve(outputWidth, outputHeight, outputAspect)
+            val finalOutputWidth = resolvedCanvas.first
+            val finalOutputHeight = resolvedCanvas.second
             if (mode == "AUTO_DETECT") {
                 // Sample up to seven separated portions so one scene does not
                 // determine the cadence policy for an entire DVD title.
@@ -446,11 +451,12 @@ object VobConversionEngine {
                 mediaInfo += " • Recorte manual de imagem aplicado"
             }
 
-            // Crop to the requested display aspect ratio while accounting for DVD non-square pixels.
-            val targetRatio = if (cropEnabled && !hasManualCrop) {
+            // Apply explicit output framing independently of resolution. Manual/detected
+            // letterbox crop takes precedence; an aspect crop is then used only if needed.
+            val targetRatio = if (!hasManualCrop) {
                 AspectCrop.targetDisplayRatio(aspectMode, outputAspect, finalOutputWidth, finalOutputHeight)
             } else null
-            if (cropEnabled && targetRatio != null && targetRatio.isFinite() && targetRatio > 0.0) {
+            if (targetRatio != null && targetRatio.isFinite() && targetRatio > 0.0) {
                 val sarMatch = Regex("""SAR\s+(\d+):(\d+)""").find(videoLine)
                 val sar = if (sarMatch != null) {
                     sarMatch.groupValues[1].toDouble() / sarMatch.groupValues[2].toDouble()
