@@ -69,8 +69,6 @@ object AiUpscaleRuntime {
                     inputBuffer = allocateTensor(IH * IW * C)
                     outputBuffer = allocateTensor(OH * OW * C)
                     inputValues = FloatArray(IH * IW * C)
-            outputValues = FloatArray(OH * OW * C)
-                outputValues = FloatArray(OH * OW * C)
                     outputValues = FloatArray(OH * OW * C)
                     backend = "Qualcomm QNN - Hexagon HTP"
                     errorText = "IMDN_RTC pronto - NPU Qualcomm QNN/HTP - neural 2x."
@@ -102,6 +100,7 @@ object AiUpscaleRuntime {
                 inputBuffer = input
                 outputBuffer = output
                 inputValues = FloatArray(IH * IW * C)
+                outputValues = FloatArray(OH * OW * C)
                 backend = if (qnnError.isNotBlank()) "GPU Adreno (fallback após falha QNN)" else "GPU Adreno"
                 errorText = "IMDN_RTC pronto • TensorFlow Lite • $backend • neural 2x." + if (qnnError.isNotBlank()) "\n$qnnError" else ""
                 return@synchronized errorText
@@ -122,6 +121,7 @@ object AiUpscaleRuntime {
             inputBuffer = allocateTensor(IH * IW * C)
             outputBuffer = allocateTensor(OH * OW * C)
             inputValues = FloatArray(IH * IW * C)
+            outputValues = FloatArray(OH * OW * C)
             interpreter = cpu
             backend = "CPU fallback"
             errorText = "IMDN_RTC pronto • TensorFlow Lite • CPU fallback. " + (if (qnnError.isNotBlank()) "$qnnError. " else "") + "GPU: $gpuError"
