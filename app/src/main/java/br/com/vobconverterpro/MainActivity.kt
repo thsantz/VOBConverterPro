@@ -42,6 +42,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.background
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.res.painterResource
@@ -464,18 +466,18 @@ private fun VobConverterApp() {
 
     MaterialTheme(
         colorScheme = darkColorScheme(
-            primary = Color(0xFF72E5D2),
-            onPrimary = Color(0xFF06251F),
-            secondary = Color(0xFFB4A4FF),
-            onSecondary = Color(0xFF21164A),
-            tertiary = Color(0xFFFFC987),
-            background = Color(0xFF080D18),
-            surface = Color(0xFF131D2D),
-            surfaceVariant = Color(0xFF1D2A40),
+            primary = Color(0xFFFF6B4A),
+            onPrimary = Color(0xFF2B100A),
+            secondary = Color(0xFFB69CFF),
+            onSecondary = Color(0xFF241447),
+            tertiary = Color(0xFFFFC857),
+            background = Color(0xFF090B13),
+            surface = Color(0xFF171A27),
+            surfaceVariant = Color(0xFF222638),
             onBackground = Color(0xFFF2F5FC),
             onSurface = Color(0xFFF2F5FC),
             onSurfaceVariant = Color(0xFFB9C6DA),
-            outline = Color(0xFF3A4B66)
+            outline = Color(0xFF41465D)
         ),
         shapes = MaterialTheme.shapes.copy(
             small = RoundedCornerShape(12.dp),
@@ -504,7 +506,12 @@ private fun VobConverterApp() {
                     elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
                 ) {
                     Row(
-                        Modifier.fillMaxWidth().padding(if (compactLayout) 16.dp else 22.dp),
+                        Modifier.fillMaxWidth()
+                            .background(
+                                Brush.linearGradient(listOf(Color(0xFF3A1C37), Color(0xFF702D3F), Color(0xFFB94D36))),
+                                shape = MaterialTheme.shapes.large
+                            )
+                            .padding(if (compactLayout) 18.dp else 26.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
@@ -522,8 +529,8 @@ private fun VobConverterApp() {
                                 ),
                                 color = MaterialTheme.colorScheme.primary
                             )
-                            Text("CONVERSÃO • RESTAURAÇÃO • CONTROLE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
-                            Text("VOB  →  MP4 / MKV / MOV", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("CONVERSÃO • RESTAURAÇÃO • CONTROLE", style = MaterialTheme.typography.labelMedium, color = Color(0xFFFFD3C8))
+                            Text("VOB  →  MP4 / MKV / MOV", style = MaterialTheme.typography.bodyMedium, color = Color(0xFFFFE8E1))
                         }
                     }
                 }
