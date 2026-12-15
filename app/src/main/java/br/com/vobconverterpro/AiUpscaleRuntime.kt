@@ -239,15 +239,22 @@ object AiUpscaleRuntime {
                 ((top + ox * fit) * 2).toInt().coerceIn(0, OH - 1)
             }
             val outputStarted = System.nanoTime()
+            // FloatBuffer.get(index) performs an absolute buffer access for every
+            // channel (millions of JNI/ bounds-checked calls per frame). Copy the
+            // tensor to a primitive array once, then do plain array reads in the
+            // pixel remap loop. This stage was dominating frame time on Adreno.
+            val outputValues = FloatArray(OW * OH * C)
+            output.rewind()
+            output.get(outputValues)
             for (y in 0 until outputHeight) {
                 val modelRow = modelXByOutputY[y]
+                val destinationRow = y * outputWidth * C
                 for (x in 0 until outputWidth) {
-                    val modelColumn = modelYByOutputX[x]
-                    val source = (modelColumn * OW + modelRow) * C
-                    val destination = (y * outputWidth + x) * C
-                    result[destination] = (output.get(source).coerceIn(0f, 1f) * 255).roundToInt().toByte()
-                    result[destination + 1] = (output.get(source + 1).coerceIn(0f, 1f) * 255).roundToInt().toByte()
-                    result[destination + 2] = (output.get(source + 2).coerceIn(0f, 1f) * 255).roundToInt().toByte()
+                    val source = (modelYByOutputX[x] * OW + modelRow) * C
+                    val destination = destinationRow + x * C
+                    result[destination] = (outputValues[source].coerceIn(0f, 1f) * 255).roundToInt().toByte()
+                    result[destination + 1] = (outputValues[source + 1].coerceIn(0f, 1f) * 255).roundToInt().toByte()
+                    result[destination + 2] = (outputValues[source + 2].coerceIn(0f, 1f) * 255).roundToInt().toByte()
                 }
             }
             lastOutputMs = (System.nanoTime() - outputStarted) / 1_000_000L
