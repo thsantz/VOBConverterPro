@@ -79,7 +79,7 @@ object VobConversionEngine {
             prepareInput(context, inputUris, input)
             val log = FFmpegKit.execute("-hide_banner -i ${quote(input.absolutePath)}").allLogsAsString.orEmpty()
             val durationMs = parseDurationMillis(log)
-            val sourceSize = Regex("""(\\d{3,5})x(\\d{3,5})""").find(log)
+            val sourceSize = Regex("""(\d{3,5})x(\d{3,5})""").find(log)
             val sourceWidth = sourceSize?.groupValues?.get(1)?.toIntOrNull() ?: 0
             val sourceHeight = sourceSize?.groupValues?.get(2)?.toIntOrNull() ?: 0
             // Nine evenly spaced timeline samples reduce false positives from subtitles,
