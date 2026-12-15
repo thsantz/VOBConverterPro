@@ -189,21 +189,33 @@ object AiVideoUpscaleEngine {
                 val aspectCrop = AspectCrop.calculate(width, height, sar, targetRatio)
                 if (aspectCrop != null) inputFilters.add("crop=$aspectCrop")
             }
+            val ntscDvdSource = videoLine.contains("720x480") &&
+                (videoLine.contains("29.97") || videoLine.contains("30000/1001"))
             when (fpsMode) {
                 "DEINTERLACE" -> {
-                    inputFilters.add("bwdif=mode=send_frame:parity=auto:deint=all")
+                    inputFilters.add(0, "bwdif=mode=send_frame:parity=auto:deint=all")
                     diagnosticLog.appendLine("Cadência IA: desentrelaçamento completo (bwdif/send_frame).")
                 }
                 "AUTO_DETECT" -> {
-                    // The AI preview does not yet run the multi-segment IVTC classifier.
-                    // Use FFmpeg's interlace flags to deinterlace only flagged frames,
-                    // preserving progressive frames and avoiding a startup rejection
-                    // when AUTO_DETECT is the app's default setting.
-                    inputFilters.add("bwdif=mode=send_frame:parity=auto:deint=interlaced")
-                    diagnosticLog.appendLine("Cadência IA: automático compatível com prévia — bwdif adaptativo somente em quadros sinalizados como entrelaçados; IVTC automático não aplicado.")
+                    // Conservative adaptive deinterlacing remains the fallback here.
+                    // IVTC is only applied when the user explicitly selects it.
+                    inputFilters.add(0, "bwdif=mode=send_frame:parity=auto:deint=interlaced")
+                    diagnosticLog.appendLine("Cadência IA: automático — bwdif adaptativo em quadros sinalizados; IVTC explícito disponível para DVD NTSC 29,97.")
                 }
                 "PRESERVE" -> diagnosticLog.appendLine("Cadência IA: FPS original preservado, sem filtro temporal.")
-                "IVTC" -> error("IVTC ainda não está disponível na prévia com IA. Selecione Automático, Desentrelaçar ou Manter FPS original.")
+                "IVTC" -> {
+                    require(ntscDvdSource) {
+                        "IVTC exige uma fonte DVD NTSC 720×480 a aproximadamente 29,97 FPS. A origem atual não atende a esses critérios; use Automático ou Manter FPS."
+                    }
+                    val cadenceFilters = SimpleVideoCleanup.availableFilterNames(
+                        FFmpegKit.execute("-hide_banner -filters").allLogsAsString.orEmpty()
+                    )
+                    require("fieldmatch" in cadenceFilters && "decimate" in cadenceFilters && "yadif" in cadenceFilters) {
+                        "IVTC indisponível nesta compilação do FFmpeg: são necessários fieldmatch, yadif e decimate."
+                    }
+                    inputFilters.add(0, "fieldmatch=order=auto:combmatch=full,yadif=deint=interlaced,decimate")
+                    diagnosticLog.appendLine("Cadência IA: IVTC 3:2 ativado antes da inferência neural. Saída temporal 24000/1001 FPS; áudio original será preservado.")
+                }
             }
             resolvedInputFilter?.takeIf { it.isNotBlank() }?.let(inputFilters::add)
             if (colorMode == "BT709_FROM_BT601") inputFilters.add(ColorConversion.bt601ToBt709Filter())
@@ -219,7 +231,11 @@ object AiVideoUpscaleEngine {
                 ?: error("Não foi possível identificar a resolução da origem para dimensionar os lotes.")
             val sourceWidth = sourceSizeMatch.groupValues[1].toInt()
             val sourceHeight = sourceSizeMatch.groupValues[2].toInt()
-            val fps = parseFps(videoLine)
+            val sourceFps = parseFps(videoLine)
+            // IVTC removes one repeated frame from each 5-frame NTSC telecine cycle.
+            // The AI frame scheduler and encoded raw-video timestamps must use the
+            // resulting film cadence, not the original 29.97 interlaced cadence.
+            val fps = if (fpsMode == "IVTC") "24000/1001" else sourceFps
             val fpsValue = fpsToDouble(fps)
             val durationMs = parseDuration(probe)
             diagnosticLog.appendLine("Vídeo: $videoLine")
