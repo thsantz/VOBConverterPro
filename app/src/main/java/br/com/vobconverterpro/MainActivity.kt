@@ -1389,7 +1389,7 @@ private fun VobConverterApp() {
                                     withContext(Dispatchers.IO) {
                                                                         VobConversionEngine.convert(
                                                                             context, inputUris, kbps, fpsMode.name, selectedAudioIndex,
-                                                                            audioBitrate, null,
+                                                                            audioBitrate, if (crop16x9Enabled) detectedLetterboxCrop else null,
                                                                             rateControl, colorMode, aspectMode, manualCropSpec,
                                                                             outputWidth.toIntOrNull() ?: 0, outputHeight.toIntOrNull() ?: 0, outputAspect,
                                                                             outputFormat = outputFormat,
