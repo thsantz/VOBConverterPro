@@ -630,7 +630,7 @@ private fun VobConverterApp() {
                         }
                     }
                 }
-                Text("CORTE 16:9", style = MaterialTheme.typography.titleMedium)
+                Text("DETECTOR DE LETTERBOX", style = MaterialTheme.typography.titleMedium)
                 Card {
                     Row(
                         Modifier.fillMaxWidth().padding(16.dp),
@@ -655,7 +655,7 @@ private fun VobConverterApp() {
                 }
                 Card {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("CORTE MANUAL DO LETTERBOX", style = MaterialTheme.typography.titleMedium)
+                        Text("AJUSTE MANUAL COM FRAME DE REFERÊNCIA", style = MaterialTheme.typography.titleMedium)
                         Text(
                             if (manualCropSpec == null) "Nenhum corte manual definido."
                             else "Topo ${manualCropTop.toInt()}% • base ${manualCropBottom.toInt()}% • esquerda ${manualCropLeft.toInt()}% • direita ${manualCropRight.toInt()}%",
