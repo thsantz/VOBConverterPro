@@ -24,15 +24,18 @@ class AspectCropTest {
         assertEquals(16.0 / 9.0, AspectCrop.targetDisplayRatio("CROP_16_9", "SOURCE", 0, 0)!!, 0.0001)
     }
 
-    @Test fun onlyExplicitCropToggleRequestsSixteenByNine() {
-        assertEquals(16.0 / 9.0, AspectCrop.targetDisplayRatio("CROP_16_9", "SOURCE", 0, 0)!!, 0.0001)
-        assertNull(AspectCrop.targetDisplayRatio("AUTO", "16:9", 1920, 1080))
-        assertNull(AspectCrop.targetDisplayRatio("AUTO", "4:3", 1440, 1080))
-        assertNull(AspectCrop.targetDisplayRatio("AUTO", "CUSTOM", 1920, 960))
+    @Test fun explicitOutputAspectRequestsTheMatchingCrop() {
+        assertEquals(16.0 / 9.0, AspectCrop.targetDisplayRatio("AUTO", "16:9", 1920, 1080)!!, 0.0001)
+        assertEquals(4.0 / 3.0, AspectCrop.targetDisplayRatio("AUTO", "4:3", 1440, 1080)!!, 0.0001)
+        assertEquals(1.0, AspectCrop.targetDisplayRatio("AUTO", "1:1", 1080, 1080)!!, 0.0001)
+        assertEquals(9.0 / 16.0, AspectCrop.targetDisplayRatio("AUTO", "9:16", 1080, 1920)!!, 0.0001)
+        assertNull(AspectCrop.targetDisplayRatio("AUTO", "SOURCE", 1280, 720))
     }
 
-    @Test fun cropToggleOffPreservesSourceFramingEvenWithWidescreenOutputCanvas() {
-        assertNull(AspectCrop.targetDisplayRatio("AUTO", "16:9", 1280, 720))
+    @Test fun outputAspectCalculatesCanvasIndependentOfResolutionTier() {
+        assertEquals(1440 to 1080, OutputAspectGeometry.resolve(1920, 1080, "4:3"))
+        assertEquals(1080 to 1920, OutputAspectGeometry.resolve(1920, 1080, "9:16"))
+        assertEquals(1080 to 1080, OutputAspectGeometry.resolve(1920, 1080, "1:1"))
+        assertEquals(1920 to 1080, OutputAspectGeometry.resolve(1920, 1080, "SOURCE"))
     }
-
 }
