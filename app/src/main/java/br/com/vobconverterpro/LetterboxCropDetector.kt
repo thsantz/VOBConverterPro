@@ -7,7 +7,7 @@ import kotlin.math.abs
  * A median per coordinate rejects transient subtitles, flashes and scene-specific borders.
  */
 internal object LetterboxCropDetector {
-    private val cropPattern = Regex("""crop=(\\d+):(\\d+):(\\d+):(\\d+)""")
+    private val cropPattern = Regex("""crop=(\d+):(\d+):(\d+):(\d+)""")
 
     fun detect(logs: List<String>, sourceWidth: Int, sourceHeight: Int): String? {
         if (sourceWidth < 2 || sourceHeight < 2) return null
