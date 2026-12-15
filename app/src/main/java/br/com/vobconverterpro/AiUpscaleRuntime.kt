@@ -37,6 +37,7 @@ object AiUpscaleRuntime {
     // Direct FloatBuffers are allocated once and reused for every frame.
     private var inputBuffer: FloatBuffer? = null
     private var outputBuffer: FloatBuffer? = null
+    private var inputValues: FloatArray? = null
     private val lock = Any()
 
     fun initializeModel(path: String, profile: String = "BALANCED", backendPreference: String = "GPU", skelLibraryDir: String = ""): String = synchronized(lock) {
@@ -66,6 +67,7 @@ object AiUpscaleRuntime {
                     interpreter = candidate
                     inputBuffer = allocateTensor(IH * IW * C)
                     outputBuffer = allocateTensor(OH * OW * C)
+                    inputValues = FloatArray(IH * IW * C)
                     backend = "Qualcomm QNN - Hexagon HTP"
                     errorText = "IMDN_RTC pronto - NPU Qualcomm QNN/HTP - neural 2x."
                     return@synchronized errorText
@@ -95,6 +97,7 @@ object AiUpscaleRuntime {
                 interpreter = createdInterpreter
                 inputBuffer = input
                 outputBuffer = output
+                inputValues = FloatArray(IH * IW * C)
                 backend = if (qnnError.isNotBlank()) "GPU Adreno (fallback após falha QNN)" else "GPU Adreno"
                 errorText = "IMDN_RTC pronto • TensorFlow Lite • $backend • neural 2x." + if (qnnError.isNotBlank()) "\n$qnnError" else ""
                 return@synchronized errorText
@@ -114,6 +117,7 @@ object AiUpscaleRuntime {
             validate(cpu)
             inputBuffer = allocateTensor(IH * IW * C)
             outputBuffer = allocateTensor(OH * OW * C)
+            inputValues = FloatArray(IH * IW * C)
             interpreter = cpu
             backend = "CPU fallback"
             errorText = "IMDN_RTC pronto • TensorFlow Lite • CPU fallback. " + (if (qnnError.isNotBlank()) "$qnnError. " else "") + "GPU: $gpuError"
@@ -178,6 +182,7 @@ object AiUpscaleRuntime {
             val totalStarted = System.nanoTime()
             val input = inputBuffer ?: error("Buffer de entrada IMDN_RTC não inicializado.")
             val output = outputBuffer ?: error("Buffer de saída IMDN_RTC não inicializado.")
+            val inputArray = inputValues ?: error("Array de entrada IMDN_RTC não inicializado.")
             input.clear()
             output.clear()
 
@@ -202,6 +207,7 @@ object AiUpscaleRuntime {
                 coordinate >= 0.0 && coordinate < height
             }
             val preparationStarted = System.nanoTime()
+            var inputIndex = 0
             for (y in 0 until IH) {
                 val sx = sourceXByTensorY[y]
                 val rowValid = sourceXValidByTensorY[y]
@@ -209,16 +215,17 @@ object AiUpscaleRuntime {
                     val sy = sourceYByTensorX[x]
                     if (rowValid && sourceYValidByTensorX[x]) {
                         val pixel = (sy * width + sx) * C
-                        input.put((rgb[pixel].toInt() and 255) / 255f)
-                        input.put((rgb[pixel + 1].toInt() and 255) / 255f)
-                        input.put((rgb[pixel + 2].toInt() and 255) / 255f)
+                        inputArray[inputIndex++] = (rgb[pixel].toInt() and 255) / 255f
+                        inputArray[inputIndex++] = (rgb[pixel + 1].toInt() and 255) / 255f
+                        inputArray[inputIndex++] = (rgb[pixel + 2].toInt() and 255) / 255f
                     } else {
-                        input.put(0f)
-                        input.put(0f)
-                        input.put(0f)
+                        inputArray[inputIndex++] = 0f
+                        inputArray[inputIndex++] = 0f
+                        inputArray[inputIndex++] = 0f
                     }
                 }
             }
+            input.put(inputArray)
             input.rewind()
             output.rewind()
             lastPreparationMs = (System.nanoTime() - preparationStarted) / 1_000_000L
@@ -281,6 +288,7 @@ object AiUpscaleRuntime {
         qnnDelegate = null
         inputBuffer = null
         outputBuffer = null
+        inputValues = null
         lastInferenceMs = 0L
         lastPreparationMs = 0L
         lastOutputMs = 0L
