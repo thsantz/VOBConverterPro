@@ -245,10 +245,6 @@ object AiVideoUpscaleEngine {
                     requestedFinalWidth % 2 == 0 && requestedFinalHeight % 2 == 0)) {
                 "Resolução final inválida. Use dimensões pares entre 160×120 e 7680×4320."
             }
-            val sourceSizeMatch = Regex("""(\d{3,5})x(\d{3,5})""").find(videoLine)
-                ?: error("Não foi possível identificar a resolução da origem para dimensionar os lotes.")
-            val sourceWidth = sourceSizeMatch.groupValues[1].toInt()
-            val sourceHeight = sourceSizeMatch.groupValues[2].toInt()
             val sourceFps = parseFps(videoLine)
             // IVTC removes one repeated frame from each 5-frame NTSC telecine cycle.
             // The AI frame scheduler and encoded raw-video timestamps must use the
