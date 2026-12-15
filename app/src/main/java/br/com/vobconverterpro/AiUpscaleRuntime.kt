@@ -86,7 +86,7 @@ object AiUpscaleRuntime {
 
         var gpuError = "delegate indisponível"
         try {
-            val delegateOptions = GpuDelegate.Options().setPrecisionLossAllowed(profile == "TURBO")
+            val delegateOptions = GpuDelegate.Options().setPrecisionLossAllowed(profile != "QUALITY")
             val delegate = GpuDelegate(delegateOptions)
             var candidate: Interpreter? = null
             try {
