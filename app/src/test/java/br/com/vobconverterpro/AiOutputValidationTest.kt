@@ -30,6 +30,13 @@ class AiOutputValidationTest {
         assertTrue(error!!.contains("duração gerada"))
     }
 
+    @Test fun acceptsIvtcAverageFpsRoundingFromSegmentJoin() {
+        assertNull(AiOutputValidation.validate(
+            "Video: hevc, yuv420p, 1920x1080, 23.95 fps",
+            254_660, 254_660, 1920, 1080, 24000.0 / 1001.0
+        ))
+    }
+
     @Test fun rejectsUnexpectedOutputFps() {
         val error = AiOutputValidation.validate(
             "Video: h264, yuv420p, 1920x1080, 25 fps",
