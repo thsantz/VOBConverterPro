@@ -39,7 +39,10 @@ internal object AiOutputValidation {
                 if (denominator <= 0.0) 0.0 else numerator / denominator
             } else parts[0].toDoubleOrNull() ?: 0.0
         }
-        val fpsTolerance = maxOf(0.02, fps * 0.0005)
+        // Segment concatenation can make FFmpeg report a slightly lower average FPS
+        // (e.g. 23.95 for a 24000/1001 stream) without changing the intended cadence.
+        // Keep validation strict enough to reject real mode mismatches such as 25/29.97.
+        val fpsTolerance = maxOf(0.05, fps * 0.002)
         if (!outputFps.isFinite() || outputFps <= 0.0 || abs(outputFps - fps) > fpsTolerance) {
             return "Validação final falhou: FPS exportado ${outputFpsToken}, esperado ${String.format(java.util.Locale.US, "%.3f", fps)}."
         }
