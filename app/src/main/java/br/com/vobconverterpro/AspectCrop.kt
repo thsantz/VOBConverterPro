@@ -48,3 +48,27 @@ internal object AspectCrop {
         return "$cropWidth:$cropHeight:$x:$y"
     }
 }
+
+
+/** Resolves the output canvas dimensions from a resolution tier and an independent display ratio. */
+internal object OutputAspectGeometry {
+    fun resolve(width: Int, height: Int, aspect: String): Pair<Int, Int> {
+        if (width <= 0 || height <= 0 || aspect == "SOURCE") return width to height
+        val ratio = when (aspect) {
+            "16:9" -> 16.0 / 9.0
+            "4:3" -> 4.0 / 3.0
+            "1:1" -> 1.0
+            "9:16" -> 9.0 / 16.0
+            "21:9" -> 21.0 / 9.0
+            else -> return width to height
+        }
+        val longSide = maxOf(width, height)
+        val shortSide = minOf(width, height)
+        fun even(value: Double): Int = (value.toInt() / 2) * 2
+        return if (ratio >= 1.0) {
+            even(shortSide * ratio).coerceAtLeast(2) to (shortSide / 2 * 2)
+        } else {
+            (shortSide / 2 * 2) to even(shortSide / ratio).coerceAtLeast(2)
+        }
+    }
+}
