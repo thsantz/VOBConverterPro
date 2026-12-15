@@ -1266,7 +1266,8 @@ private fun VobConverterApp() {
                                                                                             previewDurationSeconds = 15,
                                                                                             previewStartSeconds = startSecond,
                                                                                             audioStreamIndex = selectedAudioIndex,
-                                                                                            cropEnabled = crop16x9Enabled,
+                                                                                            cropEnabled = crop16x9Enabled || outputAspect != "SOURCE",
+                                                                                             crop = if (crop16x9Enabled) detectedLetterboxCrop else null,
                                                                                             aspectMode = aspectMode,
                                                                                             colorMode = colorMode,
                                                                                             fpsMode = fpsMode.name,
@@ -1396,7 +1397,7 @@ private fun VobConverterApp() {
                                                                             audioCodec = audioCodec,
                                                                              simpleCleanup = simpleCleanup,
                                                                              simpleCleanupLevel = simpleCleanupLevel,
-                                                                            cropEnabled = crop16x9Enabled,
+                                                                            cropEnabled = crop16x9Enabled || outputAspect != "SOURCE",
                                                                             onProgress = { processed, total, fps ->
                                                                                 scope.launch {
                                                                                     processedMs = processed
