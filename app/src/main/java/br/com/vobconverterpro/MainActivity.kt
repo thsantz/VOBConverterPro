@@ -1703,7 +1703,7 @@ private fun VobConverterApp() {
                 title = { Text("Ajuste manual do letterbox") },
                 text = {
                     Column(Modifier.fillMaxWidth().heightIn(max = 620.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Escolha um instante do vídeo para encontrar uma cena clara. Depois ajuste as bordas usando esse quadro como referência.")
+                        Text("O detector cruza nove pontos do vídeo. Escolha aqui o frame de referência mais claro para conferir o resultado e ajustar as quatro bordas com precisão.")
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(
                                 value = manualCropFrameSeconds,
