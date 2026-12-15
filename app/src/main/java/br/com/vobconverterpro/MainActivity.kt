@@ -47,6 +47,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.shape.RoundedCornerShape
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -457,10 +458,27 @@ private fun VobConverterApp() {
         }
     }
 
-    MaterialTheme(colorScheme = darkColorScheme(
-        primary = Color(0xFF4BDCC8), secondary = Color(0xFF9B83FF),
-        background = Color(0xFF090B10), surface = Color(0xFF151A22)
-    )) {
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            primary = Color(0xFF72E5D2),
+            onPrimary = Color(0xFF06251F),
+            secondary = Color(0xFFB4A4FF),
+            onSecondary = Color(0xFF21164A),
+            tertiary = Color(0xFFFFC987),
+            background = Color(0xFF080D18),
+            surface = Color(0xFF131D2D),
+            surfaceVariant = Color(0xFF1D2A40),
+            onBackground = Color(0xFFF2F5FC),
+            onSurface = Color(0xFFF2F5FC),
+            onSurfaceVariant = Color(0xFFB9C6DA),
+            outline = Color(0xFF3A4B66)
+        ),
+        shapes = MaterialTheme.shapes.copy(
+            small = RoundedCornerShape(12.dp),
+            medium = RoundedCornerShape(20.dp),
+            large = RoundedCornerShape(26.dp)
+        )
+    ) {
         Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
             BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
                 val wideLayout = maxWidth >= 760.dp
@@ -476,15 +494,33 @@ private fun VobConverterApp() {
                         .widthIn(max = contentMaxWidth).align(Alignment.TopCenter),
                     verticalArrangement = Arrangement.spacedBy(if (compactLayout) 12.dp else 16.dp)
                 ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    androidx.compose.foundation.Image(
-                        painter = painterResource(R.drawable.ic_launcher_foreground),
-                        contentDescription = "Logo VOB Converter Pro",
-                        modifier = Modifier.size(if (compactLayout) 48.dp else if (wideLayout) 72.dp else 60.dp)
-                    )
-                    Column {
-                        Text("VOB CONVERTER PRO", style = MaterialTheme.typography.headlineMedium.copy(fontSize = if (compactLayout) 19.sp else if (wideLayout) 28.sp else 23.sp, letterSpacing = 1.2.sp), color = MaterialTheme.colorScheme.primary)
-                        Text("VÍDEO  →  MP4 / MKV / MOV", color = MaterialTheme.colorScheme.secondary)
+                Card(
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(if (compactLayout) 16.dp else 22.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        androidx.compose.foundation.Image(
+                            painter = painterResource(R.drawable.ic_launcher_foreground),
+                            contentDescription = "Logo VOB Converter Pro",
+                            modifier = Modifier.size(if (compactLayout) 54.dp else if (wideLayout) 76.dp else 64.dp)
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text(
+                                "VOB CONVERTER PRO",
+                                style = MaterialTheme.typography.headlineMedium.copy(
+                                    fontSize = if (compactLayout) 19.sp else if (wideLayout) 28.sp else 23.sp,
+                                    letterSpacing = 1.1.sp
+                                ),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text("CONVERSÃO • RESTAURAÇÃO • CONTROLE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                            Text("VOB  →  MP4 / MKV / MOV", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
 
