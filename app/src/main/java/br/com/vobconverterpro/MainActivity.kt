@@ -89,7 +89,7 @@ private fun VobConverterApp() {
     var simpleCleanupLevelExpanded by remember { mutableStateOf(false) }
     var upscaleFactor by remember { mutableStateOf("2x") }
         var aiEnhancementProfile by remember { mutableStateOf("BALANCED") }
-    var aiBackendPreference by remember { mutableStateOf("GPU") }
+    var aiBackendPreference by remember { mutableStateOf(if (Build.HARDWARE.contains("qcom", ignoreCase = true)) "QNN" else "GPU") }
     var aiEnhancementExpanded by remember { mutableStateOf(false) }
     var vulkanStatus by remember { mutableStateOf("GPU ainda não verificada.") }
     var checkingVulkan by remember { mutableStateOf(false) }
