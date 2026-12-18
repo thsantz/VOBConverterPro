@@ -9,6 +9,7 @@ import com.arthenica.ffmpegkit.FFmpegKit
 import com.arthenica.ffmpegkit.ReturnCode
 import java.io.File
 import java.util.Locale
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -55,7 +56,7 @@ object AiVideoUpscaleEngine {
     suspend fun convert(
         context: Context,
         uris: List<Uri>,
-        scale: Int,
+        scale: Double,
         videoBitrateKbps: Int,
         audioBitrateKbps: Int = 192,
         rateControlMode: String = "CBR",
@@ -96,6 +97,7 @@ object AiVideoUpscaleEngine {
         }
 
         try {
+            val scaleLabel = if (scale % 1.0 == 0.0) scale.toInt().toString() else String.format(Locale.US, "%.1f", scale)
             val normalizedVideoCodec = videoCodec.uppercase(Locale.ROOT)
             val normalizedAudioCodec = audioCodec.uppercase(Locale.ROOT)
             val normalizedEnhancement = AiEnhancementProfile.normalize(enhancementProfile)
@@ -127,7 +129,7 @@ object AiVideoUpscaleEngine {
             diagnosticLog.appendLine("Motor: IMDN_RTC / TensorFlow Lite")
                 .appendLine("Codecs de saída: $normalizedVideoCodec / $normalizedAudioCodec")
                 .appendLine("Tratamento de imagem: ${AiEnhancementProfile.label(normalizedEnhancement)}")
-                .appendLine("Inferência IMDN_RTC: ${MODEL_INFERENCE_SCALE}x • Saída final: ${scale}x • Bitrate: ${videoBitrateKbps} kbps")
+                .appendLine("Inferência IMDN_RTC: ${MODEL_INFERENCE_SCALE}x • Saída final: ${scaleLabel}x • Bitrate: ${videoBitrateKbps} kbps")
                 .appendLine("Prévia: ${previewDurationSeconds}s a partir de ${previewStartSeconds}s")
                 .appendLine("Lote: ${CHUNK_FRAMES} quadros • Limite: ${MAX_OUTPUT_PIXELS} pixels")
             require(uris.isNotEmpty()) { "Selecione pelo menos um arquivo de vídeo." }
@@ -142,7 +144,7 @@ object AiVideoUpscaleEngine {
                     "A ampliação por IA aceita um único MP4/MKV/MOV por vez. Para juntar partes, selecione somente os VOBs do mesmo título."
                 }
             }
-            require(scale in 2..4 && videoBitrateKbps in 500..40000 && audioBitrateKbps in 64..448) {
+            require(scale in 1.5..4.0 && videoBitrateKbps in 500..40000 && audioBitrateKbps in 64..448) {
                 "Escala ou bitrate inválido."
             }
             check(root.mkdirs() && decoded.mkdirs() && enhanced.mkdirs() && segments.mkdirs()) {
@@ -431,8 +433,8 @@ object AiVideoUpscaleEngine {
                         val outH = outHeight.toInt()
                         if (resolvedOutputSize == null) {
                             resolvedOutputSize = AiOutputResolution.resolve(
-                                (width.toLong() * scale).toInt(),
-                                (height.toLong() * scale).toInt(),
+                                (width * scale).roundToInt(),
+                                (height * scale).roundToInt(),
                                 requestedFinalWidth,
                                 requestedFinalHeight
                             )
