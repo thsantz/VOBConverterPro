@@ -540,8 +540,8 @@ object VobConversionEngine {
                 val rateOptions = if (losslessOutput) {
                     if (normalizedVideoCodec == "RAW") "" else "-qp 0"
                 } else if (normalizedVideoCodec == "H264" && rateControlMode == "CBR") {
-                    listOf("-b:v ${videoBitrateKbps}k", "-minrate ${videoBitrateKbps}k", "-maxrate ${videoBitrateKbps}k", "-bufsize ${videoBitrateKbps * 2}k")
-                } else listOf("-b:v ${videoBitrateKbps}k")
+                    "-b:v ${videoBitrateKbps}k -minrate ${videoBitrateKbps}k -maxrate ${videoBitrateKbps}k -bufsize ${videoBitrateKbps * 2}k"
+                } else "-b:v ${videoBitrateKbps}k"
                 val colorMetadata = ColorConversion.outputMetadataArgs(colorMode)
                 val command = listOf(
                     "-y", "-hide_banner",
