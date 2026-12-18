@@ -101,7 +101,7 @@ object VobConversionEngine {
             val fieldSampleTimes = fieldFractions.map { durationMs * it / 1000.0 }
             val fieldReport = CadenceDiagnostics.summarizeFieldInspection(fieldSamples, fieldSampleTimes)
             val cropReport = if (crop != null) {
-                val sarMatch = Regex("""SAR\\s+(\\d+):(\\d+)""").find(log)
+                val sarMatch = Regex("""SAR\s+(\d+):(\d+)""").find(log)
                 val sar = sarMatch?.let {
                     val den = it.groupValues[2].toDoubleOrNull() ?: 1.0
                     if (den > 0.0) (it.groupValues[1].toDoubleOrNull() ?: 1.0) / den else 1.0
