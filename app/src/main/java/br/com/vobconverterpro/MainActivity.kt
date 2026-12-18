@@ -1173,6 +1173,7 @@ private fun VobConverterApp() {
                         val kbps = if (bitrate == "custom") customBitrate.toIntOrNull() else bitrate.toIntOrNull()
                         val inputUris = sources
                         when {
+                            outputGeometryEnabled && customAspectEditing && !Regex("""^\\d+(?:\\.\\d+)?:\\d+(?:\\.\\d+)?$""").matches(customOutputAspect) -> status = "Informe uma proporção válida, por exemplo 1.85:1."
                             inputUris.isEmpty() -> status = "Selecione pelo menos um arquivo."
                             kbps == null || kbps !in 500..40000 -> status = "Informe um bitrate entre 500 e 40000 kbps (40 Mbps)."
                             aiUpscale -> {
@@ -1575,7 +1576,7 @@ private fun VobConverterApp() {
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                     ExposedDropdownMenuBox(expanded = outputAspectExpanded, onExpandedChange = { if (outputGeometryEnabled) outputAspectExpanded = it }) {
                         OutlinedTextField(
-                            value = when (outputAspect) {\n                            "CUSTOM" -> "Personalizada • ${customOutputAspect}"
+                            value = when (outputAspect) {
                                 "16:9" -> "Widescreen • 1.78:1 (16:9)"
                                 "4:3" -> "Clássico • 1.33:1 (4:3)"
                                 "1:1" -> "Quadrado • 1:1"
@@ -1598,7 +1599,8 @@ private fun VobConverterApp() {
                         )
                         ExposedDropdownMenu(expanded = outputAspectExpanded, onDismissRequest = { outputAspectExpanded = false }) {
                             listOf(
-                                "SOURCE" to "Original da fonte",\n                            "CUSTOM" to "Personalizada • digitar proporção",
+                                "SOURCE" to "Original da fonte",
+                                "CUSTOM" to "Personalizada • digitar proporção",
                                 "16:9" to "Widescreen • 1.78:1 (16:9)",
                                 "4:3" to "Clássico • 1.33:1 (4:3)",
                                 "1:1" to "Quadrado • 1:1",
@@ -1611,7 +1613,7 @@ private fun VobConverterApp() {
                                 "2.20:1" to "70 mm • 2.20:1",
                                 "2.35:1" to "CinemaScope • 2.35:1",
                                 "2.39:1" to "CinemaScope moderno • 2.39:1",
-                                "2.40:1" to "Panorâmico • 2.40:1",\n                            "CUSTOM" to "Personalizada • digitar proporção"
+                                "2.40:1" to "Panorâmico • 2.40:1"
                             ).forEach { item ->
                                 DropdownMenuItem(text = { Text(item.second) }, onClick = {
                                     if (item.first == "CUSTOM") {
