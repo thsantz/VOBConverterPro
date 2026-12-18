@@ -172,6 +172,7 @@ private fun VobConverterApp() {
     var audioBitrate by remember { mutableStateOf(192) }
     var audioBitrateExpanded by remember { mutableStateOf(false) }
     var crop16x9Enabled by remember { mutableStateOf(false) }
+    var manualCropEnabled by remember { mutableStateOf(true) }
     var detectedLetterboxCrop by remember { mutableStateOf<String?>(null) }
     var outputScale by remember { mutableIntStateOf(1) }
     var outputScaleExpanded by remember { mutableStateOf(false) }
@@ -211,7 +212,6 @@ private fun VobConverterApp() {
     var customOutputAspect by remember { mutableStateOf("1.85:1") }
     var customAspectEditing by remember { mutableStateOf(false) }
     var outputGeometryEnabled by remember { mutableStateOf(true) }
-    var manualCropEnabled by remember { mutableStateOf(true) }
     var aspectFillMode by remember { mutableStateOf("CROP") }
     var sequenceNotice by remember { mutableStateOf("") }
     var sequenceWarning by remember { mutableStateOf<String?>(null) }
