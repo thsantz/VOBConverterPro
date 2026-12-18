@@ -103,6 +103,24 @@ private fun VobConverterApp() {
     var modelDownloadProgress by remember { mutableFloatStateOf(0f) }
     var modelDownloadStage by remember { mutableStateOf("Aguardando download") }
     var status by remember { mutableStateOf("Adicione um vídeo para começar.") }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (!granted && Build.VERSION.SDK_INT >= 33) {
+            status = "Notificações bloqueadas pelo Android. A conversão ainda pode continuar em segundo plano, mas o andamento não aparecerá na barra de notificações até você permitir as notificações do DVD Conversor Pro nas configurações do aparelho."
+        }
+    }
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+    var diagnosticReport by remember { mutableStateOf("") }
+    var startupCheckReport by remember { mutableStateOf("") }
+    var startupCheckStatus by remember { mutableStateOf("Check-up do aparelho ainda não executado.") }
+    var runningStartupCheck by remember { mutableStateOf(false) }
+    var showStartupCheckDetails by remember { mutableStateOf(false) }
     val runStartupCheck: () -> Unit = {
         if (!runningStartupCheck) {
             scope.launch {
@@ -121,27 +139,9 @@ private fun VobConverterApp() {
             }
         }
     }
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (!granted && Build.VERSION.SDK_INT >= 33) {
-            status = "Notificações bloqueadas pelo Android. A conversão ainda pode continuar em segundo plano, mas o andamento não aparecerá na barra de notificações até você permitir as notificações do DVD Conversor Pro nas configurações do aparelho."
-        }
-    }
     LaunchedEffect(Unit) {
         runStartupCheck()
     }
-    LaunchedEffect(Unit) {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-    }
-    var diagnosticReport by remember { mutableStateOf("") }
-    var startupCheckReport by remember { mutableStateOf("") }
-    var startupCheckStatus by remember { mutableStateOf("Check-up do aparelho ainda não executado.") }
-    var runningStartupCheck by remember { mutableStateOf(false) }
-    var showStartupCheckDetails by remember { mutableStateOf(false) }
     var lastOperationTechnicalLogs by remember { mutableStateOf("") }
     var mediaInfo by remember { mutableStateOf("") }
     var converting by remember { mutableStateOf(false) }
