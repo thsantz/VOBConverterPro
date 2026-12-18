@@ -167,7 +167,7 @@ object AiUpscaleRuntime {
     }
 
     fun probeRuntime() =
-        "Modelo IMDN_RTC • TensorFlow Lite • backend: $backend • GPU FP32 • escala neural: 2x • último quadro: total ${lastTotalMs} ms (preparo ${lastPreparationMs} ms, IA ${lastInferenceMs} ms, saída ${lastOutputMs} ms)."
+        "Modelo IMDN_RTC • TensorFlow Lite • backend: $backend • GPU FP32 • escala neural: 2x • último quadro: total ${lastTotalMs} ms (preparo ${lastPreparationMs} ms, IA ${lastInferenceMs} ms, saída ${lastOutputMs} ms).\\n$lastTensorStats"
 
     private fun channelStats(values: FloatArray): String {
         val minimum = FloatArray(3) { Float.POSITIVE_INFINITY }
