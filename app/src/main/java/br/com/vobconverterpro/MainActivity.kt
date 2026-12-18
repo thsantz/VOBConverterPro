@@ -798,7 +798,7 @@ private fun VobConverterApp() {
                                 if (sources.isNotEmpty() && !loadingManualCropFrame) {
                                     if (detectedLetterboxCrop != null) {
                                         val crop = detectedLetterboxCrop!!.split(":").mapNotNull { it.toFloatOrNull() }
-                                        val dimensions = Regex("""(\\d{3,5})\\s*[x×]\\s*(\\d{3,5})""").find(videoInspection)
+                                        val dimensions = Regex("""(\d{3,5})\s*[x×]\s*(\d{3,5})""").find(videoInspection)
                                         val sourceWidth = dimensions?.groupValues?.getOrNull(1)?.toFloatOrNull()
                                         val sourceHeight = dimensions?.groupValues?.getOrNull(2)?.toFloatOrNull()
                                         if (crop.size == 4 && sourceWidth != null && sourceHeight != null && sourceWidth > 0f && sourceHeight > 0f) {
