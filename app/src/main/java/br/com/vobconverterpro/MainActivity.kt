@@ -1028,22 +1028,43 @@ private fun VobConverterApp() {
                 ExposedDropdownMenuBox(expanded = outputAspectExpanded, onExpandedChange = { outputAspectExpanded = it }) {
                     OutlinedTextField(
                         value = when (outputAspect) {
-                            "16:9" -> "Widescreen • 16:9"
-                            "4:3" -> "Clássico • 4:3"
+                            "16:9" -> "Widescreen • 1.78:1 (16:9)"
+                            "4:3" -> "Clássico • 1.33:1 (4:3)"
                             "1:1" -> "Quadrado • 1:1"
                             "9:16" -> "Vertical • 9:16"
-                            "21:9" -> "Ultrawide • 21:9"
+                            "21:9" -> "Ultrawide • 2.33:1 (21:9)"
+                            "1.66:1" -> "Cinema clássico • 1.66:1"
+                            "1.78:1" -> "Widescreen • 1.78:1"
+                            "1.85:1" -> "Cinema • 1.85:1"
+                            "2.00:1" -> "Panorâmico • 2.00:1"
+                            "2.20:1" -> "70 mm • 2.20:1"
+                            "2.35:1" -> "CinemaScope • 2.35:1"
+                            "2.39:1" -> "CinemaScope moderno • 2.39:1"
+                            "2.40:1" -> "Panorâmico • 2.40:1"
                             "SOURCE" -> "Original da fonte"
-                            else -> "Detectado • $outputAspect"
+                            else -> "Proporção personalizada • $outputAspect"
                         },
                         onValueChange = {}, readOnly = true, label = { Text("Formato de tela de saída") },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(outputAspectExpanded) },
                         modifier = Modifier.menuAnchor().fillMaxWidth()
                     )
                     ExposedDropdownMenu(expanded = outputAspectExpanded, onDismissRequest = { outputAspectExpanded = false }) {
-                        listOf("SOURCE" to "Original da fonte", "16:9" to "Widescreen • 16:9",
-                            "4:3" to "Clássico • 4:3", "1:1" to "Quadrado • 1:1",
-                            "9:16" to "Vertical • 9:16", "21:9" to "Ultrawide • 21:9").forEach { item ->
+                        listOf(
+                            "SOURCE" to "Original da fonte",
+                            "16:9" to "Widescreen • 1.78:1 (16:9)",
+                            "4:3" to "Clássico • 1.33:1 (4:3)",
+                            "1:1" to "Quadrado • 1:1",
+                            "9:16" to "Vertical • 9:16",
+                            "21:9" to "Ultrawide • 2.33:1 (21:9)",
+                            "1.66:1" to "Cinema clássico • 1.66:1",
+                            "1.78:1" to "Widescreen • 1.78:1",
+                            "1.85:1" to "Cinema • 1.85:1",
+                            "2.00:1" to "Panorâmico • 2.00:1",
+                            "2.20:1" to "70 mm • 2.20:1",
+                            "2.35:1" to "CinemaScope • 2.35:1",
+                            "2.39:1" to "CinemaScope moderno • 2.39:1",
+                            "2.40:1" to "Panorâmico • 2.40:1"
+                        ).forEach { item ->
                             DropdownMenuItem(text = { Text(item.second) }, onClick = {
                                 outputAspect = item.first
                                 outputAspectExpanded = false
@@ -1051,7 +1072,7 @@ private fun VobConverterApp() {
                         }
                     }
                 }
-                Text("O formato define o enquadramento final; a resolução define o nível de detalhe. Ao escolher um formato, o app calcula as dimensões correspondentes sem esticar a imagem.",
+                Text("Escolha entre proporções de TV e cinema (1.66:1 a 2.40:1). O app recorta o excesso de imagem pelo centro, preserva a geometria e nunca estica o vídeo. Para manter barras pretas ou o enquadramento integral, selecione Original da fonte.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                 Text(if (losslessOutput) "VÍDEO SEM PERDAS • BITRATE AUTOMÁTICO" else "QUALIDADE DE VÍDEO", style = MaterialTheme.typography.titleMedium)
                 var expanded by remember { mutableStateOf(false) }
