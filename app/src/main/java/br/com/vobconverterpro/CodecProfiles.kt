@@ -18,6 +18,8 @@ object CodecProfiles {
         "AC3" -> listOf("ac3")
         "OPUS" -> listOf("libopus")
         "FLAC" -> listOf("flac")
+        "ALAC" -> listOf("alac")
+        "PCM_S24LE" -> listOf("pcm_s24le")
         else -> emptyList()
     }
 
@@ -37,8 +39,11 @@ object CodecProfiles {
     }
     fun isCompatible(container: String, video: String, audio: String): Boolean {
         if (container.uppercase() == "MKV") return true
-        return video.uppercase() in setOf("H264", "HEVC", "MPEG4", "AV1") &&
-            audio.uppercase() in setOf("AAC", "MP3", "AC3")
+        return when (container.uppercase()) {
+            "MP4" -> video.uppercase() in setOf("H264", "HEVC", "MPEG4", "AV1") && audio.uppercase() in setOf("AAC", "MP3", "AC3", "ALAC")
+            "MOV" -> video.uppercase() in setOf("H264", "HEVC", "MPEG4") && audio.uppercase() in setOf("AAC", "MP3", "AC3", "PCM_S24LE")
+            else -> false
+        }
     }
     fun videoProbeToken(codec: String): String? = when (codec.uppercase()) {
         "H264" -> "h264"
@@ -46,6 +51,7 @@ object CodecProfiles {
         "MPEG4" -> "mpeg4"
         "VP9" -> "vp9"
         "AV1" -> "av1"
+        "FFV1" -> "ffv1"
         else -> null
     }
     fun audioProbeMatches(log: String, codec: String): Boolean {
@@ -56,6 +62,8 @@ object CodecProfiles {
             "AC3" -> "ac3"
             "OPUS" -> "opus"
             "FLAC" -> "flac"
+            "ALAC" -> "alac"
+            "PCM_S24LE" -> "pcm_s24le"
             else -> return false
         }
         return line.contains(token, true)
