@@ -19,6 +19,23 @@ class LetterboxCropDetectorTest {
         assertNull(LetterboxCropDetector.detect(listOf("crop=720:480:0:0", "crop=720:480:0:0"), 720, 480))
     }
 
+    @Test fun usesStableFramesAtEndOfEachSampleAndRejectsTransientSubtitleCrop() {
+        val stable = "crop=720:360:0:60"
+        val transient = "crop=720:300:0:90"
+        val logs = listOf(
+            (1..25).joinToString("\\n") { stable } + "\\n" + transient,
+            (1..25).joinToString("\\n") { stable },
+            (1..25).joinToString("\\n") { stable },
+            "crop=720:480:0:0"
+        )
+        assertEquals("720:360:0:60", LetterboxCropDetector.detect(logs, 720, 480))
+    }
+
+    @Test fun reportsDisplayAspectIncludingPixelAspectRatio() {
+        assertEquals("16:9", LetterboxCropDetector.aspectLabel("720:360:0:60", 8.0 / 9.0))
+        assertEquals("4:3", LetterboxCropDetector.aspectLabel("640:480:0:0"))
+    }
+
     @Test fun rejectsCropOutsideSourceBounds() {
         assertNull(LetterboxCropDetector.detect(
             listOf("crop=720:360:0:60", "crop=720:360:0:500"), 720, 480
