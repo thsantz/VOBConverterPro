@@ -124,8 +124,11 @@ internal object DeviceStartupDiagnostics {
         requiredFilters.forEach { name ->
             val available = name in filterNames
             report.appendLine("  ${if (available) "[OK]" else "[AUSENTE]"} filtro $name")
-            if (!available && name in setOf("cropdetect", "scale", "crop")) failures += "Filtro essencial ausente: $name."
-            else if (!available) warnings += "Filtro opcional ausente: $name."
+            val issue = StartupDiagnosticRules.filterIssue(name, available)
+            if (issue != null) {
+                if (issue.startsWith("ERRO:")) failures += issue.removePrefix("ERRO:").trim()
+                else warnings += issue.removePrefix("AVISO:").trim()
+            }
         }
         report.appendLine("")
         report.appendLine("=== RESULTADO ===")
