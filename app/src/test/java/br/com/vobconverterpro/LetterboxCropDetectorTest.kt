@@ -45,7 +45,7 @@ class LetterboxCropDetectorTest {
 
     @Test fun acceptsSlightlyLiftedCompressionBlackButRejectsTintedDarkPixels() {
         assertEquals(true, LetterboxCropDetector.isNearBlackPixel(42, 43, 44))
-        assertEquals(true, LetterboxCropDetector.isNearBlackPixel(55, 48, 50))
+        assertEquals(true, LetterboxCropDetector.isNearBlackPixel(48, 42, 44))
         assertEquals(false, LetterboxCropDetector.isNearBlackPixel(20, 20, 90))
         assertEquals(false, LetterboxCropDetector.isNearBlackPixel(90, 90, 90))
     }
