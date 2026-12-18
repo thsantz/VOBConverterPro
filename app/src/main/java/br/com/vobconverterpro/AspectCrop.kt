@@ -21,8 +21,16 @@ internal object AspectCrop {
             outputAspect == "1:1" -> 1.0
             outputAspect == "9:16" -> 9.0 / 16.0
             outputAspect == "21:9" -> 21.0 / 9.0
-            else -> null
+            else -> parseRatio(outputAspect)
         }
+    }
+
+
+    private fun parseRatio(value: String): Double? {
+        val match = Regex("""^(\\d+(?:\\.\\d+)?):(\\d+(?:\\.\\d+)?)$""").matchEntire(value) ?: return null
+        val numerator = match.groupValues[1].toDoubleOrNull() ?: return null
+        val denominator = match.groupValues[2].toDoubleOrNull() ?: return null
+        return (numerator / denominator).takeIf { it.isFinite() && it > 0.0 }
     }
 
     /** Returns FFmpeg numeric crop form width:height:x:y, or null when no crop is needed. */
@@ -60,7 +68,7 @@ internal object OutputAspectGeometry {
             "1:1" -> 1.0
             "9:16" -> 9.0 / 16.0
             "21:9" -> 21.0 / 9.0
-            else -> return width to height
+            else -> parseRatio(aspect) ?: return width to height
         }
         val longSide = maxOf(width, height)
         val shortSide = minOf(width, height)
