@@ -56,6 +56,19 @@ internal object LetterboxCropDetector {
         return validatedCrop(geometry, sourceWidth, sourceHeight)
     }
 
+    internal fun isPlausibleBarGeometry(
+        frameHeight: Int,
+        top: Int,
+        bottom: Int,
+        activeNonDarkRatio: Double
+    ): Boolean {
+        if (frameHeight < 16 || top < 0 || bottom < 0 ||
+            top + bottom < (frameHeight * 0.045).toInt().coerceAtLeast(3) ||
+            maxOf(top, bottom) < (frameHeight * 0.025).toInt().coerceAtLeast(2) ||
+            top + bottom > frameHeight * 0.45) return false
+        return activeNonDarkRatio.isFinite() && activeNonDarkRatio >= 0.20
+    }
+
     private data class SampleCrop(val geometry: List<Int>, val observations: Int)
 
     private fun validatedCrop(values: List<Int>, sourceWidth: Int, sourceHeight: Int): String? {
@@ -110,9 +123,7 @@ internal object LetterboxCropDetector {
             val totalBar = top + bottom
             // Accept asymmetric letterboxing, but require a meaningful combined bar
             // area and at least one clearly visible edge bar.
-            if (totalBar < (h * 0.045).toInt().coerceAtLeast(3) ||
-                maxOf(top, bottom) < minBar ||
-                totalBar > h * 0.45) {
+            if (totalBar > h * 0.45 || maxOf(top, bottom) < minBar) {
                 null
             } else {
                 // Reject fully dark scenes: the central active picture must contain
@@ -128,7 +139,8 @@ internal object LetterboxCropDetector {
                     if (!isDarkRow(y)) nonDarkRows++
                     y += probeStep
                 }
-                if (activeRows == 0 || nonDarkRows.toDouble() / activeRows < 0.20) null
+                val activeNonDarkRatio = if (activeRows == 0) 0.0 else nonDarkRows.toDouble() / activeRows
+                if (!isPlausibleBarGeometry(h, top, bottom, activeNonDarkRatio)) null
                 else top to bottom
             }
         }
