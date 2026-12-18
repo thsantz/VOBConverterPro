@@ -43,6 +43,13 @@ class LetterboxCropDetectorTest {
         assertEquals("720:360:0:60", LetterboxCropDetector.detect(logs, 720, 480))
     }
 
+    @Test fun acceptsAsymmetricBarsButRejectsSmallOrFullyDarkRegions() {
+        assertEquals(true, LetterboxCropDetector.isPlausibleBarGeometry(100, 12, 2, 0.85))
+        assertEquals(true, LetterboxCropDetector.isPlausibleBarGeometry(100, 2, 15, 0.90))
+        assertEquals(false, LetterboxCropDetector.isPlausibleBarGeometry(100, 2, 1, 0.90))
+        assertEquals(false, LetterboxCropDetector.isPlausibleBarGeometry(100, 12, 2, 0.05))
+    }
+
     @Test fun reportsDisplayAspectIncludingPixelAspectRatio() {
         assertEquals("16:9", LetterboxCropDetector.aspectLabel("720:360:0:60", 8.0 / 9.0))
         assertEquals("4:3", LetterboxCropDetector.aspectLabel("640:480:0:0"))
