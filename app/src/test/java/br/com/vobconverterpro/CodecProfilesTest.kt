@@ -32,6 +32,8 @@ class CodecProfilesTest {
         assertTrue(CodecProfiles.isCompatible("MOV", "HEVC", "AAC"))
         assertTrue(CodecProfiles.isCompatible("MP4", "H264", "ALAC"))
         assertTrue(CodecProfiles.isCompatible("MOV", "H264", "PCM_S24LE"))
+        assertTrue(CodecProfiles.isCompatible("MOV", "RAW", "PCM_S24LE"))
+        assertEquals("rawvideo", CodecProfiles.videoProbeToken("RAW"))
         assertTrue(CodecProfiles.isCompatible("MKV", "FFV1", "FLAC"))
         assertEquals("ffv1", CodecProfiles.videoProbeToken("FFV1"))
     }
