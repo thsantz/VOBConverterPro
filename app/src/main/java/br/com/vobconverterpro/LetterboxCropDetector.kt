@@ -107,9 +107,30 @@ internal object LetterboxCropDetector {
             var bottom = 0
             while (bottom < h / 3 && isDarkRow(h - 1 - bottom)) bottom++
             val minBar = (h * 0.025).toInt().coerceAtLeast(2)
-            if (top < minBar || bottom < minBar || kotlin.math.abs(top - bottom) > (h * 0.045).toInt().coerceAtLeast(3)) {
+            val totalBar = top + bottom
+            // Accept asymmetric letterboxing, but require a meaningful combined bar
+            // area and at least one clearly visible edge bar.
+            if (totalBar < (h * 0.045).toInt().coerceAtLeast(3) ||
+                maxOf(top, bottom) < minBar ||
+                totalBar > h * 0.45) {
                 null
-            } else top to bottom
+            } else {
+                // Reject fully dark scenes: the central active picture must contain
+                // enough rows that are not classified as black bars.
+                val activeStart = top.coerceAtMost(h - 1)
+                val activeEnd = (h - bottom).coerceAtLeast(activeStart + 1)
+                val probeStep = maxOf(1, (activeEnd - activeStart) / 40)
+                var activeRows = 0
+                var nonDarkRows = 0
+                var y = activeStart
+                while (y < activeEnd) {
+                    activeRows++
+                    if (!isDarkRow(y)) nonDarkRows++
+                    y += probeStep
+                }
+                if (activeRows == 0 || nonDarkRows.toDouble() / activeRows < 0.20) null
+                else top to bottom
+            }
         }
         if (candidates.size < 2) return null
         val sortedTop = candidates.map { it.first }.sorted()
@@ -121,12 +142,12 @@ internal object LetterboxCropDetector {
             kotlin.math.abs(it.first - top) <= tolerance &&
                 kotlin.math.abs(it.second - bottom) <= tolerance
         }
-        if (stable < maxOf(2, kotlin.math.ceil(frames.size * 0.30).toInt())) return null
-        val sampleHeight = frames.first().height.toDouble()
-        val topPx = ((top / sampleHeight) * sourceHeight).toInt().let { (it / 2) * 2 }
-        val bottomPx = ((bottom / sampleHeight) * sourceHeight).toInt().let { (it / 2) * 2 }
+        if (stable < maxOf(2, kotlin.math.ceil(frames.size * 0.50).toInt())) return null
+        val topPx = ((top.toDouble() / frames.first().height) * sourceHeight).toInt().let { (it / 2) * 2 }
+        val bottomPx = ((bottom.toDouble() / frames.first().height) * sourceHeight).toInt().let { (it / 2) * 2 }
         val cropHeight = sourceHeight - topPx - bottomPx
-        if (cropHeight < sourceHeight * 0.50 || topPx < 2 || bottomPx < 2) return null
+        if (cropHeight < sourceHeight * 0.50 || topPx + bottomPx < sourceHeight * 0.035 ||
+            topPx < 0 || bottomPx < 0) return null
         return "${sourceWidth}:${(cropHeight / 2) * 2}:0:$topPx"
     }
 
