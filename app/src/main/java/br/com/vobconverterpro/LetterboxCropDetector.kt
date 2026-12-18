@@ -74,6 +74,62 @@ internal object LetterboxCropDetector {
     private fun close(a: List<Int>, b: List<Int>): Boolean =
         (0..3).all { abs(a[it] - b[it]) <= 12 }
 
+    /**
+     * Fallback for FFmpeg builds without cropdetect. It looks for near-black
+     * rows that persist across independent timeline frames. Input frames should
+     * be small (the engine supplies 160x90 images) to keep memory use predictable.
+     * This is deterministic image analysis, not a machine-learning/AI model.
+     */
+    fun detectFromFrames(frames: List<android.graphics.Bitmap>, sourceWidth: Int, sourceHeight: Int): String? {
+        if (sourceWidth < 2 || sourceHeight < 2 || frames.size < 2) return null
+        val candidates = frames.mapNotNull { bitmap ->
+            if (bitmap.width < 16 || bitmap.height < 16) return@mapNotNull null
+            val w = bitmap.width
+            val h = bitmap.height
+            fun isDarkRow(y: Int): Boolean {
+                var dark = 0
+                var sampled = 0
+                val step = maxOf(1, w / 80)
+                var x = 0
+                while (x < w) {
+                    val pixel = bitmap.getPixel(x, y)
+                    val r = (pixel shr 16) and 0xff
+                    val g = (pixel shr 8) and 0xff
+                    val b = pixel and 0xff
+                    if (r <= 38 && g <= 38 && b <= 38) dark++
+                    sampled++
+                    x += step
+                }
+                return sampled > 0 && dark.toDouble() / sampled >= 0.92
+            }
+            var top = 0
+            while (top < h / 3 && isDarkRow(top)) top++
+            var bottom = 0
+            while (bottom < h / 3 && isDarkRow(h - 1 - bottom)) bottom++
+            val minBar = (h * 0.025).toInt().coerceAtLeast(2)
+            if (top < minBar || bottom < minBar || kotlin.math.abs(top - bottom) > (h * 0.045).toInt().coerceAtLeast(3)) {
+                null
+            } else top to bottom
+        }
+        if (candidates.size < 2) return null
+        val sortedTop = candidates.map { it.first }.sorted()
+        val sortedBottom = candidates.map { it.second }.sorted()
+        val top = sortedTop[sortedTop.size / 2]
+        val bottom = sortedBottom[sortedBottom.size / 2]
+        val tolerance = (frames.first().height * 0.035).toInt().coerceAtLeast(2)
+        val stable = candidates.count {
+            kotlin.math.abs(it.first - top) <= tolerance &&
+                kotlin.math.abs(it.second - bottom) <= tolerance
+        }
+        if (stable < maxOf(2, kotlin.math.ceil(frames.size * 0.30).toInt())) return null
+        val sampleHeight = frames.first().height.toDouble()
+        val topPx = ((top / sampleHeight) * sourceHeight).toInt().let { (it / 2) * 2 }
+        val bottomPx = ((bottom / sampleHeight) * sourceHeight).toInt().let { (it / 2) * 2 }
+        val cropHeight = sourceHeight - topPx - bottomPx
+        if (cropHeight < sourceHeight * 0.50 || topPx < 2 || bottomPx < 2) return null
+        return "${sourceWidth}:${(cropHeight / 2) * 2}:0:$topPx"
+    }
+
     fun aspectLabel(crop: String?, sampleAspectRatio: Double = 1.0): String? {
         val values = crop?.split(":")?.mapNotNull(String::toIntOrNull) ?: return null
         if (values.size != 4 || values[1] <= 0) return null
