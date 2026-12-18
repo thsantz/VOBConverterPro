@@ -2014,7 +2014,36 @@ private fun VobConverterApp() {
                         val ratio = (bitmap.width.toFloat() / bitmap.height.toFloat()).coerceIn(0.6f, 2.2f)
                         Box(Modifier.fillMaxWidth().aspectRatio(ratio)) {
                             Image(bitmap.asImageBitmap(), contentDescription = "Quadro original para corte manual", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-                            Canvas(Modifier.fillMaxSize()) {
+                            Canvas(
+                                Modifier.fillMaxSize().pointerInput(bitmap.width, bitmap.height) {
+                                    var activeEdge = "top"
+                                    detectDragGestures(
+                                        onDragStart = { touch ->
+                                            val left = size.width * manualCropLeft / 100f
+                                            val right = size.width * (1f - manualCropRight / 100f)
+                                            val top = size.height * manualCropTop / 100f
+                                            val bottom = size.height * (1f - manualCropBottom / 100f)
+                                            val distances = mapOf(
+                                                "top" to kotlin.math.abs(touch.y - top),
+                                                "bottom" to kotlin.math.abs(touch.y - bottom),
+                                                "left" to kotlin.math.abs(touch.x - left),
+                                                "right" to kotlin.math.abs(touch.x - right)
+                                            )
+                                            activeEdge = distances.minByOrNull { it.value }?.key ?: "top"
+                                        }
+                                    ) { change, dragAmount ->
+                                        change.consume()
+                                        val dx = dragAmount.x / size.width.coerceAtLeast(1) * 100f
+                                        val dy = dragAmount.y / size.height.coerceAtLeast(1) * 100f
+                                        when (activeEdge) {
+                                            "top" -> manualCropTop = (manualCropTop + dy).coerceIn(0f, (35f - manualCropBottom).coerceAtLeast(0f))
+                                            "bottom" -> manualCropBottom = (manualCropBottom - dy).coerceIn(0f, (35f - manualCropTop).coerceAtLeast(0f))
+                                            "left" -> manualCropLeft = (manualCropLeft + dx).coerceIn(0f, (25f - manualCropRight).coerceAtLeast(0f))
+                                            "right" -> manualCropRight = (manualCropRight - dx).coerceIn(0f, (25f - manualCropLeft).coerceAtLeast(0f))
+                                        }
+                                    }
+                                }
+                            ) {
                                 val l = size.width * manualCropLeft / 100f
                                 val r = size.width * (1f - manualCropRight / 100f)
                                 val t = size.height * manualCropTop / 100f
@@ -2025,6 +2054,11 @@ private fun VobConverterApp() {
                                 drawRect(shade, Offset(r, t), androidx.compose.ui.geometry.Size(size.width - r, b - t))
                                 drawRect(shade, Offset(0f, b), androidx.compose.ui.geometry.Size(size.width, size.height - b))
                                 drawRect(Color(0xFF4CAF50), Offset(l, t), androidx.compose.ui.geometry.Size(r - l, b - t), style = Stroke(2.dp.toPx()))
+                                val handle = 10.dp.toPx()
+                                drawCircle(Color(0xFF4CAF50), handle / 2f, Offset(l, (t + b) / 2f))
+                                drawCircle(Color(0xFF4CAF50), handle / 2f, Offset(r, (t + b) / 2f))
+                                drawCircle(Color(0xFF4CAF50), handle / 2f, Offset((l + r) / 2f, t))
+                                drawCircle(Color(0xFF4CAF50), handle / 2f, Offset((l + r) / 2f, b))
                             }
                         }
                         Text("Superior • ${manualCropTop.toInt()}%")
@@ -2035,7 +2069,7 @@ private fun VobConverterApp() {
                         Slider(manualCropLeft, { manualCropLeft = it }, valueRange = 0f..25f)
                         Text("Direita • ${manualCropRight.toInt()}%")
                         Slider(manualCropRight, { manualCropRight = it }, valueRange = 0f..25f)
-                        Text("O corte será aplicado antes do redimensionamento, sem esticar a imagem.", style = MaterialTheme.typography.bodySmall)
+                        Text("Arraste as bordas verdes diretamente no quadro ou use os controles abaixo. O corte será aplicado antes do redimensionamento, sem esticar a imagem.", style = MaterialTheme.typography.bodySmall)
                     }
                 },
                 confirmButton = {
