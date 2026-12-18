@@ -82,6 +82,16 @@ object VobConversionEngine {
             val sourceSize = Regex("""(\d{3,5})x(\d{3,5})""").find(log)
             val sourceWidth = sourceSize?.groupValues?.get(1)?.toIntOrNull() ?: 0
             val sourceHeight = sourceSize?.groupValues?.get(2)?.toIntOrNull() ?: 0
+            // Probe the exact FFmpeg runtime before attempting automatic crop analysis.
+            // Some builds omit cropdetect even though the app itself supports manual crop.
+            val cropDetectAvailable = runCatching {
+                val probe = FFmpegKit.execute("-hide_banner -h filter=cropdetect")
+                val output = probe.allLogsAsString.orEmpty()
+                ReturnCode.isSuccess(probe.returnCode) &&
+                    output.contains("cropdetect", ignoreCase = true) &&
+                    !output.contains("Unknown filter", ignoreCase = true) &&
+                    !output.contains("No such filter", ignoreCase = true)
+            }.getOrDefault(false)
             // Sample independent timeline segments. reset=1 makes cropdetect re-evaluate
             // every frame; reset=0 can keep stale geometry and miss short letterbox clips.
             val fieldFractions = if (durationMs >= 10_000L)
@@ -91,16 +101,19 @@ object VobConversionEngine {
             fieldFractions.forEach { fraction ->
                 val seekSeconds = durationMs * fraction / 1000.0
                 val seek = if (seekSeconds > 0.0) "-ss ${String.format(java.util.Locale.US, "%.3f", seekSeconds)} " else ""
+                val videoFilters = if (cropDetectAvailable) "idet,cropdetect=limit=0.08:round=2:reset=1" else "idet"
                 val sample = FFmpegKit.execute(
-                    "-hide_banner -loglevel info ${seek}-i ${quote(input.absolutePath)} -vf \"idet,cropdetect=limit=0.08:round=2:reset=1\" -frames:v 180 -an -f null -"
+                    "-hide_banner -loglevel info ${seek}-i ${quote(input.absolutePath)} -vf \"$videoFilters\" -frames:v 180 -an -f null -"
                 ).allLogsAsString.orEmpty()
                 fieldSamples.add(sample)
-                cropSamples.add(sample)
+                if (cropDetectAvailable) cropSamples.add(sample)
             }
-            val crop = LetterboxCropDetector.detect(cropSamples, sourceWidth, sourceHeight)
+            val crop = if (cropDetectAvailable) LetterboxCropDetector.detect(cropSamples, sourceWidth, sourceHeight) else null
             val fieldSampleTimes = fieldFractions.map { durationMs * it / 1000.0 }
             val fieldReport = CadenceDiagnostics.summarizeFieldInspection(fieldSamples, fieldSampleTimes)
-            val cropReport = if (crop != null) {
+            val cropReport = if (!cropDetectAvailable) {
+                "Detector automático indisponível: este FFmpeg não contém o filtro cropdetect. O recorte manual continua disponível; nenhum corte automático foi aplicado."
+            } else if (crop != null) {
                 val sarMatch = Regex("""SAR\s+(\d+):(\d+)""").find(log)
                 val sar = sarMatch?.let {
                     val den = it.groupValues[2].toDoubleOrNull() ?: 1.0
