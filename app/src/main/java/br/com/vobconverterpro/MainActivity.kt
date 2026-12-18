@@ -160,6 +160,7 @@ private fun VobConverterApp() {
     var manualCropFrameFile by remember { mutableStateOf<File?>(null) }
     var loadingManualCropFrame by remember { mutableStateOf(false) }
     var manualCropFrameSeconds by remember { mutableStateOf("10") }
+    var videoInspection by remember { mutableStateOf("") }
     val detectedLetterboxAspect = remember(detectedLetterboxCrop, videoInspection) {
         val sarMatch = Regex("""SAR:\s*(\d+):(\d+)""").find(videoInspection)
         val sar = if (sarMatch != null) sarMatch.groupValues[1].toDouble() / sarMatch.groupValues[2].toDouble() else 1.0
@@ -181,7 +182,6 @@ private fun VobConverterApp() {
     var outputWidth by remember { mutableStateOf("") }
     var outputHeight by remember { mutableStateOf("") }
     var outputAspect by remember { mutableStateOf("SOURCE") }
-    var videoInspection by remember { mutableStateOf("") }
     var sequenceNotice by remember { mutableStateOf("") }
     var sequenceWarning by remember { mutableStateOf<String?>(null) }
     var showAiTools by remember { mutableStateOf(false) }
