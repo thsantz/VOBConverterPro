@@ -107,7 +107,7 @@ private fun VobConverterApp() {
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (!granted && Build.VERSION.SDK_INT >= 33) {
-            status = "Notificações bloqueadas pelo Android. A conversão ainda pode continuar em segundo plano, mas o andamento não aparecerá na barra de notificações até você permitir as notificações do VOB Converter Pro nas configurações do aparelho."
+            status = "Notificações bloqueadas pelo Android. A conversão ainda pode continuar em segundo plano, mas o andamento não aparecerá na barra de notificações até você permitir as notificações do DVD Conversor Pro nas configurações do aparelho."
         }
     }
     LaunchedEffect(Unit) {
@@ -467,18 +467,18 @@ private fun VobConverterApp() {
 
     MaterialTheme(
         colorScheme = darkColorScheme(
-            primary = Color(0xFFFF6B4A),
-            onPrimary = Color(0xFF2B100A),
+            primary = Color(0xFF65D7FF),
+            onPrimary = Color(0xFF062033),
             secondary = Color(0xFFB69CFF),
             onSecondary = Color(0xFF241447),
-            tertiary = Color(0xFFFFC857),
-            background = Color(0xFF090B13),
-            surface = Color(0xFF171A27),
-            surfaceVariant = Color(0xFF222638),
-            onBackground = Color(0xFFF2F5FC),
-            onSurface = Color(0xFFF2F5FC),
-            onSurfaceVariant = Color(0xFFB9C6DA),
-            outline = Color(0xFF41465D)
+            tertiary = Color(0xFF79E6C1),
+            background = Color(0xFF080D18),
+            surface = Color(0xFF111B2B),
+            surfaceVariant = Color(0xFF17263A),
+            onBackground = Color(0xFFF3F7FF),
+            onSurface = Color(0xFFF3F7FF),
+            onSurfaceVariant = Color(0xFFB7C8DD),
+            outline = Color(0xFF344A64)
         ),
         shapes = MaterialTheme.shapes.copy(
             small = RoundedCornerShape(12.dp),
@@ -509,7 +509,7 @@ private fun VobConverterApp() {
                     Row(
                         Modifier.fillMaxWidth()
                             .background(
-                                Brush.linearGradient(listOf(Color(0xFF3A1C37), Color(0xFF702D3F), Color(0xFFB94D36))),
+                                Brush.linearGradient(listOf(Color(0xFF101C35), Color(0xFF263A63), Color(0xFF174B66))),
                                 shape = MaterialTheme.shapes.large
                             )
                             .padding(if (compactLayout) 18.dp else 26.dp),
@@ -518,20 +518,20 @@ private fun VobConverterApp() {
                     ) {
                         androidx.compose.foundation.Image(
                             painter = painterResource(R.drawable.ic_launcher_foreground),
-                            contentDescription = "Logo VOB Converter Pro",
+                            contentDescription = "Logo DVD Conversor Pro",
                             modifier = Modifier.size(if (compactLayout) 54.dp else if (wideLayout) 76.dp else 64.dp)
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Text(
-                                "VOB CONVERTER PRO",
+                                "DVD CONVERSOR PRO",
                                 style = MaterialTheme.typography.headlineMedium.copy(
                                     fontSize = if (compactLayout) 19.sp else if (wideLayout) 28.sp else 23.sp,
                                     letterSpacing = 1.1.sp
                                 ),
-                                color = MaterialTheme.colorScheme.primary
+                                color = Color(0xFFF3F7FF)
                             )
-                            Text("CONVERSÃO • RESTAURAÇÃO • CONTROLE", style = MaterialTheme.typography.labelMedium, color = Color(0xFFFFD3C8))
-                            Text("VOB  →  MP4 / MKV / MOV", style = MaterialTheme.typography.bodyMedium, color = Color(0xFFFFE8E1))
+                            Text("CONVERSÃO • RESTAURAÇÃO • CONTROLE", style = MaterialTheme.typography.labelMedium, color = Color(0xFF9EDFFF))
+                            Text("VOB  →  MP4 / MKV / MOV", style = MaterialTheme.typography.bodyMedium, color = Color(0xFFD5E9FF))
                         }
                     }
                 }
@@ -1688,7 +1688,7 @@ private fun VobConverterApp() {
                                 val historySummary = allHistory.take(8).joinToString("\n") { it.toCompactCopyText() }
                                 val omittedHistory = (allHistory.size - 8).coerceAtLeast(0)
                                 val compactReport = buildString {
-                                    appendLine("VOB CONVERTER PRO • DIAGNÓSTICO COMPACTO")
+                                    appendLine("DVD CONVERSOR PRO • DIAGNÓSTICO COMPACTO")
                                     appendLine("App: 0.1.x • data: ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date())}")
                                     appendLine("Origem: ${sourceName.take(100)}")
                                     appendLine("Status: ${status.take(220)}")
@@ -2086,7 +2086,7 @@ private fun buildConversionDiagnosticReport(
     fun mb(bytes: Long): String = String.format(java.util.Locale.US, "%.1f MB", bytes / 1024.0 / 1024.0)
 
     return buildString {
-        appendLine("VOB CONVERTER PRO — RELATÓRIO DE DIAGNÓSTICO")
+        appendLine("DVD CONVERSOR PRO — RELATÓRIO DE DIAGNÓSTICO")
         appendLine("Data: ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date())}")
         appendLine("Versão do app: $appVersion")
         appendLine()
