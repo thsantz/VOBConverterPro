@@ -14,6 +14,8 @@ class CodecProfilesTest {
         assertEquals(listOf("aac", "aac_mediacodec", "libfdk_aac"), CodecProfiles.audioEncoderCandidates("AAC"))
         assertEquals("libopus", CodecProfiles.audioEncoder("OPUS"))
         assertEquals("flac", CodecProfiles.audioEncoder("FLAC"))
+        assertEquals(listOf("alac"), CodecProfiles.audioEncoderCandidates("ALAC"))
+        assertEquals(listOf("pcm_s24le"), CodecProfiles.audioEncoderCandidates("PCM_S24LE"))
     }
     @Test fun parsesEncoderFlagsAndSelectsAacFallback() {
         val output = """
@@ -28,9 +30,15 @@ class CodecProfilesTest {
         assertTrue(CodecProfiles.isCompatible("MKV", "VP9", "OPUS"))
         assertFalse(CodecProfiles.isCompatible("MP4", "VP9", "OPUS"))
         assertTrue(CodecProfiles.isCompatible("MOV", "HEVC", "AAC"))
+        assertTrue(CodecProfiles.isCompatible("MP4", "H264", "ALAC"))
+        assertTrue(CodecProfiles.isCompatible("MOV", "H264", "PCM_S24LE"))
+        assertTrue(CodecProfiles.isCompatible("MKV", "FFV1", "FLAC"))
+        assertEquals("ffv1", CodecProfiles.videoProbeToken("FFV1"))
     }
     @Test fun matchesAudioProbe() {
         assertTrue(CodecProfiles.audioProbeMatches("Stream #0:1: Audio: opus, 48000 Hz", "OPUS"))
         assertFalse(CodecProfiles.audioProbeMatches("Stream #0:1: Audio: aac, 48000 Hz", "FLAC"))
+        assertTrue(CodecProfiles.audioProbeMatches("Stream #0:1: Audio: alac, 48000 Hz", "ALAC"))
+        assertTrue(CodecProfiles.audioProbeMatches("Stream #0:1: Audio: pcm_s24le, 48000 Hz", "PCM_S24LE"))
     }
 }
