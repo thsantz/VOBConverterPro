@@ -32,6 +32,11 @@ class AspectCropTest {
         assertNull(AspectCrop.targetDisplayRatio("AUTO", "SOURCE", 1280, 720))
     }
 
+    @Test fun acceptsDetectedCinemaAspectRatio() {
+        assertEquals(2.35 / 1.0, AspectCrop.targetDisplayRatio("AUTO", "2.35:1", 1920, 1080)!!, 0.0001)
+        assertEquals(1920 to 816, OutputAspectGeometry.resolve(1920, 1080, "2.35:1"))
+    }
+
     @Test fun outputAspectCalculatesCanvasIndependentOfResolutionTier() {
         assertEquals(1440 to 1080, OutputAspectGeometry.resolve(1920, 1080, "4:3"))
         assertEquals(1080 to 1920, OutputAspectGeometry.resolve(1920, 1080, "9:16"))
