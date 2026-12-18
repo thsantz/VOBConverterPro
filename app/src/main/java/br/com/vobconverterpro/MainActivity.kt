@@ -621,13 +621,14 @@ private fun VobConverterApp() {
                         }
                     }
                 }
-                Text("BITRATE DE ÁUDIO", style = MaterialTheme.typography.titleMedium)
-                ExposedDropdownMenuBox(expanded = audioBitrateExpanded, onExpandedChange = { audioBitrateExpanded = it }) {
+                Text(if (losslessOutput) "ÁUDIO SEM PERDAS • BITRATE AUTOMÁTICO" else "BITRATE DE ÁUDIO", style = MaterialTheme.typography.titleMedium)
+                ExposedDropdownMenuBox(expanded = audioBitrateExpanded, onExpandedChange = { if (!losslessOutput) audioBitrateExpanded = it }) {
                     OutlinedTextField(
                         value = "$audioBitrate kbps",
-                        onValueChange = {}, readOnly = true, label = { Text("AAC") },
+                        onValueChange = {}, readOnly = true, label = { Text(if (losslessOutput) "Áudio sem perdas" else "AAC") },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(audioBitrateExpanded) },
-                        modifier = Modifier.menuAnchor().fillMaxWidth()
+                        modifier = Modifier.menuAnchor().fillMaxWidth(),
+                        enabled = !losslessOutput
                     )
                     ExposedDropdownMenu(expanded = audioBitrateExpanded, onDismissRequest = { audioBitrateExpanded = false }) {
                         listOf(64, 96, 128, 160, 192, 224, 256, 320, 384, 448).forEach { value ->
@@ -907,14 +908,15 @@ private fun VobConverterApp() {
                 }
                 Text("O formato define o enquadramento final; a resolução define o nível de detalhe. Ao escolher um formato, o app calcula as dimensões correspondentes sem esticar a imagem.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                Text("QUALIDADE DE VÍDEO", style = MaterialTheme.typography.titleMedium)
+                Text(if (losslessOutput) "VÍDEO SEM PERDAS • BITRATE AUTOMÁTICO" else "QUALIDADE DE VÍDEO", style = MaterialTheme.typography.titleMedium)
                 var expanded by remember { mutableStateOf(false) }
-                ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
+                ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { if (!losslessOutput) expanded = it }) {
                     OutlinedTextField(
                         value = if (bitrate == "custom") "Personalizado" else "${bitrate.toInt()/1000} Mbps",
                         onValueChange = {}, readOnly = true, label = { Text("Bitrate H.264") },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
-                        modifier = Modifier.menuAnchor().fillMaxWidth()
+                        modifier = Modifier.menuAnchor().fillMaxWidth(),
+                        enabled = !losslessOutput
                     )
                     ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                         listOf("2000","4000","6000","8000","10000","12000","16000","20000","24000","28000","32000","36000","40000","custom").forEach { value ->
@@ -927,13 +929,13 @@ private fun VobConverterApp() {
                 }
                 if (bitrate == "custom") {
                     OutlinedTextField(value = customBitrate, onValueChange = { customBitrate = it.filter(Char::isDigit) },
-                        label = { Text("Bitrate personalizado (kbps, máximo 40000)") }, modifier = Modifier.fillMaxWidth())
+                        label = { Text("Bitrate personalizado (kbps, máximo 40000)") }, modifier = Modifier.fillMaxWidth(), enabled = !losslessOutput)
                 }
-                Text("CONTROLE DE TAXA", style = MaterialTheme.typography.titleMedium)
-                ExposedDropdownMenuBox(expanded = rateControlExpanded, onExpandedChange = { rateControlExpanded = it }) {
+                Text(if (losslessOutput) "CONTROLE DE TAXA DESATIVADO NO MODO SEM PERDAS" else "CONTROLE DE TAXA", style = MaterialTheme.typography.titleMedium)
+                ExposedDropdownMenuBox(expanded = rateControlExpanded, onExpandedChange = { if (!losslessOutput) rateControlExpanded = it }) {
                     OutlinedTextField(value = if (rateControl == "CBR") "CBR – Bitrate constante" else "VBR – Bitrate variável",
                         onValueChange = {}, readOnly = true, label = { Text("Modo de bitrate") },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(rateControlExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth())
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(rateControlExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), enabled = !losslessOutput)
                     ExposedDropdownMenu(expanded = rateControlExpanded, onDismissRequest = { rateControlExpanded = false }) {
                         DropdownMenuItem(text = { Text("VBR – Bitrate variável") }, onClick = { rateControl = "VBR"; rateControlExpanded = false })
                         DropdownMenuItem(text = { Text("CBR – Bitrate constante") }, onClick = { rateControl = "CBR"; rateControlExpanded = false })
@@ -1430,6 +1432,7 @@ private fun VobConverterApp() {
                                                                             outputFormat = outputFormat,
                                                                             videoCodec = videoCodec,
                                                                             audioCodec = audioCodec,
+                                                                            losslessOutput = losslessOutput,
                                                                              simpleCleanup = simpleCleanup,
                                                                              simpleCleanupLevel = simpleCleanupLevel,
                                                                             cropEnabled = crop16x9Enabled || outputAspect != "SOURCE",
