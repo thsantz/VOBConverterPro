@@ -91,14 +91,11 @@ object VobConversionEngine {
             fieldFractions.forEach { fraction ->
                 val seekSeconds = durationMs * fraction / 1000.0
                 val seek = if (seekSeconds > 0.0) "-ss ${String.format(java.util.Locale.US, "%.3f", seekSeconds)} " else ""
-                val fieldSample = FFmpegKit.execute(
-                    "-hide_banner -loglevel info ${seek}-i ${quote(input.absolutePath)} -vf \"idet -frames:v 180 -an -f null -"
+                val sample = FFmpegKit.execute(
+                    "-hide_banner -loglevel info ${seek}-i ${quote(input.absolutePath)} -vf \"idet,cropdetect=limit=0.08:round=2:reset=1\" -frames:v 180 -an -f null -"
                 ).allLogsAsString.orEmpty()
-                val cropSample = FFmpegKit.execute(
-                    "-hide_banner -loglevel info ${seek}-i ${quote(input.absolutePath)} -vf \"cropdetect=limit=0.08:round=2:reset=1\" -frames:v 180 -an -f null -"
-                ).allLogsAsString.orEmpty()
-                fieldSamples.add(fieldSample)
-                cropSamples.add(cropSample)
+                fieldSamples.add(sample)
+                cropSamples.add(sample)
             }
             val crop = LetterboxCropDetector.detect(cropSamples, sourceWidth, sourceHeight)
             val fieldSampleTimes = fieldFractions.map { durationMs * it / 1000.0 }
