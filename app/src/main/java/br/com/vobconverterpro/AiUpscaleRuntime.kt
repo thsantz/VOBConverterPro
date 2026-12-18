@@ -33,6 +33,7 @@ object AiUpscaleRuntime {
     @Volatile private var lastPreparationMs = 0L
     @Volatile private var lastOutputMs = 0L
     @Volatile private var lastTotalMs = 0L
+    @Volatile private var lastTensorStats = "estatísticas ainda não disponíveis"
 
     // Direct FloatBuffers are allocated once and reused for every frame.
     private var inputBuffer: FloatBuffer? = null
@@ -86,7 +87,7 @@ object AiUpscaleRuntime {
 
         var gpuError = "delegate indisponível"
         try {
-            val delegateOptions = GpuDelegate.Options().setPrecisionLossAllowed(profile != "QUALITY")
+            val delegateOptions = GpuDelegate.Options().setPrecisionLossAllowed(false)
             val delegate = GpuDelegate(delegateOptions)
             var candidate: Interpreter? = null
             try {
@@ -166,7 +167,29 @@ object AiUpscaleRuntime {
     }
 
     fun probeRuntime() =
-        "Modelo IMDN_RTC • TensorFlow Lite • backend: $backend • escala neural: 2x • último quadro: total ${lastTotalMs} ms (preparo ${lastPreparationMs} ms, IA ${lastInferenceMs} ms, saída ${lastOutputMs} ms)."
+        "Modelo IMDN_RTC • TensorFlow Lite • backend: $backend • GPU FP32 • escala neural: 2x • último quadro: total ${lastTotalMs} ms (preparo ${lastPreparationMs} ms, IA ${lastInferenceMs} ms, saída ${lastOutputMs} ms)."
+
+    private fun channelStats(values: FloatArray): String {
+        val minimum = FloatArray(3) { Float.POSITIVE_INFINITY }
+        val maximum = FloatArray(3) { Float.NEGATIVE_INFINITY }
+        val sums = DoubleArray(3)
+        var index = 0
+        while (index + 2 < values.size) {
+            for (channel in 0..2) {
+                val value = values[index + channel]
+                if (value < minimum[channel]) minimum[channel] = value
+                if (value > maximum[channel]) maximum[channel] = value
+                sums[channel] += value.toDouble()
+            }
+            index += 3
+        }
+        val count = (values.size / 3).coerceAtLeast(1)
+        return (0..2).joinToString(" / ") { channel ->
+            val mean = sums[channel] / count
+            String.format(java.util.Locale.US, "%s min=%.4f max=%.4f média=%.4f",
+                "RGB"[channel].toString(), minimum[channel], maximum[channel], mean)
+        }
+    }
 
     fun backendName() = backend
     fun currentScale() = MODEL_INFERENCE_SCALE
@@ -197,19 +220,20 @@ object AiUpscaleRuntime {
 
             // Precompute coordinate transforms once per frame instead of doing
             // divisions and bounds checks for every individual RGB channel.
+            // Use pixel-center coordinates in both directions to avoid half-pixel drift.
             val sourceXByTensorY = IntArray(IH) { y ->
-                ((y + 0.5 - top) / fit).toInt()
+                (((y + 0.5 - top) / fit) - 0.5).roundToInt()
             }
             val sourceYByTensorX = IntArray(IW) { x ->
-                (height - 1 - (x + 0.5 - left) / fit).toInt()
+                (height - 0.5 - (x + 0.5 - left) / fit).roundToInt()
             }
             val sourceXValidByTensorY = BooleanArray(IH) { y ->
-                val coordinate = (y + 0.5 - top) / fit
-                coordinate >= 0.0 && coordinate < width
+                val coordinate = ((y + 0.5 - top) / fit) - 0.5
+                coordinate >= 0.0 && coordinate <= width - 1.0
             }
             val sourceYValidByTensorX = BooleanArray(IW) { x ->
-                val coordinate = (x + 0.5 - left) / fit
-                coordinate >= 0.0 && coordinate < height
+                val coordinate = height - 0.5 - (x + 0.5 - left) / fit
+                coordinate >= 0.0 && coordinate <= height - 1.0
             }
             val preparationStarted = System.nanoTime()
             var inputIndex = 0
@@ -244,7 +268,7 @@ object AiUpscaleRuntime {
             val result = ByteArray(outputWidth * outputHeight * C)
             val modelXByOutputY = IntArray(outputHeight) { y ->
                 val oy = (y + 0.5) / MODEL_INFERENCE_SCALE
-                ((left + (height - oy) * fit) * 2).toInt().coerceIn(0, OW - 1)
+                ((left + (height - 0.5 - oy) * fit) * 2).roundToInt().coerceIn(0, OW - 1)
             }
             val modelYByOutputX = IntArray(outputWidth) { x ->
                 val ox = (x + 0.5) / MODEL_INFERENCE_SCALE
@@ -257,6 +281,8 @@ object AiUpscaleRuntime {
             // pixel remap loop. This stage was dominating frame time on Adreno.
             output.rewind()
             output.get(outputArray)
+            lastTensorStats = "entrada RGB normalizada: " + channelStats(inputArray) +
+                "; saída do modelo: " + channelStats(outputArray)
             for (y in 0 until outputHeight) {
                 val modelRow = modelXByOutputY[y]
                 val destinationRow = y * outputWidth * C
@@ -298,6 +324,7 @@ object AiUpscaleRuntime {
         lastPreparationMs = 0L
         lastOutputMs = 0L
         lastTotalMs = 0L
+        lastTensorStats = "estatísticas ainda não disponíveis"
         backend = "não inicializado"
     }
 }
