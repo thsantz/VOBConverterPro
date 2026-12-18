@@ -82,7 +82,21 @@ internal object DeviceStartupDiagnostics {
             ""
         }
         val encoderNames = CodecProfiles.availableEncoderNames(encoders)
-        val filterNames = SimpleVideoCleanup.availableFilterNames(filters)
+        val parsedFilterNames = SimpleVideoCleanup.availableFilterNames(filters)
+        // Cross-check critical filters against FFmpeg's own filter help.
+        // This avoids false "missing" reports caused by table-format changes.
+        val criticalFilterNames = listOf("cropdetect", "scale", "crop")
+        val probedFilterNames = criticalFilterNames.filter { filterName ->
+            runCatching {
+                val session = FFmpegKit.execute("-hide_banner -h filter=$filterName")
+                val output = session.allLogsAsString.orEmpty()
+                com.arthenica.ffmpegkit.ReturnCode.isSuccess(session.returnCode) &&
+                    output.contains(filterName, ignoreCase = true) &&
+                    !output.contains("Unknown filter", ignoreCase = true) &&
+                    !output.contains("No such filter", ignoreCase = true)
+            }.getOrDefault(false)
+        }.toSet()
+        val filterNames = parsedFilterNames + probedFilterNames
         line("FFmpeg inicializado", ffmpegVersion.lineSequence().firstOrNull { it.contains("ffmpeg version", true) } ?: if (ffmpegVersion.isNotBlank()) "sim" else "não")
         line("Encoders encontrados", encoderNames.size)
         line("Filtros encontrados", filterNames.size)
