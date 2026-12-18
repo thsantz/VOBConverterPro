@@ -59,6 +59,7 @@ class VideoConversionWorker(
                     manualCrop = inputData.getString(KEY_MANUAL_CROP),
                     outputWidth = inputData.getInt(KEY_WIDTH, 0),
                     outputHeight = inputData.getInt(KEY_HEIGHT, 0),
+                    outputScale = inputData.getInt(KEY_SCALE, 1),
                     outputAspect = inputData.getString(KEY_OUTPUT_ASPECT) ?: "SOURCE",
                     outputFormat = format,
                     videoCodec = inputData.getString(KEY_VIDEO_CODEC) ?: "H264",
@@ -319,6 +320,7 @@ class VideoConversionWorker(
         const val KEY_MANUAL_CROP = "manual_crop"
         const val KEY_WIDTH = "output_width"
         const val KEY_HEIGHT = "output_height"
+        const val KEY_SCALE = "output_scale"
         const val KEY_OUTPUT_ASPECT = "output_aspect"
         const val KEY_VIDEO_CODEC = "video_codec"
         const val KEY_AUDIO_CODEC = "audio_codec"
