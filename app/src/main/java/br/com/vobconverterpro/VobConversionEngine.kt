@@ -278,9 +278,17 @@ object VobConversionEngine {
             val availableFilters = SimpleVideoCleanup.availableFilterNames(filterList)
             diagnosticLog.appendLine("=== FILTROS DISPONÍVEIS ===")
                 .appendLine(availableFilters.sorted().joinToString().ifBlank { "Nenhum filtro reconhecido na listagem." })
-            val normalizedVideoCodec = if (losslessOutput) { if (normalizedFormat == "MKV") "FFV1" else "H264" } else videoCodec.uppercase(java.util.Locale.ROOT)
-            val normalizedAudioCodec = if (losslessOutput) when (normalizedFormat) { "MKV" -> "FLAC"; "MP4" -> "ALAC"; else -> "PCM_S24LE" } else audioCodec.uppercase(java.util.Locale.ROOT)
-            val videoCandidates = if (losslessOutput) { if (normalizedFormat == "MKV") listOf("ffv1") else listOf("libx264") } else CodecProfiles.videoEncoders(normalizedVideoCodec)
+            // RAW means uncompressed rawvideo in MOV/MKV. MP4 does not reliably
+            // support rawvideo, so its explicit lossless profile is H.264 QP 0 + ALAC.
+            val normalizedVideoCodec = if (losslessOutput) {
+                if (normalizedFormat == "MP4") "H264" else "RAW"
+            } else videoCodec.uppercase(java.util.Locale.ROOT)
+            val normalizedAudioCodec = if (losslessOutput) {
+                if (normalizedFormat == "MP4") "ALAC" else "PCM_S24LE"
+            } else audioCodec.uppercase(java.util.Locale.ROOT)
+            val videoCandidates = if (losslessOutput) {
+                if (normalizedFormat == "MP4") listOf("libx264") else listOf("rawvideo")
+            } else CodecProfiles.videoEncoders(normalizedVideoCodec)
             val audioEncoder = CodecProfiles.selectAudioEncoder(normalizedAudioCodec, encoderList)
             require(videoCandidates.isNotEmpty() && CodecProfiles.audioEncoderCandidates(normalizedAudioCodec).isNotEmpty()) {
                 "Codec de vídeo ou áudio não reconhecido."
@@ -529,7 +537,9 @@ object VobConversionEngine {
             var lastError = ""
             for (encoder in encoderOrder) {
                 output.delete()
-                val rateOptions = if (losslessOutput) { listOf(if (normalizedFormat == "MKV") "-level 3 -coder 1 -context 1" else "-qp 0") } else if (normalizedVideoCodec == "H264" && rateControlMode == "CBR") {
+                val rateOptions = if (losslessOutput) {
+                    if (normalizedVideoCodec == "RAW") "" else "-qp 0"
+                } else if (normalizedVideoCodec == "H264" && rateControlMode == "CBR") {
                     listOf("-b:v ${videoBitrateKbps}k", "-minrate ${videoBitrateKbps}k", "-maxrate ${videoBitrateKbps}k", "-bufsize ${videoBitrateKbps * 2}k")
                 } else listOf("-b:v ${videoBitrateKbps}k")
                 val colorMetadata = ColorConversion.outputMetadataArgs(colorMode)
@@ -538,7 +548,7 @@ object VobConversionEngine {
                     if (previewDurationSeconds in 1..300) "-ss ${previewStartSeconds.coerceAtLeast(0)}" else "",
                     "-i", quote(input.absolutePath),
                     "-map 0:v:0", if (audioStreamIndex == null) "-map 0:a:0?" else "-map 0:$audioStreamIndex?", "-c:v $encoder",
-                    rateOptions.joinToString(" "), "-pix_fmt yuv420p", colorMetadata, filter,
+                    rateOptions, "-pix_fmt yuv420p", colorMetadata, filter,
                     "-c:a $audioEncoder", when (normalizedAudioCodec) { "FLAC" -> "-compression_level 5"; "ALAC", "PCM_S24LE" -> ""; else -> "-b:a ${audioBitrateKbps}k" },
                     "-map_metadata 0", if (normalizedFormat == "MKV") "" else "-movflags +faststart",
                     if (previewDurationSeconds in 1..300) "-t $previewDurationSeconds" else "",
