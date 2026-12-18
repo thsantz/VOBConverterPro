@@ -148,6 +148,8 @@ private fun VobConverterApp() {
     var audioBitrateExpanded by remember { mutableStateOf(false) }
     var crop16x9Enabled by remember { mutableStateOf(false) }
     var detectedLetterboxCrop by remember { mutableStateOf<String?>(null) }
+    var outputScale by remember { mutableIntStateOf(1) }
+    var outputScaleExpanded by remember { mutableStateOf(false) }
     var outputAspectExpanded by remember { mutableStateOf(false) }
     var manualCropTop by remember { mutableFloatStateOf(0f) }
     var manualCropBottom by remember { mutableFloatStateOf(0f) }
@@ -158,6 +160,11 @@ private fun VobConverterApp() {
     var manualCropFrameFile by remember { mutableStateOf<File?>(null) }
     var loadingManualCropFrame by remember { mutableStateOf(false) }
     var manualCropFrameSeconds by remember { mutableStateOf("10") }
+    val detectedLetterboxAspect = remember(detectedLetterboxCrop, videoInspection) {
+        val sarMatch = Regex("""SAR:\s*(\d+):(\d+)""").find(videoInspection)
+        val sar = if (sarMatch != null) sarMatch.groupValues[1].toDouble() / sarMatch.groupValues[2].toDouble() else 1.0
+        LetterboxCropDetector.aspectLabel(detectedLetterboxCrop, sar)
+    }
     val manualCropSpec = if (manualCropTop + manualCropBottom + manualCropLeft + manualCropRight > 0.01f)
         "P:${manualCropTop.toInt()}:${manualCropBottom.toInt()}:${manualCropLeft.toInt()}:${manualCropRight.toInt()}"
     else null
@@ -681,15 +688,19 @@ private fun VobConverterApp() {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("Aplicar corte de letterbox detectado")
                             Text(
-                                detectedLetterboxCrop?.let { "Detector analisou 9 pontos do vídeo. Corte sugerido: $it (largura:altura:x:y)." }
-                                    ?: "Nenhuma borda preta consistente foi confirmada em pelo menos dois pontos. O vídeo será preservado sem corte automático.",
+                                detectedLetterboxCrop?.let { "Corte estável: $it (largura:altura:x:y). Proporção estimada da imagem: ${detectedLetterboxAspect ?: "não determinada"}. A análise usa 9 trechos e até 180 quadros por trecho." }
+                                    ?: "Nenhum corte estável foi confirmado. O detector não encontrou barras consistentes; confira o ajuste manual se a imagem tiver bordas irregulares.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.secondary
                             )
                         }
                         Switch(
                             checked = crop16x9Enabled,
-                            onCheckedChange = { crop16x9Enabled = it; aspectMode = "AUTO" },
+                            onCheckedChange = { enabled ->
+                                crop16x9Enabled = enabled
+                                aspectMode = "AUTO"
+                                if (enabled && detectedLetterboxAspect in listOf("16:9", "4:3")) outputAspect = detectedLetterboxAspect!!
+                            },
                             enabled = detectedLetterboxCrop != null && sources.isNotEmpty() && !converting && !previewingVideo
                         )
                     }
@@ -910,6 +921,28 @@ private fun VobConverterApp() {
                         label = { Text("Largura (px)") }, modifier = Modifier.weight(1f), singleLine = true)
                     OutlinedTextField(value = outputHeight, onValueChange = { outputHeight = it.filter(Char::isDigit).take(4); outputPreset = "CUSTOM" },
                         label = { Text("Altura (px)") }, modifier = Modifier.weight(1f), singleLine = true)
+                }
+                ExposedDropdownMenuBox(expanded = outputScaleExpanded, onExpandedChange = { outputScaleExpanded = it }) {
+                    OutlinedTextField(
+                        value = if (outputScale == 1) "Escala original (1x)" else "Escala convencional ${outputScale}x",
+                        onValueChange = {}, readOnly = true, label = { Text("Escala de saída") },
+                        supportingText = { Text("2x, 3x e 4x ampliam por Lanczos; não usam IA. Ao escolher escala, as dimensões fixas são desativadas.") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(outputScaleExpanded) },
+                        modifier = Modifier.menuAnchor().fillMaxWidth()
+                    )
+                    ExposedDropdownMenu(expanded = outputScaleExpanded, onDismissRequest = { outputScaleExpanded = false }) {
+                        listOf(1, 2, 3, 4).forEach { factor ->
+                            DropdownMenuItem(text = { Text(if (factor == 1) "Original • 1x" else "Ampliar • ${factor}x") }, onClick = {
+                                outputScale = factor
+                                if (factor > 1) {
+                                    outputWidth = ""
+                                    outputHeight = ""
+                                    outputPreset = "SOURCE"
+                                }
+                                outputScaleExpanded = false
+                            })
+                        }
+                    }
                 }
                 Text("Escolha Original, presets widescreen 16:9 ou formatos clássicos 4:3 (640×480, 960×720, 1440×1080 e 2880×2160). Também é possível informar dimensões personalizadas. Sem IA, aumentar a resolução é redimensionamento convencional.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
@@ -1550,7 +1583,7 @@ private fun VobConverterApp() {
                                     "Corte de letterbox detectado aplicado: $crop16x9Enabled",
                                     "Corte manual (topo:base:esquerda:direita): ${manualCropSpec ?: "desativado"}",
                                     "Saída: $outputFormat • " + if (losslessOutput) "SEM PERDAS" else "$videoCodec + $audioCodec",
-                                    "Dimensões-base: ${outputWidth.ifBlank { "originais" }}×${outputHeight.ifBlank { "originais" }} • formato ${outputAspect}",
+                                    "Dimensões-base: ${outputWidth.ifBlank { "originais" }}×${outputHeight.ifBlank { "originais" }} • escala ${outputScale}x • formato ${outputAspect}",
                                     "Limpeza simples: $simpleCleanup • ${SimpleVideoCleanup.label(simpleCleanupLevel)}"
                                 ).joinToString("\n")
                                 val requestData = Data.Builder()
@@ -1690,7 +1723,7 @@ private fun VobConverterApp() {
                                     "FPS / entrelaçamento: ${fpsMode.name}",
                                     "Matriz de cor: $colorMode",
                                     "Corte 16:9 para letterbox: $crop16x9Enabled",
-                                    "Resolução solicitada: ${outputWidth.ifBlank { "original" }}×${outputHeight.ifBlank { "original" }}",
+                                    "Resolução solicitada: ${outputWidth.ifBlank { "original" }}×${outputHeight.ifBlank { "original" }} • escala ${outputScale}x",
                                     "Prévia iniciada em: ${previewStartInput.ifBlank { "0" }} s",
                                     "Progresso registrado: $processedMs / $totalMs",
                                     "Status/result: $status"
