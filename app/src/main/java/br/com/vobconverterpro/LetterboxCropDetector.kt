@@ -56,6 +56,15 @@ internal object LetterboxCropDetector {
         return validatedCrop(geometry, sourceWidth, sourceHeight)
     }
 
+    internal fun isNearBlackPixel(red: Int, green: Int, blue: Int): Boolean {
+        if (red !in 0..255 || green !in 0..255 || blue !in 0..255) return false
+        // DVD compression and chroma noise can lift nominal black above RGB 38.
+        // Luma catches slightly lifted blacks while the channel ceiling rejects
+        // strongly tinted/dark scene content.
+        val luma = 0.2126 * red + 0.7152 * green + 0.0722 * blue
+        return luma <= 45.0 && maxOf(red, green, blue) <= 70
+    }
+
     internal fun isPlausibleBarGeometry(
         frameHeight: Int,
         top: Int,
@@ -109,11 +118,11 @@ internal object LetterboxCropDetector {
                     val r = (pixel shr 16) and 0xff
                     val g = (pixel shr 8) and 0xff
                     val b = pixel and 0xff
-                    if (r <= 38 && g <= 38 && b <= 38) dark++
+                    if (isNearBlackPixel(r, g, b)) dark++
                     sampled++
                     x += step
                 }
-                return sampled > 0 && dark.toDouble() / sampled >= 0.92
+                return sampled > 0 && dark.toDouble() / sampled >= 0.90
             }
             var top = 0
             while (top < h / 3 && isDarkRow(top)) top++
