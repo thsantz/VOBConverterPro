@@ -704,6 +704,26 @@ private fun VobConverterApp() {
                             enabled = detectedLetterboxCrop != null && sources.isNotEmpty() && !converting && !previewingVideo
                         )
                     }
+                    if (detectedLetterboxCrop != null) {
+                        Text(
+                            "Proporção correta da área recortada: ${detectedLetterboxAspect ?: "não determinada"}. O corte preserva essa proporção; não força 16:9 quando o conteúdo for 4:3 ou cinema.",
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        if (detectedLetterboxAspect in listOf("16:9", "4:3")) {
+                            OutlinedButton(
+                                onClick = {
+                                    outputAspect = detectedLetterboxAspect!!
+                                    crop16x9Enabled = true
+                                    aspectMode = "AUTO"
+                                },
+                                enabled = !converting && !previewingVideo
+                            ) {
+                                Text("Usar proporção detectada: ${detectedLetterboxAspect}")
+                            }
+                        }
+                    }
                 }
                 Card {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1493,8 +1513,7 @@ private fun VobConverterApp() {
                                                                             context, inputUris, kbps, fpsMode.name, selectedAudioIndex,
                                                                             audioBitrate, if (crop16x9Enabled) detectedLetterboxCrop else null,
                                                                             rateControl, colorMode, aspectMode, manualCropSpec,
-                                                                            outputWidth.toIntOrNull() ?: 0, outputHeight.toIntOrNull() ?: 0, outputAspect,
-                                                                            outputScale = outputScale,
+                                                                            outputWidth.toIntOrNull() ?: 0, outputHeight.toIntOrNull() ?: 0, outputScale, outputAspect,
                                                                             outputFormat = outputFormat,
                                                                             videoCodec = videoCodec,
                                                                             audioCodec = audioCodec,
