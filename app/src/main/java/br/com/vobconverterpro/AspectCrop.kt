@@ -3,6 +3,15 @@ package br.com.vobconverterpro
 import kotlin.math.abs
 import kotlin.math.floor
 
+/** Parses a display ratio such as 2.35:1. */
+private fun parseAspectRatio(value: String): Double? {
+    val match = Regex("""^(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)$""").matchEntire(value) ?: return null
+    val numerator = match.groupValues[1].toDoubleOrNull() ?: return null
+    val denominator = match.groupValues[2].toDoubleOrNull() ?: return null
+    if (denominator <= 0.0) return null
+    return (numerator / denominator).takeIf { it.isFinite() && it > 0.0 }
+}
+
 /** Calculates an even-pixel crop using source dimensions and sample aspect ratio. */
 internal object AspectCrop {
     /** Resolves the same requested display ratio for standard and AI preview/export paths. */
@@ -21,16 +30,8 @@ internal object AspectCrop {
             outputAspect == "1:1" -> 1.0
             outputAspect == "9:16" -> 9.0 / 16.0
             outputAspect == "21:9" -> 21.0 / 9.0
-            else -> parseRatio(outputAspect)
+            else -> parseAspectRatio(outputAspect)
         }
-    }
-
-
-    private fun parseRatio(value: String): Double? {
-        val match = Regex("""^(\\d+(?:\\.\\d+)?):(\\d+(?:\\.\\d+)?)$""").matchEntire(value) ?: return null
-        val numerator = match.groupValues[1].toDoubleOrNull() ?: return null
-        val denominator = match.groupValues[2].toDoubleOrNull() ?: return null
-        return (numerator / denominator).takeIf { it.isFinite() && it > 0.0 }
     }
 
     /** Returns FFmpeg numeric crop form width:height:x:y, or null when no crop is needed. */
@@ -57,7 +58,6 @@ internal object AspectCrop {
     }
 }
 
-
 /** Resolves the output canvas dimensions from a resolution tier and an independent display ratio. */
 internal object OutputAspectGeometry {
     fun resolve(width: Int, height: Int, aspect: String): Pair<Int, Int> {
@@ -68,7 +68,7 @@ internal object OutputAspectGeometry {
             "1:1" -> 1.0
             "9:16" -> 9.0 / 16.0
             "21:9" -> 21.0 / 9.0
-            else -> parseRatio(aspect) ?: return width to height
+            else -> parseAspectRatio(aspect) ?: return width to height
         }
         val longSide = maxOf(width, height)
         val shortSide = minOf(width, height)
