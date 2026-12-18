@@ -1494,6 +1494,7 @@ private fun VobConverterApp() {
                                                                             audioBitrate, if (crop16x9Enabled) detectedLetterboxCrop else null,
                                                                             rateControl, colorMode, aspectMode, manualCropSpec,
                                                                             outputWidth.toIntOrNull() ?: 0, outputHeight.toIntOrNull() ?: 0, outputAspect,
+                                                                            outputScale = outputScale,
                                                                             outputFormat = outputFormat,
                                                                             videoCodec = videoCodec,
                                                                             audioCodec = audioCodec,
@@ -1603,6 +1604,7 @@ private fun VobConverterApp() {
                                     .putString(VideoConversionWorker.KEY_MANUAL_CROP, manualCropSpec)
                                     .putInt(VideoConversionWorker.KEY_WIDTH, outputWidth.toIntOrNull() ?: 0)
                                     .putInt(VideoConversionWorker.KEY_HEIGHT, outputHeight.toIntOrNull() ?: 0)
+                                    .putInt(VideoConversionWorker.KEY_SCALE, outputScale)
                                     .putString(VideoConversionWorker.KEY_OUTPUT_ASPECT, outputAspect)
                                     .putString(VideoConversionWorker.KEY_VIDEO_CODEC, videoCodec)
                                     .putString(VideoConversionWorker.KEY_AUDIO_CODEC, audioCodec)
