@@ -14,7 +14,12 @@ class LetterboxCropDetectorTest {
         assertEquals("720:360:0:60", LetterboxCropDetector.detect(logs, 720, 480))
     }
 
-    @Test fun rejectsSingleSampleAndFullFrame() {
+    @Test fun acceptsShortLetterboxClipWhenOneSampleHasEnoughFrameEvidence() {
+        val frames = (1..30).joinToString("\\n") { "crop=720:360:0:60" }
+        assertEquals("720:360:0:60", LetterboxCropDetector.detect(listOf(frames), 720, 480))
+    }
+
+    @Test fun rejectsInsufficientSingleFrameEvidenceAndFullFrame() {
         assertNull(LetterboxCropDetector.detect(listOf("crop=720:360:0:60"), 720, 480))
         assertNull(LetterboxCropDetector.detect(listOf("crop=720:480:0:0", "crop=720:480:0:0"), 720, 480))
     }
