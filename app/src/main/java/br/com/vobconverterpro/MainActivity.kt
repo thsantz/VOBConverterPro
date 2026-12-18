@@ -167,6 +167,7 @@ private fun VobConverterApp() {
     var videoCodec by remember { mutableStateOf("H264") }
     var videoCodecExpanded by remember { mutableStateOf(false) }
     var audioCodec by remember { mutableStateOf("AAC") }
+    var losslessOutput by remember { mutableStateOf(false) }
     var audioCodecExpanded by remember { mutableStateOf(false) }
     var outputPreset by remember { mutableStateOf("SOURCE") }
     var outputPresetExpanded by remember { mutableStateOf(false) }
@@ -750,7 +751,7 @@ private fun VobConverterApp() {
                 ExposedDropdownMenuBox(expanded = outputFormatExpanded, onExpandedChange = { outputFormatExpanded = it }) {
                     OutlinedTextField(value = outputFormat, onValueChange = {}, readOnly = true,
                         label = { Text("Formato do arquivo final") },
-                        supportingText = { Text("MP4 • MKV • MOV | H.264 + AAC") },
+                        supportingText = { Text("MP4 • MKV • MOV") },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(outputFormatExpanded) },
                         modifier = Modifier.menuAnchor().fillMaxWidth())
                     ExposedDropdownMenu(expanded = outputFormatExpanded, onDismissRequest = { outputFormatExpanded = false }) {
@@ -759,6 +760,33 @@ private fun VobConverterApp() {
                         }
                     }
                 }
+                Card {
+    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("EXPORTAÇÃO SEM PERDAS", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    when (outputFormat) {
+                        "MKV" -> "FFV1 + FLAC • compressão reversível, sem perda de qualidade."
+                        "MP4" -> "H.264 lossless (QP 0) + ALAC • requer libx264 e ALAC."
+                        else -> "H.264 lossless (QP 0) + PCM 24-bit • arquivo MOV."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            }
+            Switch(checked = losslessOutput, onCheckedChange = { losslessOutput = it }, enabled = !aiUpscale && !converting && !previewingVideo)
+        }
+        if (losslessOutput) {
+            Text("O app verificará os encoders instalados. Se o codec sem perdas não estiver disponível, a conversão será interrompida — nunca trocará silenciosamente para um codec com perdas. Os arquivos podem ficar enormes.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        } else {
+            Text("Desativado: usa os codecs e bitrates selecionados abaixo.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+        }
+        if (aiUpscale) {
+            Text("O modo sem perdas está disponível na conversão normal; o pipeline de IA continua usando o perfil H.264/AAC.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+        }
+    }
+}
                 Text("CODECS DE VÍDEO E ÁUDIO", style = MaterialTheme.typography.titleMedium)
                 ExposedDropdownMenuBox(expanded = videoCodecExpanded, onExpandedChange = { videoCodecExpanded = it }) {
                     OutlinedTextField(value = when (videoCodec) {
@@ -1486,7 +1514,7 @@ private fun VobConverterApp() {
                                     "Cor: $colorMode",
                                     "Corte de letterbox detectado aplicado: $crop16x9Enabled",
                                     "Corte manual (topo:base:esquerda:direita): ${manualCropSpec ?: "desativado"}",
-                                    "Saída: $outputFormat • $videoCodec + $audioCodec",
+                                    "Saída: $outputFormat • " + if (losslessOutput) "SEM PERDAS" else "$videoCodec + $audioCodec",
                                     "Dimensões-base: ${outputWidth.ifBlank { "originais" }}×${outputHeight.ifBlank { "originais" }} • formato ${outputAspect}",
                                     "Limpeza simples: $simpleCleanup • ${SimpleVideoCleanup.label(simpleCleanupLevel)}"
                                 ).joinToString("\n")
@@ -1510,6 +1538,7 @@ private fun VobConverterApp() {
                                     .putString(VideoConversionWorker.KEY_OUTPUT_ASPECT, outputAspect)
                                     .putString(VideoConversionWorker.KEY_VIDEO_CODEC, videoCodec)
                                     .putString(VideoConversionWorker.KEY_AUDIO_CODEC, audioCodec)
+                                    .putBoolean(VideoConversionWorker.KEY_LOSSLESS_OUTPUT, losslessOutput)
                                     .putBoolean(VideoConversionWorker.KEY_CROP_ENABLED, crop16x9Enabled || outputAspect != "SOURCE")
                                     .putBoolean(VideoConversionWorker.KEY_SIMPLE_CLEANUP, simpleCleanup)
                                     .putString(VideoConversionWorker.KEY_CLEANUP_LEVEL, simpleCleanupLevel)
@@ -1618,6 +1647,7 @@ private fun VobConverterApp() {
                                     "Operação: conversão / prévia / diagnóstico do motor (identificada pelo resultado abaixo)",
                                     "Bitrate de vídeo: ${if (bitrate == "custom") customBitrate else bitrate} kbps • Controle: $rateControl",
                                     "Bitrate de áudio: $audioBitrate kbps",
+                                    "Exportação sem perdas: $losslessOutput • contêiner: $outputFormat",
                                     "Faixa de áudio: ${selectedAudioIndex ?: "automática"}",
                                     "Modelo IA: IMDN_RTC • Escala: $upscaleFactor • IA ativada: $aiUpscale",
                                     "Limpeza simples sem IA: $simpleCleanup • intensidade: ${SimpleVideoCleanup.label(simpleCleanupLevel)}",
@@ -1659,7 +1689,7 @@ private fun VobConverterApp() {
                                     appendLine("App: 0.1.x • data: ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date())}")
                                     appendLine("Origem: ${sourceName.take(100)}")
                                     appendLine("Status: ${status.take(220)}")
-                                    appendLine("Config: IA=$aiUpscale/$upscaleFactor • FPS=$fpsMode • saída=$outputFormat/$videoCodec • bitrate=${if (bitrate == "custom") customBitrate else bitrate} kbps • áudio=$audioBitrate kbps")
+                                    appendLine("Config: IA=$aiUpscale/$upscaleFactor • FPS=$fpsMode • saída=$outputFormat/${if (losslessOutput) "SEM PERDAS" else videoCodec} • bitrate=${if (bitrate == "custom") customBitrate else bitrate} kbps • áudio=$audioBitrate kbps")
                                     appendLine("Aparelho: ${Build.MANUFACTURER} ${Build.MODEL} • Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
                                     appendLine()
                                     appendLine("=== RESUMO TÉCNICO ===")
