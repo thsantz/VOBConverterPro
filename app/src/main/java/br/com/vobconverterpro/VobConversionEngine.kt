@@ -273,6 +273,7 @@ object VobConversionEngine {
         outputHeight: Int = 0,
         outputScale: Int = 1,
         outputAspect: String = "SOURCE",
+        aspectFillMode: String = "CROP",
         outputFormat: String = "MP4",
         videoCodec: String = "H264",
         audioCodec: String = "AAC",
@@ -545,9 +546,15 @@ object VobConversionEngine {
                         cropHeight = cropParts[1]
                     }
                 }
-                val aspectCrop = AspectCrop.calculate(cropWidth, cropHeight, sar, targetRatio)
-                if (aspectCrop != null) filters.add("crop=$aspectCrop")
-                if (targetRatio != null) mediaInfo += " • Enquadramento de saída ${outputAspect.takeIf { it != "SOURCE" } ?: "16:9"} aplicado"
+                if (aspectFillMode == "CROP") {
+                    val aspectCrop = AspectCrop.calculate(cropWidth, cropHeight, sar, targetRatio)
+                    if (aspectCrop != null) filters.add("crop=$aspectCrop")
+                    mediaInfo += " • Proporção aplicada por recorte"
+                } else if (aspectFillMode == "STRETCH") {
+                    mediaInfo += " • Proporção aplicada por esticamento"
+                } else {
+                    mediaInfo += " • Proporção preservada; preenchimento com barras quando necessário"
+                }
             }
             if (finalOutputWidth == 0 && finalOutputHeight == 0 && outputScale > 1) {
                 require(outputScale in 2..4) { "A escala convencional deve ser 2x, 3x ou 4x." }
@@ -562,12 +569,18 @@ object VobConversionEngine {
                 require(finalOutputWidth % 2 == 0 && finalOutputHeight % 2 == 0) {
                     "Para H.264 4:2:0, use largura e altura pares."
                 }
-                // Always preserve the picture geometry. If the selected output
-                // canvas has another ratio, fit the image and pad instead of stretching.
-                filters.add("scale=$finalOutputWidth:$finalOutputHeight:force_original_aspect_ratio=decrease:flags=lanczos")
-                filters.add("pad=$finalOutputWidth:$finalOutputHeight:(ow-iw)/2:(oh-ih)/2:color=black")
+                if (aspectFillMode == "STRETCH") {
+                    filters.add("scale=$finalOutputWidth:$finalOutputHeight:flags=lanczos")
+                } else {
+                    filters.add("scale=$finalOutputWidth:$finalOutputHeight:force_original_aspect_ratio=decrease:flags=lanczos")
+                    filters.add("pad=$finalOutputWidth:$finalOutputHeight:(ow-iw)/2:(oh-ih)/2:color=black")
+                }
                 filters.add("setsar=1")
                 mediaInfo += " • Resolução de saída ${finalOutputWidth}×${finalOutputHeight}"
+            } else if (targetRatio != null && aspectFillMode == "STRETCH") {
+                val ratioText = String.format(java.util.Locale.US, "%.8f", targetRatio)
+                filters.add("scale=trunc(ih*$ratioText/2)*2:ih:flags=lanczos")
+                filters.add("setsar=1")
             }
             // Convert DVD BT.601 matrix coefficients to BT.709 and tag the
             // encoded stream consistently so players interpret the output correctly.
