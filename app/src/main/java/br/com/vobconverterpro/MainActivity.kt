@@ -103,6 +103,24 @@ private fun VobConverterApp() {
     var modelDownloadProgress by remember { mutableFloatStateOf(0f) }
     var modelDownloadStage by remember { mutableStateOf("Aguardando download") }
     var status by remember { mutableStateOf("Adicione um vídeo para começar.") }
+    val runStartupCheck: () -> Unit = {
+        if (!runningStartupCheck) {
+            scope.launch {
+                runningStartupCheck = true
+                startupCheckStatus = "Verificando Android, memória, armazenamento, codecs e filtros do FFmpeg..."
+                val report = withContext(Dispatchers.IO) {
+                    runCatching { DeviceStartupDiagnostics.run(context) }
+                        .getOrElse { error ->
+                            "DVD CONVERSOR PRO • CHECK-UP\\nFalha ao executar diagnóstico: ${error.localizedMessage ?: error.javaClass.simpleName}"
+                        }
+                }
+                startupCheckReport = report
+                startupCheckStatus = report.lineSequence().firstOrNull { it.startsWith("STATUS:") }
+                    ?: "Check-up concluído; consulte o relatório."
+                runningStartupCheck = false
+            }
+        }
+    }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -111,12 +129,19 @@ private fun VobConverterApp() {
         }
     }
     LaunchedEffect(Unit) {
+        runStartupCheck()
+    }
+    LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= 33 &&
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
     var diagnosticReport by remember { mutableStateOf("") }
+    var startupCheckReport by remember { mutableStateOf("") }
+    var startupCheckStatus by remember { mutableStateOf("Check-up do aparelho ainda não executado.") }
+    var runningStartupCheck by remember { mutableStateOf(false) }
+    var showStartupCheckDetails by remember { mutableStateOf(false) }
     var lastOperationTechnicalLogs by remember { mutableStateOf("") }
     var mediaInfo by remember { mutableStateOf("") }
     var converting by remember { mutableStateOf(false) }
@@ -575,7 +600,41 @@ private fun VobConverterApp() {
                     }
                 }
 
-                    FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Card {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("🩺 CHECK-UP DO APARELHO", style = MaterialTheme.typography.titleSmall)
+                                Text(startupCheckStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                            }
+                            if (runningStartupCheck) CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { runStartupCheck() }, enabled = !runningStartupCheck, modifier = Modifier.weight(1f)) {
+                                Text(if (runningStartupCheck) "Verificando..." else "Verificar novamente")
+                            }
+                            Button(onClick = {
+                                if (startupCheckReport.isNotBlank()) {
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    clipboard.setPrimaryClip(ClipData.newPlainText("Diagnóstico DVD Conversor Pro", startupCheckReport))
+                                    status = "Relatório completo do aparelho copiado."
+                                }
+                            }, enabled = startupCheckReport.isNotBlank(), modifier = Modifier.weight(1f)) {
+                                Text("Copiar relatório")
+                            }
+                        }
+                        if (startupCheckReport.isNotBlank()) {
+                            TextButton(onClick = { showStartupCheckDetails = !showStartupCheckDetails }) {
+                                Text(if (showStartupCheckDetails) "Ocultar detalhes" else "Ver relatório completo")
+                            }
+                            if (showStartupCheckDetails) {
+                                Text(startupCheckReport, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+
+                FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         Column(modifier = Modifier.width(columnWidth), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Card {
                     Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
