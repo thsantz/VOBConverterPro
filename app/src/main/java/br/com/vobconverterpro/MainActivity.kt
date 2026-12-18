@@ -887,12 +887,12 @@ private fun VobConverterApp() {
     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("EXPORTAÇÃO SEM PERDAS", style = MaterialTheme.typography.titleSmall)
+                Text("EXPORTAÇÃO RAW / SEM PERDAS", style = MaterialTheme.typography.titleSmall)
                 Text(
                     when (outputFormat) {
-                        "MKV" -> "FFV1 + FLAC • compressão reversível, sem perda de qualidade."
-                        "MP4" -> "H.264 lossless (QP 0) + ALAC • requer libx264 e ALAC."
-                        else -> "H.264 lossless (QP 0) + PCM 24-bit • arquivo MOV."
+                        "MKV" -> "RAW real: vídeo sem compressão (rawvideo) + áudio PCM 24-bit. Arquivos muito grandes."
+                        "MP4" -> "MP4 não aceita RAW universalmente: usa H.264 QP 0 + ALAC, sem perda, mas ainda codificado."
+                        else -> "RAW real: vídeo sem compressão (rawvideo) + áudio PCM 24-bit no contêiner MOV."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.secondary
@@ -901,7 +901,7 @@ private fun VobConverterApp() {
             Switch(checked = losslessOutput, onCheckedChange = { losslessOutput = it }, enabled = !aiUpscale && !converting && !previewingVideo)
         }
         if (losslessOutput) {
-            Text("O app verificará os encoders instalados. Se o codec sem perdas não estiver disponível, a conversão será interrompida — nunca trocará silenciosamente para um codec com perdas. Os arquivos podem ficar enormes.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            Text("Em MOV/MKV, o modo RAW grava vídeo sem compressão e áudio PCM. Em MP4, usa H.264 QP 0 + ALAC porque RAW não tem compatibilidade confiável nesse contêiner. Se o encoder necessário faltar, a exportação será interrompida; nunca haverá troca silenciosa para qualidade inferior. Os arquivos RAW podem ficar enormes.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         } else {
             Text("Desativado: usa os codecs e bitrates selecionados abaixo.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
         }
