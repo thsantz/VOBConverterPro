@@ -63,6 +63,7 @@ class VideoConversionWorker(
                     outputFormat = format,
                     videoCodec = inputData.getString(KEY_VIDEO_CODEC) ?: "H264",
                     audioCodec = inputData.getString(KEY_AUDIO_CODEC) ?: "AAC",
+                    losslessOutput = inputData.getBoolean(KEY_LOSSLESS_OUTPUT, false),
                     cropEnabled = inputData.getBoolean(KEY_CROP_ENABLED, true) ||
                         !inputData.getString(KEY_MANUAL_CROP).isNullOrBlank(),
                     simpleCleanup = inputData.getBoolean(KEY_SIMPLE_CLEANUP, false),
@@ -321,6 +322,7 @@ class VideoConversionWorker(
         const val KEY_OUTPUT_ASPECT = "output_aspect"
         const val KEY_VIDEO_CODEC = "video_codec"
         const val KEY_AUDIO_CODEC = "audio_codec"
+        const val KEY_LOSSLESS_OUTPUT = "lossless_output"
         const val KEY_CROP_ENABLED = "crop_enabled"
         const val KEY_SIMPLE_CLEANUP = "simple_cleanup"
         const val KEY_CLEANUP_LEVEL = "cleanup_level"
