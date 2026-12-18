@@ -1173,7 +1173,7 @@ private fun VobConverterApp() {
                         val kbps = if (bitrate == "custom") customBitrate.toIntOrNull() else bitrate.toIntOrNull()
                         val inputUris = sources
                         when {
-                            outputGeometryEnabled && customAspectEditing && !Regex("""^\\d+(?:\\.\\d+)?:\\d+(?:\\.\\d+)?$""").matches(customOutputAspect) -> status = "Informe uma proporção válida, por exemplo 1.85:1."
+                            outputGeometryEnabled && customAspectEditing && !Regex("""^\d+(?:\.\d+)?:\d+(?:\.\d+)?$""").matches(customOutputAspect) -> status = "Informe uma proporção válida, por exemplo 1.85:1."
                             inputUris.isEmpty() -> status = "Selecione pelo menos um arquivo."
                             kbps == null || kbps !in 500..40000 -> status = "Informe um bitrate entre 500 e 40000 kbps (40 Mbps)."
                             aiUpscale -> {
