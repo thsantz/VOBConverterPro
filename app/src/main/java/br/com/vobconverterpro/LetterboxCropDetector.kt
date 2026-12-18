@@ -19,8 +19,8 @@ internal object LetterboxCropDetector {
                 val (w, h, x, y) = values
                 if (w < 2 || h < 2 || x < 0 || y < 0 ||
                     x + w > sourceWidth || y + h > sourceHeight) return@mapNotNull null
-                val removed = 1.0 - (w.toDouble() * h) / (sourceWidth.toDouble() * sourceHeight)
-                if (removed < 0.008) return@mapNotNull null
+                // Keep full-frame observations in the median. Dropping them here
+                // would let a few dark/subtitle frames falsely trigger a crop.
                 values
             }.toList()
             if (frames.isEmpty()) null else {
