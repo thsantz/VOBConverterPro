@@ -524,6 +524,45 @@ object VobConversionEngine {
             val sourceSize = Regex("""(\d{3,5})x(\d{3,5})""").find(videoLine)
             val encoderWidth = if (finalOutputWidth > 0) finalOutputWidth else sourceSize?.groupValues?.get(1)?.toIntOrNull() ?: 0
             val encoderHeight = if (finalOutputHeight > 0) finalOutputHeight else sourceSize?.groupValues?.get(2)?.toIntOrNull() ?: 0
+            val encoderFpsForEstimate = Regex("""([0-9]+(?:\.[0-9]+)?)\s+fps""").find(videoLine)
+                ?.groupValues?.get(1)?.toDoubleOrNull() ?: 30.0
+
+            // RAW is genuinely uncompressed. Estimate its size before encoding so
+            // a long DVD title cannot silently fill the tablet's cache partition.
+            if (losslessOutput && normalizedFormat != "MP4") {
+                var rawWidth = encoderWidth
+                var rawHeight = encoderHeight
+                if (finalOutputWidth == 0 && selectedCrop != null) {
+                    val cropParts = selectedCrop.split(':').mapNotNull { it.toIntOrNull() }
+                    if (cropParts.size == 4) {
+                        rawWidth = cropParts[0]
+                        rawHeight = cropParts[1]
+                    }
+                }
+                if (finalOutputWidth == 0 && outputScale > 1) {
+                    rawWidth *= outputScale
+                    rawHeight *= outputScale
+                }
+                val sourceDuration = parseDurationMillis(probeText)
+                val remainingDuration = (sourceDuration - previewStartSeconds.coerceAtLeast(0) * 1000L).coerceAtLeast(0L)
+                val exportDuration = if (previewDurationSeconds in 1..300 && sourceDuration > 0L)
+                    minOf(previewDurationSeconds * 1000L, remainingDuration) else sourceDuration
+                val estimate = RawOutputEstimator.estimateBytes(rawWidth, rawHeight, encoderFpsForEstimate, exportDuration)
+                if (estimate != null) {
+                    val freeBytes = output.parentFile?.usableSpace ?: 0L
+                    val requiredBytes = estimate + 256L * 1024L * 1024L
+                    diagnosticLog.appendLine("=== PRÉ-CHECK DE ESPAÇO PARA RAW ===")
+                        .appendLine("Estimativa conservadora: \${RawOutputEstimator.formatBytes(estimate)}")
+                        .appendLine("Espaço livre no cache: \${RawOutputEstimator.formatBytes(freeBytes)}")
+                        .appendLine("Margem de segurança: 256 MB")
+                    mediaInfo += " • RAW sem compressão: estimativa \${RawOutputEstimator.formatBytes(estimate)}"
+                    require(freeBytes >= requiredBytes) {
+                        "Espaço insuficiente para exportação RAW. Estimativa: \${RawOutputEstimator.formatBytes(estimate)}; livre: \${RawOutputEstimator.formatBytes(freeBytes)}. Escolha MP4 sem perdas ou libere espaço."
+                    }
+                } else {
+                    diagnosticLog.appendLine("Pré-check RAW: estimativa indisponível (duração, resolução ou FPS não identificados).")
+                }
+            }
             val encoderFps = Regex("""([0-9]+(?:\.[0-9]+)?)\s+fps""").find(videoLine)
                 ?.groupValues?.get(1)?.toDoubleOrNull() ?: 30.0
             val hardwareCheck = checkHardwareAvcSupport(
