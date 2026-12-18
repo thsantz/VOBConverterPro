@@ -176,6 +176,7 @@ private fun VobConverterApp() {
     var outputScale by remember { mutableIntStateOf(1) }
     var outputScaleExpanded by remember { mutableStateOf(false) }
     var outputAspectExpanded by remember { mutableStateOf(false) }
+    var aspectFillModeExpanded by remember { mutableStateOf(false) }
     var manualCropTop by remember { mutableFloatStateOf(0f) }
     var manualCropBottom by remember { mutableFloatStateOf(0f) }
     var manualCropLeft by remember { mutableFloatStateOf(0f) }
@@ -207,6 +208,7 @@ private fun VobConverterApp() {
     var outputWidth by remember { mutableStateOf("") }
     var outputHeight by remember { mutableStateOf("") }
     var outputAspect by remember { mutableStateOf("SOURCE") }
+    var aspectFillMode by remember { mutableStateOf("CROP") }
     var sequenceNotice by remember { mutableStateOf("") }
     var sequenceWarning by remember { mutableStateOf<String?>(null) }
     var showAiTools by remember { mutableStateOf(false) }
@@ -1085,7 +1087,36 @@ private fun VobConverterApp() {
                         }
                     }
                 }
-                Text("Escolha entre proporções de TV e cinema (1.66:1 a 2.40:1). O app recorta o excesso de imagem pelo centro, preserva a geometria e nunca estica o vídeo. Para manter barras pretas ou o enquadramento integral, selecione Original da fonte.",
+                Text("Modo de ajuste da proporção", style = MaterialTheme.typography.titleSmall)
+                ExposedDropdownMenuBox(
+                    expanded = aspectFillModeExpanded,
+                    onExpandedChange = { aspectFillModeExpanded = it }
+                ) {
+                    OutlinedTextField(
+                        value = when (aspectFillMode) {
+                            "STRETCH" -> "Esticar para preencher (pode deformar)"
+                            "FIT" -> "Manter imagem inteira (barras)"
+                            else -> "Recortar para preencher (sem deformar)"
+                        },
+                        onValueChange = {}, readOnly = true,
+                        label = { Text("Como ajustar a imagem") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(aspectFillModeExpanded) },
+                        modifier = Modifier.menuAnchor().fillMaxWidth()
+                    )
+                    ExposedDropdownMenu(expanded = aspectFillModeExpanded, onDismissRequest = { aspectFillModeExpanded = false }) {
+                        listOf(
+                            "CROP" to "Recortar para preencher (sem deformar)",
+                            "FIT" to "Manter imagem inteira (barras)",
+                            "STRETCH" to "Esticar para preencher (pode deformar)"
+                        ).forEach { item ->
+                            DropdownMenuItem(text = { Text(item.second) }, onClick = {
+                                aspectFillMode = item.first
+                                aspectFillModeExpanded = false
+                            })
+                        }
+                    }
+                }
+                Text("Recortar remove as sobras; manter inteira adiciona barras quando necessário; esticar força a imagem no formato escolhido.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                 Text(if (losslessOutput) "VÍDEO SEM PERDAS • BITRATE AUTOMÁTICO" else "QUALIDADE DE VÍDEO", style = MaterialTheme.typography.titleMedium)
                 var expanded by remember { mutableStateOf(false) }
@@ -1608,6 +1639,7 @@ private fun VobConverterApp() {
                                                                             audioBitrate, if (crop16x9Enabled) detectedLetterboxCrop else null,
                                                                             rateControl, colorMode, aspectMode, manualCropSpec,
                                                                             outputWidth.toIntOrNull() ?: 0, outputHeight.toIntOrNull() ?: 0, outputScale, outputAspect,
+                                                                            aspectFillMode = aspectFillMode,
                                                                             outputFormat = outputFormat,
                                                                             videoCodec = videoCodec,
                                                                             audioCodec = audioCodec,
