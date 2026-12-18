@@ -74,7 +74,11 @@ internal object OutputAspectGeometry {
         val shortSide = minOf(width, height)
         fun even(value: Double): Int = (value.toInt() / 2) * 2
         return if (ratio >= 1.0) {
-            even(shortSide * ratio).coerceAtLeast(2) to (shortSide / 2 * 2)
+            if (width.toDouble() / height.toDouble() >= ratio) {
+                even(shortSide * ratio).coerceAtLeast(2) to (shortSide / 2 * 2)
+            } else {
+                (longSide / 2 * 2) to even(longSide / ratio).coerceAtLeast(2)
+            }
         } else {
             (shortSide / 2 * 2) to even(shortSide / ratio).coerceAtLeast(2)
         }
