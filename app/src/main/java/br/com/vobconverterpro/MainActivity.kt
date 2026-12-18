@@ -209,6 +209,7 @@ private fun VobConverterApp() {
     var outputHeight by remember { mutableStateOf("") }
     var outputAspect by remember { mutableStateOf("SOURCE") }
     var customOutputAspect by remember { mutableStateOf("1.85:1") }
+    var customAspectEditing by remember { mutableStateOf(false) }
     var outputGeometryEnabled by remember { mutableStateOf(true) }
     var manualCropEnabled by remember { mutableStateOf(true) }
     var aspectFillMode by remember { mutableStateOf("CROP") }
@@ -792,6 +793,13 @@ private fun VobConverterApp() {
                 Card {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("✂️  AJUSTE MANUAL COM FRAME DE REFERÊNCIA", style = MaterialTheme.typography.titleMedium)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Ativar recorte manual")
+                                Text("Desligado: o corte manual não será aplicado na prévia nem na exportação.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                            }
+                            Switch(checked = manualCropEnabled, onCheckedChange = { manualCropEnabled = it }, enabled = !converting && !previewingVideo)
+                        }
                         Text(
                             if (manualCropSpec == null) "Nenhum corte manual definido."
                             else "Topo ${manualCropTop.toInt()}% • base ${manualCropBottom.toInt()}% • esquerda ${manualCropLeft.toInt()}% • direita ${manualCropRight.toInt()}%",
@@ -838,13 +846,13 @@ private fun VobConverterApp() {
                                     }
                                 }
                             },
-                            enabled = sources.isNotEmpty() && !converting && !previewingVideo && !loadingManualCropFrame,
+                            enabled = manualCropEnabled && sources.isNotEmpty() && !converting && !previewingVideo && !loadingManualCropFrame,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             if (loadingManualCropFrame) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                             else Text(if (detectedLetterboxCrop != null) "EDITAR RECORTE DETECTADO" else "AJUSTAR CORTE MANUAL")
                         }
-                        if (manualCropSpec != null) {
+                        if (manualCropEnabled && manualCropSpec != null) {
                             TextButton(onClick = {
                                 manualCropTop = 0f; manualCropBottom = 0f
                                 manualCropLeft = 0f; manualCropRight = 0f
@@ -1537,11 +1545,11 @@ private fun VobConverterApp() {
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         OutlinedTextField(value = outputWidth, onValueChange = { outputWidth = it.filter(Char::isDigit).take(4); outputPreset = "CUSTOM" },
-                            label = { Text("Largura (px)") }, modifier = Modifier.weight(1f), singleLine = true)
+                            label = { Text("Largura (px)") }, modifier = Modifier.weight(1f), singleLine = true, enabled = outputGeometryEnabled)
                         OutlinedTextField(value = outputHeight, onValueChange = { outputHeight = it.filter(Char::isDigit).take(4); outputPreset = "CUSTOM" },
-                            label = { Text("Altura (px)") }, modifier = Modifier.weight(1f), singleLine = true)
+                            label = { Text("Altura (px)") }, modifier = Modifier.weight(1f), singleLine = true, enabled = outputGeometryEnabled)
                     }
-                    ExposedDropdownMenuBox(expanded = outputScaleExpanded, onExpandedChange = { outputScaleExpanded = it }) {
+                    ExposedDropdownMenuBox(expanded = outputScaleExpanded, onExpandedChange = { if (outputGeometryEnabled) outputScaleExpanded = it }) {
                         OutlinedTextField(
                             value = if (outputScale == 1) "Escala original (1x)" else "Escala convencional ${outputScale}x",
                             onValueChange = {}, readOnly = true, label = { Text("Escala de saída") },
@@ -1565,7 +1573,7 @@ private fun VobConverterApp() {
                     }
                     Text("Escolha Original, presets widescreen 16:9 ou formatos clássicos 4:3 (640×480, 960×720, 1440×1080 e 2880×2160). Também é possível informar dimensões personalizadas. Sem IA, aumentar a resolução é redimensionamento convencional.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                    ExposedDropdownMenuBox(expanded = outputAspectExpanded, onExpandedChange = { outputAspectExpanded = it }) {
+                    ExposedDropdownMenuBox(expanded = outputAspectExpanded, onExpandedChange = { if (outputGeometryEnabled) outputAspectExpanded = it }) {
                         OutlinedTextField(
                             value = when (outputAspect) {\n                            "CUSTOM" -> "Personalizada • ${customOutputAspect}"
                                 "16:9" -> "Widescreen • 1.78:1 (16:9)"
@@ -1606,16 +1614,25 @@ private fun VobConverterApp() {
                                 "2.40:1" to "Panorâmico • 2.40:1",\n                            "CUSTOM" to "Personalizada • digitar proporção"
                             ).forEach { item ->
                                 DropdownMenuItem(text = { Text(item.second) }, onClick = {
-                                    outputAspect = item.first
+                                    if (item.first == "CUSTOM") {
+                                        customAspectEditing = true
+                                        outputAspect = customOutputAspect
+                                    } else {
+                                        customAspectEditing = false
+                                        outputAspect = item.first
+                                    }
                                     outputAspectExpanded = false
                                 })
                             }
                         }
                     }
-                    if (outputAspect == "CUSTOM") {
+                    if (customAspectEditing) {
                     OutlinedTextField(
                         value = customOutputAspect,
-                        onValueChange = { value -> customOutputAspect = value.filter { it.isDigit() || it == '.' || it == ':' }.take(12); outputAspect = customOutputAspect },
+                        onValueChange = { value ->
+                            customOutputAspect = value.filter { it.isDigit() || it == '.' || it == ':' }.take(12)
+                            outputAspect = customOutputAspect
+                        },
                         label = { Text("Proporção personalizada (ex.: 1.85:1)") },
                         supportingText = { Text("Informe largura:altura. Ex.: 1.50:1, 1.66:1, 1.85:1, 2.39:1.") },
                         singleLine = true,
