@@ -92,7 +92,7 @@ object VobConversionEngine {
                 val seekSeconds = durationMs * fraction / 1000.0
                 val seek = if (seekSeconds > 0.0) "-ss ${String.format(java.util.Locale.US, "%.3f", seekSeconds)} " else ""
                 val sample = FFmpegKit.execute(
-                    "-hide_banner -loglevel info ${seek}-i ${quote(input.absolutePath)} -vf \"idet,cropdetect=limit=0.06:round=2:reset=0\" -frames:v 60 -an -f null -"
+                    "-hide_banner -loglevel info ${seek}-i ${quote(input.absolutePath)} -vf \"idet,cropdetect=limit=0.10:round=2:reset=0\" -frames:v 180 -an -f null -"
                 ).allLogsAsString.orEmpty()
                 fieldSamples.add(sample)
                 cropSamples.add(sample)
@@ -218,6 +218,7 @@ object VobConversionEngine {
         manualCrop: String? = null,
         outputWidth: Int = 0,
         outputHeight: Int = 0,
+        outputScale: Int = 1,
         outputAspect: String = "SOURCE",
         outputFormat: String = "MP4",
         videoCodec: String = "H264",
@@ -475,6 +476,12 @@ object VobConversionEngine {
                 val aspectCrop = AspectCrop.calculate(cropWidth, cropHeight, sar, targetRatio)
                 if (aspectCrop != null) filters.add("crop=$aspectCrop")
                 if (targetRatio != null) mediaInfo += " • Enquadramento de saída ${outputAspect.takeIf { it != "SOURCE" } ?: "16:9"} aplicado"
+            }
+            if (finalOutputWidth == 0 && finalOutputHeight == 0 && outputScale > 1) {
+                require(outputScale in 2..4) { "A escala convencional deve ser 2x, 3x ou 4x." }
+                filters.add("scale=iw*$outputScale:ih*$outputScale:flags=lanczos")
+                filters.add("setsar=1")
+                mediaInfo += " • Escala convencional ${outputScale}x (Lanczos; não é upscale por IA)"
             }
             if (finalOutputWidth > 0 || finalOutputHeight > 0) {
                 require(finalOutputWidth in 160..7680 && finalOutputHeight in 120..4320) {
