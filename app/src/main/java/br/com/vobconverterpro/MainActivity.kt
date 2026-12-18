@@ -796,6 +796,19 @@ private fun VobConverterApp() {
                         OutlinedButton(
                             onClick = {
                                 if (sources.isNotEmpty() && !loadingManualCropFrame) {
+                                    if (detectedLetterboxCrop != null) {
+                                        val crop = detectedLetterboxCrop!!.split(":").mapNotNull { it.toFloatOrNull() }
+                                        val dimensions = Regex("""(\\d{3,5})\\s*[x×]\\s*(\\d{3,5})""").find(videoInspection)
+                                        val sourceWidth = dimensions?.groupValues?.getOrNull(1)?.toFloatOrNull()
+                                        val sourceHeight = dimensions?.groupValues?.getOrNull(2)?.toFloatOrNull()
+                                        if (crop.size == 4 && sourceWidth != null && sourceHeight != null && sourceWidth > 0f && sourceHeight > 0f) {
+                                            val (cw, ch, cx, cy) = crop
+                                            manualCropLeft = (cx / sourceWidth * 100f).coerceIn(0f, 25f)
+                                            manualCropTop = (cy / sourceHeight * 100f).coerceIn(0f, 35f)
+                                            manualCropRight = ((sourceWidth - cx - cw) / sourceWidth * 100f).coerceIn(0f, 25f)
+                                            manualCropBottom = ((sourceHeight - cy - ch) / sourceHeight * 100f).coerceIn(0f, 35f)
+                                        }
+                                    }
                                     loadingManualCropFrame = true
                                     scope.launch {
                                         val result = withContext(Dispatchers.IO) {
@@ -824,7 +837,7 @@ private fun VobConverterApp() {
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             if (loadingManualCropFrame) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                            else Text("AJUSTAR CORTE MANUAL")
+                            else Text(if (detectedLetterboxCrop != null) "EDITAR RECORTE DETECTADO" else "AJUSTAR CORTE MANUAL")
                         }
                         if (manualCropSpec != null) {
                             TextButton(onClick = {
@@ -1907,10 +1920,10 @@ private fun VobConverterApp() {
                     manualCropFrameFile?.delete()
                     manualCropFrameFile = null
                 },
-                title = { Text("Ajuste manual do letterbox") },
+                title = { Text(if (detectedLetterboxCrop != null) "Editar recorte detectado" else "Ajuste manual do letterbox") },
                 text = {
                     Column(Modifier.fillMaxWidth().heightIn(max = 620.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("O detector cruza nove pontos do vídeo. Escolha aqui o frame de referência mais claro para conferir o resultado e ajustar as quatro bordas com precisão.")
+                        Text(if (detectedLetterboxCrop != null) "O recorte detectado foi carregado como ponto de partida. Ajuste as quatro bordas no quadro de referência; ao aplicar, o ajuste manual substituirá o automático." else "Escolha um frame de referência e ajuste as quatro bordas com precisão.")
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(
                                 value = manualCropFrameSeconds,
