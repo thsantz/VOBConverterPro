@@ -415,6 +415,9 @@ object AiVideoUpscaleEngine {
                                 gpuRecoveryLogged = true
                             }
                         }
+                        if (processedFrames == 0 && localIndex == 0) {
+                            recordStage("DIAGNÓSTICO DO MOTOR RGB / IA", AiUpscaleRuntime.probeRuntime())
+                        }
                         val outWidth = width.toLong() * MODEL_INFERENCE_SCALE
                         val outHeight = height.toLong() * MODEL_INFERENCE_SCALE
                         val outputPixels = outWidth * outHeight
