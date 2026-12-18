@@ -512,7 +512,7 @@ object VobConversionEngine {
             var lastError = ""
             for (encoder in encoderOrder) {
                 output.delete()
-                val rateOptions = if (losslessOutput) { if (normalizedFormat == "MKV") "-level 3 -coder 1 -context 1" else "-qp 0" } else if (normalizedVideoCodec == "H264" && rateControlMode == "CBR") {
+                val rateOptions = if (losslessOutput) { listOf(if (normalizedFormat == "MKV") "-level 3 -coder 1 -context 1" else "-qp 0") } else if (normalizedVideoCodec == "H264" && rateControlMode == "CBR") {
                     listOf("-b:v ${videoBitrateKbps}k", "-minrate ${videoBitrateKbps}k", "-maxrate ${videoBitrateKbps}k", "-bufsize ${videoBitrateKbps * 2}k")
                 } else listOf("-b:v ${videoBitrateKbps}k")
                 val colorMetadata = ColorConversion.outputMetadataArgs(colorMode)
