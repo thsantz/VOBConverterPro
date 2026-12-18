@@ -43,6 +43,13 @@ class LetterboxCropDetectorTest {
         assertEquals("720:360:0:60", LetterboxCropDetector.detect(logs, 720, 480))
     }
 
+    @Test fun acceptsSlightlyLiftedCompressionBlackButRejectsTintedDarkPixels() {
+        assertEquals(true, LetterboxCropDetector.isNearBlackPixel(42, 43, 44))
+        assertEquals(true, LetterboxCropDetector.isNearBlackPixel(55, 48, 50))
+        assertEquals(false, LetterboxCropDetector.isNearBlackPixel(20, 20, 90))
+        assertEquals(false, LetterboxCropDetector.isNearBlackPixel(90, 90, 90))
+    }
+
     @Test fun acceptsAsymmetricBarsButRejectsSmallOrFullyDarkRegions() {
         assertEquals(true, LetterboxCropDetector.isPlausibleBarGeometry(100, 12, 2, 0.85))
         assertEquals(true, LetterboxCropDetector.isPlausibleBarGeometry(100, 2, 15, 0.90))
