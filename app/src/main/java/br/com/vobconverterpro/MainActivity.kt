@@ -192,7 +192,7 @@ private fun VobConverterApp() {
         val sar = if (sarMatch != null) sarMatch.groupValues[1].toDouble() / sarMatch.groupValues[2].toDouble() else 1.0
         LetterboxCropDetector.aspectLabel(detectedLetterboxCrop, sar)
     }
-    val manualCropSpec = if (manualCropTop + manualCropBottom + manualCropLeft + manualCropRight > 0.01f)
+    val manualCropSpec = if (manualCropEnabled && manualCropTop + manualCropBottom + manualCropLeft + manualCropRight > 0.01f)
         "P:${manualCropTop.toInt()}:${manualCropBottom.toInt()}:${manualCropLeft.toInt()}:${manualCropRight.toInt()}"
     else null
     var aspectMode by remember { mutableStateOf("AUTO") }
@@ -208,6 +208,9 @@ private fun VobConverterApp() {
     var outputWidth by remember { mutableStateOf("") }
     var outputHeight by remember { mutableStateOf("") }
     var outputAspect by remember { mutableStateOf("SOURCE") }
+    var customOutputAspect by remember { mutableStateOf("1.85:1") }
+    var outputGeometryEnabled by remember { mutableStateOf(true) }
+    var manualCropEnabled by remember { mutableStateOf(true) }
     var aspectFillMode by remember { mutableStateOf("CROP") }
     var sequenceNotice by remember { mutableStateOf("") }
     var sequenceWarning by remember { mutableStateOf<String?>(null) }
@@ -885,305 +888,7 @@ private fun VobConverterApp() {
                         }
                     }
                 }
-                Text("🎬  FORMATO E RESOLUÇÃO DE SAÍDA", style = MaterialTheme.typography.titleMedium)
-                ExposedDropdownMenuBox(expanded = outputFormatExpanded, onExpandedChange = { outputFormatExpanded = it }) {
-                    OutlinedTextField(value = outputFormat, onValueChange = {}, readOnly = true,
-                        label = { Text("Formato do arquivo final") },
-                        supportingText = { Text("MP4 • MKV • MOV") },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(outputFormatExpanded) },
-                        modifier = Modifier.menuAnchor().fillMaxWidth())
-                    ExposedDropdownMenu(expanded = outputFormatExpanded, onDismissRequest = { outputFormatExpanded = false }) {
-                        listOf("MP4", "MKV", "MOV").forEach { format ->
-                            DropdownMenuItem(text = { Text(format) }, onClick = { outputFormat = format; outputFormatExpanded = false })
-                        }
-                    }
-                }
-                Card {
-    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("EXPORTAÇÃO RAW / SEM PERDAS", style = MaterialTheme.typography.titleSmall)
-                Text(
-                    when (outputFormat) {
-                        "MKV" -> "RAW real: vídeo sem compressão (rawvideo) + áudio PCM 24-bit. Arquivos muito grandes."
-                        "MP4" -> "MP4 não aceita RAW universalmente: usa H.264 QP 0 + ALAC, sem perda, mas ainda codificado."
-                        else -> "RAW real: vídeo sem compressão (rawvideo) + áudio PCM 24-bit no contêiner MOV."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.secondary
-                )
-            }
-            Switch(checked = losslessOutput, onCheckedChange = { losslessOutput = it }, enabled = !aiUpscale && !converting && !previewingVideo)
-        }
-        if (losslessOutput) {
-            Text("Em MOV/MKV, o modo RAW grava vídeo sem compressão e áudio PCM. Em MP4, usa H.264 QP 0 + ALAC porque RAW não tem compatibilidade confiável nesse contêiner. Se o encoder necessário faltar, a exportação será interrompida; nunca haverá troca silenciosa para qualidade inferior. Os arquivos RAW podem ficar enormes.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-        } else {
-            Text("Desativado: usa os codecs e bitrates selecionados abaixo.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-        }
-        if (aiUpscale) {
-            Text("O modo sem perdas está disponível na conversão normal; o pipeline de IA continua usando o perfil H.264/AAC.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-        }
-    }
-}
-                Text("🎛️  CODECS DE VÍDEO E ÁUDIO", style = MaterialTheme.typography.titleMedium)
-                ExposedDropdownMenuBox(expanded = videoCodecExpanded, onExpandedChange = { videoCodecExpanded = it }) {
-                    OutlinedTextField(value = when (videoCodec) {
-                        "HEVC" -> "H.265 / HEVC"
-                        "MPEG4" -> "MPEG-4 Part 2"
-                        "VP9" -> "VP9"
-                        "AV1" -> "AV1"
-                        else -> "H.264 / AVC"
-                    }, onValueChange = {}, readOnly = true, label = { Text("Codec de vídeo") },
-                        supportingText = { Text("A disponibilidade depende dos encoders desta versão do FFmpeg.") },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(videoCodecExpanded) },
-                        modifier = Modifier.menuAnchor().fillMaxWidth())
-                    ExposedDropdownMenu(expanded = videoCodecExpanded, onDismissRequest = { videoCodecExpanded = false }) {
-                        listOf("H264" to "H.264 / AVC", "HEVC" to "H.265 / HEVC", "MPEG4" to "MPEG-4 Part 2", "VP9" to "VP9", "AV1" to "AV1").forEach { item ->
-                            DropdownMenuItem(text = { Text(item.second) }, onClick = { videoCodec = item.first; videoCodecExpanded = false })
-                        }
-                    }
-                }
-                ExposedDropdownMenuBox(expanded = audioCodecExpanded, onExpandedChange = { audioCodecExpanded = it }) {
-                    OutlinedTextField(value = audioCodec, onValueChange = {}, readOnly = true, label = { Text("Codec de áudio") },
-                        supportingText = { Text("AAC • MP3 • AC3 • Opus • FLAC") },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(audioCodecExpanded) },
-                        modifier = Modifier.menuAnchor().fillMaxWidth())
-                    ExposedDropdownMenu(expanded = audioCodecExpanded, onDismissRequest = { audioCodecExpanded = false }) {
-                        listOf("AAC", "MP3", "AC3", "OPUS", "FLAC").forEach { codec ->
-                            DropdownMenuItem(text = { Text(codec) }, onClick = { audioCodec = codec; audioCodecExpanded = false })
-                        }
-                    }
-                }
-                Text("Os codecs escolhidos são aplicados à conversão normal. O upscale por IA permanece em H.264/AAC nesta etapa.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                ExposedDropdownMenuBox(expanded = outputPresetExpanded, onExpandedChange = { outputPresetExpanded = it }) {
-                    OutlinedTextField(
-                        value = when (outputPreset) {
-                            "480P_16_9" -> "480p • 854×480"
-                            "720P_16_9" -> "720p HD • 1280×720"
-                            "1080P_16_9" -> "1080p Full HD • 1920×1080"
-                            "1440P_16_9" -> "1440p QHD • 2560×1440"
-                            "2160P_16_9" -> "2160p 4K • 3840×2160"
-                            "480P_4_3" -> "480p • 640×480"
-                            "720P_4_3" -> "720p • 960×720"
-                            "1080P_4_3" -> "1080p • 1440×1080"
-                            "2160P_4_3" -> "4K • 2880×2160"
-                            "CUSTOM" -> "Personalizada"
-                            else -> "Original da fonte"
-                        },
-                        onValueChange = {}, readOnly = true, label = { Text("Resolução predefinida") },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(outputPresetExpanded) },
-                        modifier = Modifier.menuAnchor().fillMaxWidth()
-                    )
-                    ExposedDropdownMenu(expanded = outputPresetExpanded, onDismissRequest = { outputPresetExpanded = false }) {
-                        val presets = listOf(
-                            Triple("SOURCE", "Original da fonte", ""),
-                            Triple("480P_16_9", "480p • 854×480 (16:9)", "854x480"),
-                            Triple("720P_16_9", "720p HD • 1280×720 (16:9)", "1280x720"),
-                            Triple("1080P_16_9", "1080p Full HD • 1920×1080 (16:9)", "1920x1080"),
-                            Triple("1440P_16_9", "1440p QHD • 2560×1440 (16:9)", "2560x1440"),
-                            Triple("2160P_16_9", "2160p 4K • 3840×2160 (16:9)", "3840x2160"),
-                            Triple("480P_4_3", "480p • 640×480 (4:3)", "640x480"),
-                            Triple("720P_4_3", "720p • 960×720 (4:3)", "960x720"),
-                            Triple("1080P_4_3", "1080p • 1440×1080 (4:3)", "1440x1080"),
-                            Triple("2160P_4_3", "4K • 2880×2160 (4:3)", "2880x2160"),
-                            Triple("CUSTOM", "Personalizada (editar dimensões)", "")
-                        )
-                        presets.forEach { item ->
-                            DropdownMenuItem(text = { Text(item.second) }, onClick = {
-                                outputPreset = item.first
-                                when (item.first) {
-                                    "SOURCE" -> { outputWidth = ""; outputHeight = ""; outputAspect = "SOURCE" }
-                                    "480P_16_9" -> { outputWidth = "854"; outputHeight = "480"; outputAspect = "SOURCE" }
-                                    "720P_16_9" -> { outputWidth = "1280"; outputHeight = "720"; outputAspect = "SOURCE" }
-                                    "1080P_16_9" -> { outputWidth = "1920"; outputHeight = "1080"; outputAspect = "SOURCE" }
-                                    "1440P_16_9" -> { outputWidth = "2560"; outputHeight = "1440"; outputAspect = "SOURCE" }
-                                    "2160P_16_9" -> { outputWidth = "3840"; outputHeight = "2160"; outputAspect = "SOURCE" }
-                                    "480P_4_3" -> { outputWidth = "640"; outputHeight = "480"; outputAspect = "SOURCE" }
-                                    "720P_4_3" -> { outputWidth = "960"; outputHeight = "720"; outputAspect = "SOURCE" }
-                                    "1080P_4_3" -> { outputWidth = "1440"; outputHeight = "1080"; outputAspect = "SOURCE" }
-                                    "2160P_4_3" -> { outputWidth = "2880"; outputHeight = "2160"; outputAspect = "SOURCE" }
-                                    "CUSTOM" -> outputAspect = "SOURCE"
-                                }
-                                outputPresetExpanded = false
-                            })
-                        }
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(value = outputWidth, onValueChange = { outputWidth = it.filter(Char::isDigit).take(4); outputPreset = "CUSTOM" },
-                        label = { Text("Largura (px)") }, modifier = Modifier.weight(1f), singleLine = true)
-                    OutlinedTextField(value = outputHeight, onValueChange = { outputHeight = it.filter(Char::isDigit).take(4); outputPreset = "CUSTOM" },
-                        label = { Text("Altura (px)") }, modifier = Modifier.weight(1f), singleLine = true)
-                }
-                ExposedDropdownMenuBox(expanded = outputScaleExpanded, onExpandedChange = { outputScaleExpanded = it }) {
-                    OutlinedTextField(
-                        value = if (outputScale == 1) "Escala original (1x)" else "Escala convencional ${outputScale}x",
-                        onValueChange = {}, readOnly = true, label = { Text("Escala de saída") },
-                        supportingText = { Text("2x, 3x e 4x ampliam por Lanczos; não usam IA. Ao escolher escala, as dimensões fixas são desativadas.") },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(outputScaleExpanded) },
-                        modifier = Modifier.menuAnchor().fillMaxWidth()
-                    )
-                    ExposedDropdownMenu(expanded = outputScaleExpanded, onDismissRequest = { outputScaleExpanded = false }) {
-                        listOf(1, 2, 3, 4).forEach { factor ->
-                            DropdownMenuItem(text = { Text(if (factor == 1) "Original • 1x" else "Ampliar • ${factor}x") }, onClick = {
-                                outputScale = factor
-                                if (factor > 1) {
-                                    outputWidth = ""
-                                    outputHeight = ""
-                                    outputPreset = "SOURCE"
-                                }
-                                outputScaleExpanded = false
-                            })
-                        }
-                    }
-                }
-                Text("Escolha Original, presets widescreen 16:9 ou formatos clássicos 4:3 (640×480, 960×720, 1440×1080 e 2880×2160). Também é possível informar dimensões personalizadas. Sem IA, aumentar a resolução é redimensionamento convencional.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                ExposedDropdownMenuBox(expanded = outputAspectExpanded, onExpandedChange = { outputAspectExpanded = it }) {
-                    OutlinedTextField(
-                        value = when (outputAspect) {
-                            "16:9" -> "Widescreen • 1.78:1 (16:9)"
-                            "4:3" -> "Clássico • 1.33:1 (4:3)"
-                            "1:1" -> "Quadrado • 1:1"
-                            "9:16" -> "Vertical • 9:16"
-                            "21:9" -> "Ultrawide • 2.33:1 (21:9)"
-                            "1.66:1" -> "Cinema clássico • 1.66:1"
-                            "1.78:1" -> "Widescreen • 1.78:1"
-                            "1.85:1" -> "Cinema • 1.85:1"
-                            "2.00:1" -> "Panorâmico • 2.00:1"
-                            "2.20:1" -> "70 mm • 2.20:1"
-                            "2.35:1" -> "CinemaScope • 2.35:1"
-                            "2.39:1" -> "CinemaScope moderno • 2.39:1"
-                            "2.40:1" -> "Panorâmico • 2.40:1"
-                            "SOURCE" -> "Original da fonte"
-                            else -> "Proporção personalizada • $outputAspect"
-                        },
-                        onValueChange = {}, readOnly = true, label = { Text("Formato de tela de saída") },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(outputAspectExpanded) },
-                        modifier = Modifier.menuAnchor().fillMaxWidth()
-                    )
-                    ExposedDropdownMenu(expanded = outputAspectExpanded, onDismissRequest = { outputAspectExpanded = false }) {
-                        listOf(
-                            "SOURCE" to "Original da fonte",
-                            "16:9" to "Widescreen • 1.78:1 (16:9)",
-                            "4:3" to "Clássico • 1.33:1 (4:3)",
-                            "1:1" to "Quadrado • 1:1",
-                            "9:16" to "Vertical • 9:16",
-                            "21:9" to "Ultrawide • 2.33:1 (21:9)",
-                            "1.66:1" to "Cinema clássico • 1.66:1",
-                            "1.78:1" to "Widescreen • 1.78:1",
-                            "1.85:1" to "Cinema • 1.85:1",
-                            "2.00:1" to "Panorâmico • 2.00:1",
-                            "2.20:1" to "70 mm • 2.20:1",
-                            "2.35:1" to "CinemaScope • 2.35:1",
-                            "2.39:1" to "CinemaScope moderno • 2.39:1",
-                            "2.40:1" to "Panorâmico • 2.40:1"
-                        ).forEach { item ->
-                            DropdownMenuItem(text = { Text(item.second) }, onClick = {
-                                outputAspect = item.first
-                                outputAspectExpanded = false
-                            })
-                        }
-                    }
-                }
-                Text("Modo de ajuste da proporção", style = MaterialTheme.typography.titleSmall)
-                ExposedDropdownMenuBox(
-                    expanded = aspectFillModeExpanded,
-                    onExpandedChange = { aspectFillModeExpanded = it }
-                ) {
-                    OutlinedTextField(
-                        value = when (aspectFillMode) {
-                            "STRETCH" -> "Esticar para preencher (pode deformar)"
-                            "FIT" -> "Manter imagem inteira (barras)"
-                            else -> "Recortar para preencher (sem deformar)"
-                        },
-                        onValueChange = {}, readOnly = true,
-                        label = { Text("Como ajustar a imagem") },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(aspectFillModeExpanded) },
-                        modifier = Modifier.menuAnchor().fillMaxWidth()
-                    )
-                    ExposedDropdownMenu(expanded = aspectFillModeExpanded, onDismissRequest = { aspectFillModeExpanded = false }) {
-                        listOf(
-                            "CROP" to "Recortar para preencher (sem deformar)",
-                            "FIT" to "Manter imagem inteira (barras)",
-                            "STRETCH" to "Esticar para preencher (pode deformar)"
-                        ).forEach { item ->
-                            DropdownMenuItem(text = { Text(item.second) }, onClick = {
-                                aspectFillMode = item.first
-                                aspectFillModeExpanded = false
-                            })
-                        }
-                    }
-                }
-                Text("Recortar remove as sobras; manter inteira adiciona barras quando necessário; esticar força a imagem no formato escolhido.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                Text(if (losslessOutput) "VÍDEO SEM PERDAS • BITRATE AUTOMÁTICO" else "QUALIDADE DE VÍDEO", style = MaterialTheme.typography.titleMedium)
-                var expanded by remember { mutableStateOf(false) }
-                ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { if (!losslessOutput) expanded = it }) {
-                    OutlinedTextField(
-                        value = if (bitrate == "custom") "Personalizado" else "${bitrate.toInt()/1000} Mbps",
-                        onValueChange = {}, readOnly = true, label = { Text("Bitrate H.264") },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
-                        modifier = Modifier.menuAnchor().fillMaxWidth(),
-                        enabled = !losslessOutput
-                    )
-                    ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                        listOf("2000","4000","6000","8000","10000","12000","16000","20000","24000","28000","32000","36000","40000","custom").forEach { value ->
-                            DropdownMenuItem(
-                                text = { Text(if (value == "custom") "Personalizado" else "${value.toInt()/1000} Mbps") },
-                                onClick = { bitrate = value; expanded = false }
-                            )
-                        }
-                    }
-                }
-                if (bitrate == "custom") {
-                    OutlinedTextField(value = customBitrate, onValueChange = { customBitrate = it.filter(Char::isDigit) },
-                        label = { Text("Bitrate personalizado (kbps, máximo 40000)") }, modifier = Modifier.fillMaxWidth(), enabled = !losslessOutput)
-                }
-                Text(if (losslessOutput) "CONTROLE DE TAXA DESATIVADO NO MODO SEM PERDAS" else "CONTROLE DE TAXA", style = MaterialTheme.typography.titleMedium)
-                ExposedDropdownMenuBox(expanded = rateControlExpanded, onExpandedChange = { if (!losslessOutput) rateControlExpanded = it }) {
-                    OutlinedTextField(value = if (rateControl == "CBR") "CBR – Bitrate constante" else "VBR – Bitrate variável",
-                        onValueChange = {}, readOnly = true, label = { Text("Modo de bitrate") },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(rateControlExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), enabled = !losslessOutput)
-                    ExposedDropdownMenu(expanded = rateControlExpanded, onDismissRequest = { rateControlExpanded = false }) {
-                        DropdownMenuItem(text = { Text("VBR – Bitrate variável") }, onClick = { rateControl = "VBR"; rateControlExpanded = false })
-                        DropdownMenuItem(text = { Text("CBR – Bitrate constante") }, onClick = { rateControl = "CBR"; rateControlExpanded = false })
-                    }
-                }
-                Text(if (rateControl == "CBR") "CBR mantém uma taxa-alvo mais estável; o encoder do aparelho pode variar um pouco." else "VBR distribui os bits conforme a complexidade da imagem.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                val selectedVideoKbps = if (bitrate == "custom") customBitrate.toIntOrNull() else bitrate.toIntOrNull()
-                val estimate = remember(videoInspection, selectedVideoKbps, audioBitrate, rateControl, aiUpscale) {
-                    ConversionEstimate.calculate(videoInspection, selectedVideoKbps ?: 0, audioBitrate, rateControl, aiUpscale)
-                }
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text("ESTIMATIVA ANTES DE CONVERTER", style = MaterialTheme.typography.titleSmall)
-                        if (estimate == null) {
-                            Text("Selecione um vídeo para calcular tamanho e duração aproximados.", style = MaterialTheme.typography.bodySmall)
-                        } else if (estimate.aiModeUnavailable) {
-                            Text("Estimativa de IA indisponível: a conversão completa por IA ainda não está liberada nesta versão.", style = MaterialTheme.typography.bodySmall)
-                        } else {
-                            Text("Arquivo final: ${estimate.sizeMinLabel}–${estimate.sizeMaxLabel}", style = MaterialTheme.typography.bodyMedium)
-                            Text("Tempo provável: ${estimate.timeMinLabel}–${estimate.timeMaxLabel}", style = MaterialTheme.typography.bodyMedium)
-                            Text("Base: ${estimate.durationLabel} • ${estimate.videoBitrateKbps} kbps vídeo + ${estimate.audioBitrateKbps} kbps áudio",
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                            Text("Estimativa inicial; o tempo real será acompanhado pelo progresso durante o processamento. O tamanho varia conforme a complexidade do vídeo.",
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                        }
-                    }
-                }
-                Text("MATRIZ DE COR", style = MaterialTheme.typography.titleMedium)
-                ExposedDropdownMenuBox(expanded = colorModeExpanded, onExpandedChange = { colorModeExpanded = it }) {
-                    OutlinedTextField(value = if (colorMode == "BT709_FROM_BT601") "Converter BT.601 → BT.709" else "Manter matriz original",
-                        onValueChange = {}, readOnly = true, label = { Text("Conversão de cor") },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(colorModeExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth())
-                    ExposedDropdownMenu(expanded = colorModeExpanded, onDismissRequest = { colorModeExpanded = false }) {
-                        DropdownMenuItem(text = { Text("Converter BT.601 → BT.709") }, onClick = { colorMode = "BT709_FROM_BT601"; colorModeExpanded = false })
-                        DropdownMenuItem(text = { Text("Manter matriz original") }, onClick = { colorMode = "KEEP"; colorModeExpanded = false })
-                    }
-                }
-                Text("Use a conversão em fontes DVD BT.601. Ela altera a matriz de cor, não cria HDR; se a fonte já for BT.709, mantenha a matriz original.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+
 
                         }
                         Column(modifier = Modifier.width(columnWidth), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1513,7 +1218,7 @@ private fun VobConverterApp() {
                                                                                             previewDurationSeconds = 15,
                                                                                             previewStartSeconds = startSecond,
                                                                                             audioStreamIndex = selectedAudioIndex,
-                                                                                            cropEnabled = crop16x9Enabled || outputAspect != "SOURCE",
+                                                                                            cropEnabled = crop16x9Enabled || (outputGeometryEnabled && outputAspect != "SOURCE"),
                                                                                              crop = if (crop16x9Enabled) detectedLetterboxCrop else null,
                                                                                             aspectMode = aspectMode,
                                                                                             colorMode = colorMode,
@@ -1638,7 +1343,7 @@ private fun VobConverterApp() {
                                                                             context, inputUris, kbps, fpsMode.name, selectedAudioIndex,
                                                                             audioBitrate, if (crop16x9Enabled) detectedLetterboxCrop else null,
                                                                             rateControl, colorMode, aspectMode, manualCropSpec,
-                                                                            outputWidth.toIntOrNull() ?: 0, outputHeight.toIntOrNull() ?: 0, outputScale, outputAspect,
+                                                                            if (outputGeometryEnabled) outputWidth.toIntOrNull() ?: 0 else 0, if (outputGeometryEnabled) outputHeight.toIntOrNull() ?: 0 else 0, if (outputGeometryEnabled) outputScale else 1, if (outputGeometryEnabled) outputAspect else "SOURCE",
                                                                             aspectFillMode = aspectFillMode,
                                                                             outputFormat = outputFormat,
                                                                             videoCodec = videoCodec,
@@ -1693,6 +1398,329 @@ private fun VobConverterApp() {
                         modifier = Modifier.fillMaxWidth()
                     )
                     Text("Progresso: ${(processedMs * 100L / totalMs.coerceAtLeast(1L)).coerceIn(0L, 100L)}%%  •  %.2f FPS".format(java.util.Locale.US, progressFps), color = MaterialTheme.colorScheme.secondary)
+                }
+                Card {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("⚙️  CONFIGURAÇÃO FINAL DE SAÍDA", style = MaterialTheme.typography.titleMedium)
+                        Text("Defina o contêiner, resolução, proporção, codecs e qualidade depois de ajustar os recursos de processamento.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Ativar resolução e proporção personalizadas")
+                                Text("Desligado: mantém as dimensões e o enquadramento originais da fonte.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                            }
+                            Switch(checked = outputGeometryEnabled, onCheckedChange = { outputGeometryEnabled = it }, enabled = !converting && !previewingVideo)
+                        }
+                    Text("🎬  FORMATO E RESOLUÇÃO DE SAÍDA", style = MaterialTheme.typography.titleMedium)
+                    ExposedDropdownMenuBox(expanded = outputFormatExpanded, onExpandedChange = { outputFormatExpanded = it }) {
+                        OutlinedTextField(value = outputFormat, onValueChange = {}, readOnly = true,
+                            label = { Text("Formato do arquivo final") },
+                            supportingText = { Text("MP4 • MKV • MOV") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(outputFormatExpanded) },
+                            modifier = Modifier.menuAnchor().fillMaxWidth())
+                        ExposedDropdownMenu(expanded = outputFormatExpanded, onDismissRequest = { outputFormatExpanded = false }) {
+                            listOf("MP4", "MKV", "MOV").forEach { format ->
+                                DropdownMenuItem(text = { Text(format) }, onClick = { outputFormat = format; outputFormatExpanded = false })
+                            }
+                        }
+                    }
+                    Card {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("EXPORTAÇÃO RAW / SEM PERDAS", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        when (outputFormat) {
+                            "MKV" -> "RAW real: vídeo sem compressão (rawvideo) + áudio PCM 24-bit. Arquivos muito grandes."
+                            "MP4" -> "MP4 não aceita RAW universalmente: usa H.264 QP 0 + ALAC, sem perda, mas ainda codificado."
+                            else -> "RAW real: vídeo sem compressão (rawvideo) + áudio PCM 24-bit no contêiner MOV."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
+                Switch(checked = losslessOutput, onCheckedChange = { losslessOutput = it }, enabled = !aiUpscale && !converting && !previewingVideo)
+            }
+            if (losslessOutput) {
+                Text("Em MOV/MKV, o modo RAW grava vídeo sem compressão e áudio PCM. Em MP4, usa H.264 QP 0 + ALAC porque RAW não tem compatibilidade confiável nesse contêiner. Se o encoder necessário faltar, a exportação será interrompida; nunca haverá troca silenciosa para qualidade inferior. Os arquivos RAW podem ficar enormes.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            } else {
+                Text("Desativado: usa os codecs e bitrates selecionados abaixo.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+            }
+            if (aiUpscale) {
+                Text("O modo sem perdas está disponível na conversão normal; o pipeline de IA continua usando o perfil H.264/AAC.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+            }
+        }
+    }
+                    Text("🎛️  CODECS DE VÍDEO E ÁUDIO", style = MaterialTheme.typography.titleMedium)
+                    ExposedDropdownMenuBox(expanded = videoCodecExpanded, onExpandedChange = { videoCodecExpanded = it }) {
+                        OutlinedTextField(value = when (videoCodec) {
+                            "HEVC" -> "H.265 / HEVC"
+                            "MPEG4" -> "MPEG-4 Part 2"
+                            "VP9" -> "VP9"
+                            "AV1" -> "AV1"
+                            else -> "H.264 / AVC"
+                        }, onValueChange = {}, readOnly = true, label = { Text("Codec de vídeo") },
+                            supportingText = { Text("A disponibilidade depende dos encoders desta versão do FFmpeg.") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(videoCodecExpanded) },
+                            modifier = Modifier.menuAnchor().fillMaxWidth())
+                        ExposedDropdownMenu(expanded = videoCodecExpanded, onDismissRequest = { videoCodecExpanded = false }) {
+                            listOf("H264" to "H.264 / AVC", "HEVC" to "H.265 / HEVC", "MPEG4" to "MPEG-4 Part 2", "VP9" to "VP9", "AV1" to "AV1").forEach { item ->
+                                DropdownMenuItem(text = { Text(item.second) }, onClick = { videoCodec = item.first; videoCodecExpanded = false })
+                            }
+                        }
+                    }
+                    ExposedDropdownMenuBox(expanded = audioCodecExpanded, onExpandedChange = { audioCodecExpanded = it }) {
+                        OutlinedTextField(value = audioCodec, onValueChange = {}, readOnly = true, label = { Text("Codec de áudio") },
+                            supportingText = { Text("AAC • MP3 • AC3 • Opus • FLAC") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(audioCodecExpanded) },
+                            modifier = Modifier.menuAnchor().fillMaxWidth())
+                        ExposedDropdownMenu(expanded = audioCodecExpanded, onDismissRequest = { audioCodecExpanded = false }) {
+                            listOf("AAC", "MP3", "AC3", "OPUS", "FLAC").forEach { codec ->
+                                DropdownMenuItem(text = { Text(codec) }, onClick = { audioCodec = codec; audioCodecExpanded = false })
+                            }
+                        }
+                    }
+                    Text("Os codecs escolhidos são aplicados à conversão normal. O upscale por IA permanece em H.264/AAC nesta etapa.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                    ExposedDropdownMenuBox(expanded = outputPresetExpanded, onExpandedChange = { outputPresetExpanded = it }) {
+                        OutlinedTextField(
+                            value = when (outputPreset) {
+                                "480P_16_9" -> "480p • 854×480"
+                                "720P_16_9" -> "720p HD • 1280×720"
+                                "1080P_16_9" -> "1080p Full HD • 1920×1080"
+                                "1440P_16_9" -> "1440p QHD • 2560×1440"
+                                "2160P_16_9" -> "2160p 4K • 3840×2160"
+                                "480P_4_3" -> "480p • 640×480"
+                                "720P_4_3" -> "720p • 960×720"
+                                "1080P_4_3" -> "1080p • 1440×1080"
+                                "2160P_4_3" -> "4K • 2880×2160"
+                                "CUSTOM" -> "Personalizada"
+                                else -> "Original da fonte"
+                            },
+                            onValueChange = {}, readOnly = true, label = { Text("Resolução predefinida") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(outputPresetExpanded) },
+                            modifier = Modifier.menuAnchor().fillMaxWidth()
+                        )
+                        ExposedDropdownMenu(expanded = outputPresetExpanded, onDismissRequest = { outputPresetExpanded = false }) {
+                            val presets = listOf(
+                                Triple("SOURCE", "Original da fonte", ""),
+                                Triple("480P_16_9", "480p • 854×480 (16:9)", "854x480"),
+                                Triple("720P_16_9", "720p HD • 1280×720 (16:9)", "1280x720"),
+                                Triple("1080P_16_9", "1080p Full HD • 1920×1080 (16:9)", "1920x1080"),
+                                Triple("1440P_16_9", "1440p QHD • 2560×1440 (16:9)", "2560x1440"),
+                                Triple("2160P_16_9", "2160p 4K • 3840×2160 (16:9)", "3840x2160"),
+                                Triple("480P_4_3", "480p • 640×480 (4:3)", "640x480"),
+                                Triple("720P_4_3", "720p • 960×720 (4:3)", "960x720"),
+                                Triple("1080P_4_3", "1080p • 1440×1080 (4:3)", "1440x1080"),
+                                Triple("2160P_4_3", "4K • 2880×2160 (4:3)", "2880x2160"),
+                                Triple("CUSTOM", "Personalizada (editar dimensões)", "")
+                            )
+                            presets.forEach { item ->
+                                DropdownMenuItem(text = { Text(item.second) }, onClick = {
+                                    outputPreset = item.first
+                                    when (item.first) {
+                                        "SOURCE" -> { outputWidth = ""; outputHeight = ""; outputAspect = "SOURCE" }
+                                        "480P_16_9" -> { outputWidth = "854"; outputHeight = "480"; outputAspect = "SOURCE" }
+                                        "720P_16_9" -> { outputWidth = "1280"; outputHeight = "720"; outputAspect = "SOURCE" }
+                                        "1080P_16_9" -> { outputWidth = "1920"; outputHeight = "1080"; outputAspect = "SOURCE" }
+                                        "1440P_16_9" -> { outputWidth = "2560"; outputHeight = "1440"; outputAspect = "SOURCE" }
+                                        "2160P_16_9" -> { outputWidth = "3840"; outputHeight = "2160"; outputAspect = "SOURCE" }
+                                        "480P_4_3" -> { outputWidth = "640"; outputHeight = "480"; outputAspect = "SOURCE" }
+                                        "720P_4_3" -> { outputWidth = "960"; outputHeight = "720"; outputAspect = "SOURCE" }
+                                        "1080P_4_3" -> { outputWidth = "1440"; outputHeight = "1080"; outputAspect = "SOURCE" }
+                                        "2160P_4_3" -> { outputWidth = "2880"; outputHeight = "2160"; outputAspect = "SOURCE" }
+                                        "CUSTOM" -> outputAspect = "SOURCE"
+                                    }
+                                    outputPresetExpanded = false
+                                })
+                            }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(value = outputWidth, onValueChange = { outputWidth = it.filter(Char::isDigit).take(4); outputPreset = "CUSTOM" },
+                            label = { Text("Largura (px)") }, modifier = Modifier.weight(1f), singleLine = true)
+                        OutlinedTextField(value = outputHeight, onValueChange = { outputHeight = it.filter(Char::isDigit).take(4); outputPreset = "CUSTOM" },
+                            label = { Text("Altura (px)") }, modifier = Modifier.weight(1f), singleLine = true)
+                    }
+                    ExposedDropdownMenuBox(expanded = outputScaleExpanded, onExpandedChange = { outputScaleExpanded = it }) {
+                        OutlinedTextField(
+                            value = if (outputScale == 1) "Escala original (1x)" else "Escala convencional ${outputScale}x",
+                            onValueChange = {}, readOnly = true, label = { Text("Escala de saída") },
+                            supportingText = { Text("2x, 3x e 4x ampliam por Lanczos; não usam IA. Ao escolher escala, as dimensões fixas são desativadas.") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(outputScaleExpanded) },
+                            modifier = Modifier.menuAnchor().fillMaxWidth()
+                        )
+                        ExposedDropdownMenu(expanded = outputScaleExpanded, onDismissRequest = { outputScaleExpanded = false }) {
+                            listOf(1, 2, 3, 4).forEach { factor ->
+                                DropdownMenuItem(text = { Text(if (factor == 1) "Original • 1x" else "Ampliar • ${factor}x") }, onClick = {
+                                    outputScale = factor
+                                    if (factor > 1) {
+                                        outputWidth = ""
+                                        outputHeight = ""
+                                        outputPreset = "SOURCE"
+                                    }
+                                    outputScaleExpanded = false
+                                })
+                            }
+                        }
+                    }
+                    Text("Escolha Original, presets widescreen 16:9 ou formatos clássicos 4:3 (640×480, 960×720, 1440×1080 e 2880×2160). Também é possível informar dimensões personalizadas. Sem IA, aumentar a resolução é redimensionamento convencional.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                    ExposedDropdownMenuBox(expanded = outputAspectExpanded, onExpandedChange = { outputAspectExpanded = it }) {
+                        OutlinedTextField(
+                            value = when (outputAspect) {\n                            "CUSTOM" -> "Personalizada • ${customOutputAspect}"
+                                "16:9" -> "Widescreen • 1.78:1 (16:9)"
+                                "4:3" -> "Clássico • 1.33:1 (4:3)"
+                                "1:1" -> "Quadrado • 1:1"
+                                "9:16" -> "Vertical • 9:16"
+                                "21:9" -> "Ultrawide • 2.33:1 (21:9)"
+                                "1.66:1" -> "Cinema clássico • 1.66:1"
+                                "1.78:1" -> "Widescreen • 1.78:1"
+                                "1.85:1" -> "Cinema • 1.85:1"
+                                "2.00:1" -> "Panorâmico • 2.00:1"
+                                "2.20:1" -> "70 mm • 2.20:1"
+                                "2.35:1" -> "CinemaScope • 2.35:1"
+                                "2.39:1" -> "CinemaScope moderno • 2.39:1"
+                                "2.40:1" -> "Panorâmico • 2.40:1"
+                                "SOURCE" -> "Original da fonte"
+                                else -> "Proporção personalizada • $outputAspect"
+                            },
+                            onValueChange = {}, readOnly = true, label = { Text("Formato de tela de saída") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(outputAspectExpanded) },
+                            modifier = Modifier.menuAnchor().fillMaxWidth()
+                        )
+                        ExposedDropdownMenu(expanded = outputAspectExpanded, onDismissRequest = { outputAspectExpanded = false }) {
+                            listOf(
+                                "SOURCE" to "Original da fonte",\n                            "CUSTOM" to "Personalizada • digitar proporção",
+                                "16:9" to "Widescreen • 1.78:1 (16:9)",
+                                "4:3" to "Clássico • 1.33:1 (4:3)",
+                                "1:1" to "Quadrado • 1:1",
+                                "9:16" to "Vertical • 9:16",
+                                "21:9" to "Ultrawide • 2.33:1 (21:9)",
+                                "1.66:1" to "Cinema clássico • 1.66:1",
+                                "1.78:1" to "Widescreen • 1.78:1",
+                                "1.85:1" to "Cinema • 1.85:1",
+                                "2.00:1" to "Panorâmico • 2.00:1",
+                                "2.20:1" to "70 mm • 2.20:1",
+                                "2.35:1" to "CinemaScope • 2.35:1",
+                                "2.39:1" to "CinemaScope moderno • 2.39:1",
+                                "2.40:1" to "Panorâmico • 2.40:1",\n                            "CUSTOM" to "Personalizada • digitar proporção"
+                            ).forEach { item ->
+                                DropdownMenuItem(text = { Text(item.second) }, onClick = {
+                                    outputAspect = item.first
+                                    outputAspectExpanded = false
+                                })
+                            }
+                        }
+                    }
+                    if (outputAspect == "CUSTOM") {
+                    OutlinedTextField(
+                        value = customOutputAspect,
+                        onValueChange = { value -> customOutputAspect = value.filter { it.isDigit() || it == '.' || it == ':' }.take(12); outputAspect = customOutputAspect },
+                        label = { Text("Proporção personalizada (ex.: 1.85:1)") },
+                        supportingText = { Text("Informe largura:altura. Ex.: 1.50:1, 1.66:1, 1.85:1, 2.39:1.") },
+                        singleLine = true,
+                        enabled = outputGeometryEnabled,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                Text("Modo de ajuste da proporção", style = MaterialTheme.typography.titleSmall)
+                    ExposedDropdownMenuBox(
+                        expanded = aspectFillModeExpanded,
+                        onExpandedChange = { aspectFillModeExpanded = it }
+                    ) {
+                        OutlinedTextField(
+                            value = when (aspectFillMode) {
+                                "STRETCH" -> "Esticar para preencher (pode deformar)"
+                                "FIT" -> "Manter imagem inteira (barras)"
+                                else -> "Recortar para preencher (sem deformar)"
+                            },
+                            onValueChange = {}, readOnly = true,
+                            label = { Text("Como ajustar a imagem") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(aspectFillModeExpanded) },
+                            modifier = Modifier.menuAnchor().fillMaxWidth()
+                        )
+                        ExposedDropdownMenu(expanded = aspectFillModeExpanded, onDismissRequest = { aspectFillModeExpanded = false }) {
+                            listOf(
+                                "CROP" to "Recortar para preencher (sem deformar)",
+                                "FIT" to "Manter imagem inteira (barras)",
+                                "STRETCH" to "Esticar para preencher (pode deformar)"
+                            ).forEach { item ->
+                                DropdownMenuItem(text = { Text(item.second) }, onClick = {
+                                    aspectFillMode = item.first
+                                    aspectFillModeExpanded = false
+                                })
+                            }
+                        }
+                    }
+                    Text("Recortar remove as sobras; manter inteira adiciona barras quando necessário; esticar força a imagem no formato escolhido.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                    Text(if (losslessOutput) "VÍDEO SEM PERDAS • BITRATE AUTOMÁTICO" else "QUALIDADE DE VÍDEO", style = MaterialTheme.typography.titleMedium)
+                    var expanded by remember { mutableStateOf(false) }
+                    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { if (!losslessOutput) expanded = it }) {
+                        OutlinedTextField(
+                            value = if (bitrate == "custom") "Personalizado" else "${bitrate.toInt()/1000} Mbps",
+                            onValueChange = {}, readOnly = true, label = { Text("Bitrate H.264") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
+                            modifier = Modifier.menuAnchor().fillMaxWidth(),
+                            enabled = !losslessOutput
+                        )
+                        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                            listOf("2000","4000","6000","8000","10000","12000","16000","20000","24000","28000","32000","36000","40000","custom").forEach { value ->
+                                DropdownMenuItem(
+                                    text = { Text(if (value == "custom") "Personalizado" else "${value.toInt()/1000} Mbps") },
+                                    onClick = { bitrate = value; expanded = false }
+                                )
+                            }
+                        }
+                    }
+                    if (bitrate == "custom") {
+                        OutlinedTextField(value = customBitrate, onValueChange = { customBitrate = it.filter(Char::isDigit) },
+                            label = { Text("Bitrate personalizado (kbps, máximo 40000)") }, modifier = Modifier.fillMaxWidth(), enabled = !losslessOutput)
+                    }
+                    Text(if (losslessOutput) "CONTROLE DE TAXA DESATIVADO NO MODO SEM PERDAS" else "CONTROLE DE TAXA", style = MaterialTheme.typography.titleMedium)
+                    ExposedDropdownMenuBox(expanded = rateControlExpanded, onExpandedChange = { if (!losslessOutput) rateControlExpanded = it }) {
+                        OutlinedTextField(value = if (rateControl == "CBR") "CBR – Bitrate constante" else "VBR – Bitrate variável",
+                            onValueChange = {}, readOnly = true, label = { Text("Modo de bitrate") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(rateControlExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), enabled = !losslessOutput)
+                        ExposedDropdownMenu(expanded = rateControlExpanded, onDismissRequest = { rateControlExpanded = false }) {
+                            DropdownMenuItem(text = { Text("VBR – Bitrate variável") }, onClick = { rateControl = "VBR"; rateControlExpanded = false })
+                            DropdownMenuItem(text = { Text("CBR – Bitrate constante") }, onClick = { rateControl = "CBR"; rateControlExpanded = false })
+                        }
+                    }
+                    Text(if (rateControl == "CBR") "CBR mantém uma taxa-alvo mais estável; o encoder do aparelho pode variar um pouco." else "VBR distribui os bits conforme a complexidade da imagem.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                    val selectedVideoKbps = if (bitrate == "custom") customBitrate.toIntOrNull() else bitrate.toIntOrNull()
+                    val estimate = remember(videoInspection, selectedVideoKbps, audioBitrate, rateControl, aiUpscale) {
+                        ConversionEstimate.calculate(videoInspection, selectedVideoKbps ?: 0, audioBitrate, rateControl, aiUpscale)
+                    }
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text("ESTIMATIVA ANTES DE CONVERTER", style = MaterialTheme.typography.titleSmall)
+                            if (estimate == null) {
+                                Text("Selecione um vídeo para calcular tamanho e duração aproximados.", style = MaterialTheme.typography.bodySmall)
+                            } else if (estimate.aiModeUnavailable) {
+                                Text("Estimativa de IA indisponível: a conversão completa por IA ainda não está liberada nesta versão.", style = MaterialTheme.typography.bodySmall)
+                            } else {
+                                Text("Arquivo final: ${estimate.sizeMinLabel}–${estimate.sizeMaxLabel}", style = MaterialTheme.typography.bodyMedium)
+                                Text("Tempo provável: ${estimate.timeMinLabel}–${estimate.timeMaxLabel}", style = MaterialTheme.typography.bodyMedium)
+                                Text("Base: ${estimate.durationLabel} • ${estimate.videoBitrateKbps} kbps vídeo + ${estimate.audioBitrateKbps} kbps áudio",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                Text("Estimativa inicial; o tempo real será acompanhado pelo progresso durante o processamento. O tamanho varia conforme a complexidade do vídeo.",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                            }
+                        }
+                    }
+                    Text("MATRIZ DE COR", style = MaterialTheme.typography.titleMedium)
+                    ExposedDropdownMenuBox(expanded = colorModeExpanded, onExpandedChange = { colorModeExpanded = it }) {
+                        OutlinedTextField(value = if (colorMode == "BT709_FROM_BT601") "Converter BT.601 → BT.709" else "Manter matriz original",
+                            onValueChange = {}, readOnly = true, label = { Text("Conversão de cor") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(colorModeExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth())
+                        ExposedDropdownMenu(expanded = colorModeExpanded, onDismissRequest = { colorModeExpanded = false }) {
+                            DropdownMenuItem(text = { Text("Converter BT.601 → BT.709") }, onClick = { colorMode = "BT709_FROM_BT601"; colorModeExpanded = false })
+                            DropdownMenuItem(text = { Text("Manter matriz original") }, onClick = { colorMode = "KEEP"; colorModeExpanded = false })
+                        }
+                    }
+                    Text("Use a conversão em fontes DVD BT.601. Ela altera a matriz de cor, não cria HDR; se a fonte já for BT.709, mantenha a matriz original.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                    }
                 }
                 Button(
                     onClick = {
@@ -1760,15 +1788,15 @@ private fun VobConverterApp() {
                                     .putString(VideoConversionWorker.KEY_RATE_CONTROL, rateControl)
                                     .putString(VideoConversionWorker.KEY_COLOR_MODE, colorMode)
                                     .putString(VideoConversionWorker.KEY_ASPECT_MODE, aspectMode)
-                                    .putString(VideoConversionWorker.KEY_MANUAL_CROP, manualCropSpec)
-                                    .putInt(VideoConversionWorker.KEY_WIDTH, outputWidth.toIntOrNull() ?: 0)
-                                    .putInt(VideoConversionWorker.KEY_HEIGHT, outputHeight.toIntOrNull() ?: 0)
-                                    .putInt(VideoConversionWorker.KEY_SCALE, outputScale)
-                                    .putString(VideoConversionWorker.KEY_OUTPUT_ASPECT, outputAspect)
+                                    .putString(VideoConversionWorker.KEY_MANUAL_CROP, manualCropSpec.takeIf { manualCropEnabled })
+                                    .putInt(VideoConversionWorker.KEY_WIDTH, if (outputGeometryEnabled) outputWidth.toIntOrNull() ?: 0 else 0)
+                                    .putInt(VideoConversionWorker.KEY_HEIGHT, if (outputGeometryEnabled) outputHeight.toIntOrNull() ?: 0 else 0)
+                                    .putInt(VideoConversionWorker.KEY_SCALE, if (outputGeometryEnabled) outputScale else 1)
+                                    .putString(VideoConversionWorker.KEY_OUTPUT_ASPECT, if (outputGeometryEnabled) outputAspect else "SOURCE")
                                     .putString(VideoConversionWorker.KEY_VIDEO_CODEC, videoCodec)
                                     .putString(VideoConversionWorker.KEY_AUDIO_CODEC, audioCodec)
                                     .putBoolean(VideoConversionWorker.KEY_LOSSLESS_OUTPUT, losslessOutput)
-                                    .putBoolean(VideoConversionWorker.KEY_CROP_ENABLED, crop16x9Enabled || outputAspect != "SOURCE")
+                                    .putBoolean(VideoConversionWorker.KEY_CROP_ENABLED, crop16x9Enabled || (outputGeometryEnabled && outputAspect != "SOURCE"))
                                     .putBoolean(VideoConversionWorker.KEY_SIMPLE_CLEANUP, simpleCleanup)
                                     .putString(VideoConversionWorker.KEY_CLEANUP_LEVEL, simpleCleanupLevel)
                                     .build()
