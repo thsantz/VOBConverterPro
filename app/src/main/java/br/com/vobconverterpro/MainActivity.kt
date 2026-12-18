@@ -536,6 +536,38 @@ private fun VobConverterApp() {
                     }
                 }
 
+                // Selos visuais dos formatos e recursos suportados
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        "💿" to "DVD / VOB",
+                        "🎞️" to "Vídeo",
+                        "🎵" to "Áudio",
+                        "✨" to "Upscale IA",
+                        "🔷" to "MP4",
+                        "🟣" to "MOV",
+                        "🟢" to "MKV"
+                    ).forEach { (symbol, label) ->
+                        Card(
+                            shape = RoundedCornerShape(50),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFF17263A)),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(symbol, style = MaterialTheme.typography.labelLarge)
+                                Text(label, style = MaterialTheme.typography.labelMedium, color = Color(0xFFD5E9FF))
+                            }
+                        }
+                    }
+                }
+
                     FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         Column(modifier = Modifier.width(columnWidth), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Card {
