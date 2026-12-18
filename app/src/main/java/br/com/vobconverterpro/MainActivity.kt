@@ -974,7 +974,8 @@ private fun VobConverterApp() {
                             "1:1" -> "Quadrado • 1:1"
                             "9:16" -> "Vertical • 9:16"
                             "21:9" -> "Ultrawide • 21:9"
-                            else -> "Original da fonte"
+                            "SOURCE" -> "Original da fonte"
+                            else -> "Detectado • $outputAspect"
                         },
                         onValueChange = {}, readOnly = true, label = { Text("Formato de tela de saída") },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(outputAspectExpanded) },
