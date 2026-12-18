@@ -19,6 +19,13 @@ class LetterboxCropDetectorTest {
         assertEquals("720:360:0:60", LetterboxCropDetector.detect(listOf(frames), 720, 480))
     }
 
+    @Test fun rejectsTransientBarsWhenMostFramesAreFullFrame() {
+        val observations = (1..8).map { "crop=720:360:0:60" } +
+            (1..22).map { "crop=720:480:0:0" }
+        val log = observations.joinToString("\\n")
+        assertNull(LetterboxCropDetector.detect(listOf(log), 720, 480))
+    }
+
     @Test fun rejectsInsufficientSingleFrameEvidenceAndFullFrame() {
         assertNull(LetterboxCropDetector.detect(listOf("crop=720:360:0:60"), 720, 480))
         assertNull(LetterboxCropDetector.detect(listOf("crop=720:480:0:0", "crop=720:480:0:0"), 720, 480))
