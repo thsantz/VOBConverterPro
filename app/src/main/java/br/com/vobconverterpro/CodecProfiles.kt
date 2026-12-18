@@ -41,7 +41,7 @@ object CodecProfiles {
         if (container.uppercase() == "MKV") return true
         return when (container.uppercase()) {
             "MP4" -> video.uppercase() in setOf("H264", "HEVC", "MPEG4", "AV1") && audio.uppercase() in setOf("AAC", "MP3", "AC3", "ALAC")
-            "MOV" -> video.uppercase() in setOf("H264", "HEVC", "MPEG4") && audio.uppercase() in setOf("AAC", "MP3", "AC3", "PCM_S24LE")
+            "MOV" -> video.uppercase() in setOf("H264", "HEVC", "MPEG4", "RAW") && audio.uppercase() in setOf("AAC", "MP3", "AC3", "PCM_S24LE")
             else -> false
         }
     }
@@ -52,6 +52,7 @@ object CodecProfiles {
         "VP9" -> "vp9"
         "AV1" -> "av1"
         "FFV1" -> "ffv1"
+        "RAW" -> "rawvideo"
         else -> null
     }
     fun audioProbeMatches(log: String, codec: String): Boolean {
