@@ -1,4 +1,4 @@
-# VOB Converter Pro
+# DVD Conversor Pro
 
 Aplicativo Android para conversão local de vídeos, com ferramentas de tratamento de DVD e ampliação experimental por IA usando exclusivamente **IMDN_RTC**.
 
