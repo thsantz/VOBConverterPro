@@ -32,6 +32,13 @@ internal object DeviceStartupDiagnostics {
         line("Build / placa", "${Build.HARDWARE} / ${Build.BOARD}")
         line("ABI suportadas", Build.SUPPORTED_ABIS.joinToString())
         line("32/64 bits", if (Build.SUPPORTED_64_BIT_ABIS.isNotEmpty()) "64 bits disponível" else "somente 32 bits")
+        val hasVulkanLevel = context.packageManager.hasSystemFeature("android.hardware.vulkan.level")
+        val hasVulkanVersion = context.packageManager.hasSystemFeature("android.hardware.vulkan.version")
+        line("Vulkan no Android", if (hasVulkanLevel || hasVulkanVersion) "recurso declarado pelo sistema" else "não declarado / não confirmado")
+        val notificationsAllowed = Build.VERSION.SDK_INT < 33 ||
+            context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        line("Permissão de notificações", if (notificationsAllowed) "permitida ou não exigida" else "negada (opcional)")
+        line("Acesso aos vídeos", "via seletor de arquivos Android (SAF)")
         report.appendLine("")
 
         val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
@@ -79,6 +86,18 @@ internal object DeviceStartupDiagnostics {
         line("FFmpeg inicializado", ffmpegVersion.lineSequence().firstOrNull { it.contains("ffmpeg version", true) } ?: if (ffmpegVersion.isNotBlank()) "sim" else "não")
         line("Encoders encontrados", encoderNames.size)
         line("Filtros encontrados", filterNames.size)
+        val hasH264 = listOf("h264_mediacodec", "libx264", "libopenh264").any { it in encoderNames }
+        val hasAac = listOf("aac", "aac_mediacodec", "libfdk_aac").any { it in encoderNames }
+        line("Perfil H.264", if (hasH264) "disponível" else "AUSENTE")
+        line("Perfil AAC", if (hasAac) "disponível" else "AUSENTE")
+        if (!hasH264) failures += "Nenhum encoder H.264 foi encontrado; conversão H.264 indisponível."
+        if (!hasAac) failures += "Nenhum encoder AAC foi encontrado; áudio AAC indisponível."
+        if ("rawvideo" !in encoderNames || "pcm_s24le" !in encoderNames) {
+            warnings += "Exportação RAW sem compressão pode não funcionar: confira rawvideo e pcm_s24le."
+        }
+        if ("libx264" !in encoderNames || "alac" !in encoderNames) {
+            warnings += "Perfil MP4 sem perdas H.264 QP 0 + ALAC pode não estar disponível."
+        }
         val requiredEncoders = listOf("h264_mediacodec", "libx264", "rawvideo", "aac", "alac", "pcm_s24le", "ffv1", "flac")
         requiredEncoders.forEach { name ->
             val available = name in encoderNames
