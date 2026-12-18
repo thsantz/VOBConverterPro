@@ -302,6 +302,17 @@ object VobConversionEngine {
                 "$normalizedVideoCodec + $normalizedAudioCodec não é uma combinação recomendada para $normalizedFormat. Use MKV para maior compatibilidade."
             }
             val detectedEncoders = CodecProfiles.availableEncoderNames(encoderList)
+            if (losslessOutput) {
+                val missingLosslessEncoders = LosslessProfileAvailability.missingEncoders(normalizedFormat, detectedEncoders)
+                val losslessBlockReason = LosslessProfileAvailability.explanation(normalizedFormat, missingLosslessEncoders)
+                if (losslessBlockReason != null) {
+                    input.delete()
+                    diagnosticLog.appendLine("=== PERFIL SEM PERDAS BLOQUEADO ===")
+                        .appendLine(losslessBlockReason)
+                        .appendLine("Encoders disponíveis: ${detectedEncoders.sorted().joinToString()}")
+                    return ConversionResult(false, null, losslessBlockReason, mediaInfo, diagnosticLog.toString())
+                }
+            }
             val availableEncoders = videoCandidates.filter { it in detectedEncoders }
             diagnosticLog.appendLine("=== CODECS SELECIONADOS ===")
                 .appendLine("Modo sem perdas: $losslessOutput • vídeo $normalizedVideoCodec • áudio $normalizedAudioCodec")
