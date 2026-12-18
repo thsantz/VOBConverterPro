@@ -552,12 +552,12 @@ object VobConversionEngine {
                     val freeBytes = output.parentFile?.usableSpace ?: 0L
                     val requiredBytes = estimate + 256L * 1024L * 1024L
                     diagnosticLog.appendLine("=== PRÉ-CHECK DE ESPAÇO PARA RAW ===")
-                        .appendLine("Estimativa conservadora: \${RawOutputEstimator.formatBytes(estimate)}")
-                        .appendLine("Espaço livre no cache: \${RawOutputEstimator.formatBytes(freeBytes)}")
+                        .appendLine("Estimativa conservadora: ${RawOutputEstimator.formatBytes(estimate)}")
+                        .appendLine("Espaço livre no cache: ${RawOutputEstimator.formatBytes(freeBytes)}")
                         .appendLine("Margem de segurança: 256 MB")
-                    mediaInfo += " • RAW sem compressão: estimativa \${RawOutputEstimator.formatBytes(estimate)}"
+                    mediaInfo += " • RAW sem compressão: estimativa ${RawOutputEstimator.formatBytes(estimate)}"
                     require(freeBytes >= requiredBytes) {
-                        "Espaço insuficiente para exportação RAW. Estimativa: \${RawOutputEstimator.formatBytes(estimate)}; livre: \${RawOutputEstimator.formatBytes(freeBytes)}. Escolha MP4 sem perdas ou libere espaço."
+                        "Espaço insuficiente para exportação RAW. Estimativa: ${RawOutputEstimator.formatBytes(estimate)}; livre: ${RawOutputEstimator.formatBytes(freeBytes)}. Escolha MP4 sem perdas ou libere espaço."
                     }
                 } else {
                     diagnosticLog.appendLine("Pré-check RAW: estimativa indisponível (duração, resolução ou FPS não identificados).")
