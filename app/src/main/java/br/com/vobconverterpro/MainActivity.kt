@@ -711,10 +711,10 @@ private fun VobConverterApp() {
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary
                         )
-                        if (detectedLetterboxAspect in listOf("16:9", "4:3")) {
+                        if (detectedLetterboxAspect != null) {
                             OutlinedButton(
                                 onClick = {
-                                    outputAspect = detectedLetterboxAspect!!
+                                    outputAspect = detectedLetterboxAspect
                                     crop16x9Enabled = true
                                     aspectMode = "AUTO"
                                 },
