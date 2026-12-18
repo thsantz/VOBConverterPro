@@ -222,6 +222,7 @@ object VobConversionEngine {
         outputFormat: String = "MP4",
         videoCodec: String = "H264",
         audioCodec: String = "AAC",
+        losslessOutput: Boolean = false,
         cropEnabled: Boolean = true,
         simpleCleanup: Boolean = false,
         simpleCleanupLevel: String = SimpleVideoCleanup.BALANCED,
@@ -266,9 +267,9 @@ object VobConversionEngine {
             val availableFilters = SimpleVideoCleanup.availableFilterNames(filterList)
             diagnosticLog.appendLine("=== FILTROS DISPONÍVEIS ===")
                 .appendLine(availableFilters.sorted().joinToString().ifBlank { "Nenhum filtro reconhecido na listagem." })
-            val normalizedVideoCodec = videoCodec.uppercase(java.util.Locale.ROOT)
-            val normalizedAudioCodec = audioCodec.uppercase(java.util.Locale.ROOT)
-            val videoCandidates = CodecProfiles.videoEncoders(normalizedVideoCodec)
+            val normalizedVideoCodec = if (losslessOutput) { if (normalizedFormat == "MKV") "FFV1" else "H264" } else videoCodec.uppercase(java.util.Locale.ROOT)
+            val normalizedAudioCodec = if (losslessOutput) when (normalizedFormat) { "MKV" -> "FLAC"; "MP4" -> "ALAC"; else -> "PCM_S24LE" } else audioCodec.uppercase(java.util.Locale.ROOT)
+            val videoCandidates = if (losslessOutput) { if (normalizedFormat == "MKV") listOf("ffv1") else listOf("libx264") } else CodecProfiles.videoEncoders(normalizedVideoCodec)
             val audioEncoder = CodecProfiles.selectAudioEncoder(normalizedAudioCodec, encoderList)
             require(videoCandidates.isNotEmpty() && CodecProfiles.audioEncoderCandidates(normalizedAudioCodec).isNotEmpty()) {
                 "Codec de vídeo ou áudio não reconhecido."
@@ -284,6 +285,7 @@ object VobConversionEngine {
             val detectedEncoders = CodecProfiles.availableEncoderNames(encoderList)
             val availableEncoders = videoCandidates.filter { it in detectedEncoders }
             diagnosticLog.appendLine("=== CODECS SELECIONADOS ===")
+                .appendLine("Modo sem perdas: $losslessOutput • vídeo $normalizedVideoCodec • áudio $normalizedAudioCodec")
                 .appendLine("Limpeza simples: " + if (simpleCleanup) "${SimpleVideoCleanup.label(simpleCleanupLevel)} (atadenoise adaptativo)" else "desativada")
                 .appendLine("Vídeo: $normalizedVideoCodec • encoders: ${availableEncoders.joinToString().ifBlank { "nenhum" }}")
                 .appendLine("Áudio: $normalizedAudioCodec • encoder: $audioEncoder")
@@ -502,7 +504,7 @@ object VobConversionEngine {
             val hardwareCheck = checkHardwareAvcSupport(
                 encoderWidth, encoderHeight, encoderFps, videoBitrateKbps
             )
-            val encoderOrder = if (normalizedVideoCodec == "H264") AvcEncoderSelector.order(availableEncoders, hardwareCheck.first) else availableEncoders
+            val encoderOrder = if (!losslessOutput && normalizedVideoCodec == "H264") AvcEncoderSelector.order(availableEncoders, hardwareCheck.first) else availableEncoders
             diagnosticLog.appendLine("=== SELEÇÃO INTELIGENTE DE ENCODER ===")
                 .appendLine("Saída avaliada: ${encoderWidth}x${encoderHeight} @ ${encoderFps} fps • ${videoBitrateKbps} kbps")
                 .appendLine(hardwareCheck.second)
@@ -510,7 +512,7 @@ object VobConversionEngine {
             var lastError = ""
             for (encoder in encoderOrder) {
                 output.delete()
-                val rateOptions = if (normalizedVideoCodec == "H264" && rateControlMode == "CBR") {
+                val rateOptions = if (losslessOutput) { if (normalizedFormat == "MKV") "-level 3 -coder 1 -context 1" else "-qp 0" } else if (normalizedVideoCodec == "H264" && rateControlMode == "CBR") {
                     listOf("-b:v ${videoBitrateKbps}k", "-minrate ${videoBitrateKbps}k", "-maxrate ${videoBitrateKbps}k", "-bufsize ${videoBitrateKbps * 2}k")
                 } else listOf("-b:v ${videoBitrateKbps}k")
                 val colorMetadata = ColorConversion.outputMetadataArgs(colorMode)
@@ -520,7 +522,7 @@ object VobConversionEngine {
                     "-i", quote(input.absolutePath),
                     "-map 0:v:0", if (audioStreamIndex == null) "-map 0:a:0?" else "-map 0:$audioStreamIndex?", "-c:v $encoder",
                     rateOptions.joinToString(" "), "-pix_fmt yuv420p", colorMetadata, filter,
-                    "-c:a $audioEncoder", if (normalizedAudioCodec == "FLAC") "-compression_level 5" else "-b:a ${audioBitrateKbps}k",
+                    "-c:a $audioEncoder", when (normalizedAudioCodec) { "FLAC" -> "-compression_level 5"; "ALAC", "PCM_S24LE" -> ""; else -> "-b:a ${audioBitrateKbps}k" },
                     "-map_metadata 0", if (normalizedFormat == "MKV") "" else "-movflags +faststart",
                     if (previewDurationSeconds in 1..300) "-t $previewDurationSeconds" else "",
                     quote(output.absolutePath)
@@ -565,7 +567,7 @@ object VobConversionEngine {
                     input.delete()
                     return ConversionResult(true, output,
                         (if (previewDurationSeconds > 0) "Prévia de até $previewDurationSeconds segundos gerada e validada usando $encoder."
-                        else "Conversão concluída e validada usando $encoder. ${inputUris.size} arquivo(s) processado(s).") + cleanupNotice,
+                        else "Conversão concluída e validada usando $encoder. ${inputUris.size} arquivo(s) processado(s)." + if (losslessOutput) " Modo sem perdas confirmado." else "") + cleanupNotice,
                         mediaInfo + " • Saída verificada: $outputSummary • Verificação final: $normalizedFormat com vídeo $normalizedVideoCodec" +
                             if (outputProbe.contains("Audio:")) " e áudio $normalizedAudioCodec presente." else "; sem faixa de áudio.")
                 }
