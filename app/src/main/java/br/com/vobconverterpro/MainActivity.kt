@@ -1265,15 +1265,15 @@ private fun VobConverterApp() {
                                 color = MaterialTheme.colorScheme.secondary
                             )
                             Text("FATOR DE AMPLIAÇÃO FINAL", style = MaterialTheme.typography.labelLarge)
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                listOf("2x", "3x", "4x").forEach { factor ->
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.Center) {
+                                listOf("1.5x", "2x", "2.5x", "3x", "3.5x", "4x").forEach { factor ->
                                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                                         RadioButton(selected = upscaleFactor == factor, onClick = { upscaleFactor = factor }, enabled = aiUpscale && !loadingAiModel && !aiModelLoaded)
                                         Text(factor)
                                     }
                                 }
                             }
-                            Text("IMDN_RTC faz super-resolução neural em 2x. Se escolher 3x ou 4x, o restante será redimensionamento convencional. Para o resultado mais fiel ao modelo, use 2x.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                            Text("IMDN_RTC faz super-resolução neural em 2x. As opções 1.5x, 2.5x, 3x, 3.5x e 4x ajustam a resolução final com Lanczos após a etapa neural. Para preservar o máximo de detalhe gerado pelo modelo, 2x é a escala nativa.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                             Text("O modelo é leve (cerca de 102 KB), baixado automaticamente e validado antes de carregar. Escolha GPU Adreno ou NPU Qualcomm QNN. O diagnóstico informa o acelerador realmente inicializado.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                             Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1429,7 +1429,7 @@ private fun VobConverterApp() {
                             ) { Text(if (checkingNcnn) "VERIFICANDO..." else "DIAGNÓSTICO DO IMDN_RTC") }
                             Text(ncnnStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                             if (aiUpscale) {
-                                Text("Escala neural IMDN_RTC: 2x • saída final selecionada: ${upscaleFactor}. A resolução do arquivo final fica limitada a 1080p.",
+                                Text("IMDN_RTC gera o quadro neural em 2x; a escala final (${upscaleFactor}) é ajustada com Lanczos. A resolução do arquivo final fica limitada a 1080p.",
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                             }
                         }
@@ -1473,7 +1473,7 @@ private fun VobConverterApp() {
                                         totalMs = 1L
                                         progressFps = 0.0
                                         val startSecond = (previewStartInput.toIntOrNull() ?: 0).coerceIn(0, 86400)
-                                        val scale = upscaleFactor.removeSuffix("x").toIntOrNull() ?: 2
+                                        val scale = upscaleFactor.removeSuffix("x").replace(",", ".").toDoubleOrNull() ?: 2.0
                                         val previewAttemptId = "ai-preview-${System.currentTimeMillis()}"
                                         val previewStartedAt = System.currentTimeMillis()
                                         val previewInitialDiagnostics = buildString {
