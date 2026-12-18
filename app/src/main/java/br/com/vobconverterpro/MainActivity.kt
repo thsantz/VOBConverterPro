@@ -572,7 +572,7 @@ private fun VobConverterApp() {
                         Column(modifier = Modifier.width(columnWidth), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Card {
                     Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("ARQUIVO DE ORIGEM", style = MaterialTheme.typography.labelLarge)
+                        Text("📂  ARQUIVO DE ORIGEM", style = MaterialTheme.typography.labelLarge)
                         Text(sourceName, style = MaterialTheme.typography.bodyLarge)
                         Button(onClick = { picker.launch(arrayOf("video/*", "application/octet-stream", "*/*")) }, modifier = Modifier.fillMaxWidth()) {
                             Text("Selecionar vídeo • VOB, MP4, MKV ou MOV")
@@ -627,7 +627,7 @@ private fun VobConverterApp() {
                         }
                     }
                 }
-                Text("FAIXA DE ÁUDIO", style = MaterialTheme.typography.titleMedium)
+                Text("🎵  FAIXA DE ÁUDIO", style = MaterialTheme.typography.titleMedium)
                 ExposedDropdownMenuBox(expanded = audioExpanded, onExpandedChange = { audioExpanded = it }) {
                     OutlinedTextField(
                         value = when {
@@ -671,7 +671,7 @@ private fun VobConverterApp() {
                         }
                     }
                 }
-                Text("DETECTOR DE LETTERBOX", style = MaterialTheme.typography.titleMedium)
+                Text("🖼️  DETECTOR DE LETTERBOX", style = MaterialTheme.typography.titleMedium)
                 Card {
                     Row(
                         Modifier.fillMaxWidth().padding(16.dp),
@@ -696,7 +696,7 @@ private fun VobConverterApp() {
                 }
                 Card {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("AJUSTE MANUAL COM FRAME DE REFERÊNCIA", style = MaterialTheme.typography.titleMedium)
+                        Text("✂️  AJUSTE MANUAL COM FRAME DE REFERÊNCIA", style = MaterialTheme.typography.titleMedium)
                         Text(
                             if (manualCropSpec == null) "Nenhum corte manual definido."
                             else "Topo ${manualCropTop.toInt()}% • base ${manualCropBottom.toInt()}% • esquerda ${manualCropLeft.toInt()}% • direita ${manualCropRight.toInt()}%",
@@ -744,7 +744,7 @@ private fun VobConverterApp() {
                         }
                     }
                 }
-                Text("PASTA DE DESTINO AUTOMÁTICA", style = MaterialTheme.typography.titleMedium)
+                Text("📁  PASTA DE DESTINO AUTOMÁTICA", style = MaterialTheme.typography.titleMedium)
                 Card {
                     Column(
                         Modifier.fillMaxWidth().padding(14.dp),
@@ -780,7 +780,7 @@ private fun VobConverterApp() {
                         }
                     }
                 }
-                Text("FORMATO E RESOLUÇÃO DE SAÍDA", style = MaterialTheme.typography.titleMedium)
+                Text("🎬  FORMATO E RESOLUÇÃO DE SAÍDA", style = MaterialTheme.typography.titleMedium)
                 ExposedDropdownMenuBox(expanded = outputFormatExpanded, onExpandedChange = { outputFormatExpanded = it }) {
                     OutlinedTextField(value = outputFormat, onValueChange = {}, readOnly = true,
                         label = { Text("Formato do arquivo final") },
@@ -820,7 +820,7 @@ private fun VobConverterApp() {
         }
     }
 }
-                Text("CODECS DE VÍDEO E ÁUDIO", style = MaterialTheme.typography.titleMedium)
+                Text("🎛️  CODECS DE VÍDEO E ÁUDIO", style = MaterialTheme.typography.titleMedium)
                 ExposedDropdownMenuBox(expanded = videoCodecExpanded, onExpandedChange = { videoCodecExpanded = it }) {
                     OutlinedTextField(value = when (videoCodec) {
                         "HEVC" -> "H.265 / HEVC"
@@ -1259,7 +1259,7 @@ private fun VobConverterApp() {
     
                 }
                 HorizontalDivider()
-                Text("RESTAURAÇÃO DE FPS / ENTRELAÇAMENTO", style = MaterialTheme.typography.titleMedium)
+                Text("🎞️  RESTAURAÇÃO DE FPS / ENTRELAÇAMENTO", style = MaterialTheme.typography.titleMedium)
                 FpsMode.entries.forEach { option ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(selected = fpsMode == option, onClick = { fpsMode = option })
@@ -1648,7 +1648,7 @@ private fun VobConverterApp() {
                 }
                 Card {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("HISTÓRICO DE TRABALHOS", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+                        Text("🗂️  HISTÓRICO DE TRABALHOS", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
                         Text("Até 40 trabalhos ficam registrados no aparelho, com estado, resultado e relatório técnico.", style = MaterialTheme.typography.bodySmall)
                         OutlinedButton(onClick = { historyItems = ConversionHistoryStore.load(context) }, modifier = Modifier.fillMaxWidth()) {
                             Text("ATUALIZAR HISTÓRICO")
