@@ -1714,11 +1714,25 @@ private fun VobConverterApp() {
                                                 ?: 0L
                                         }.getOrDefault(0L)
                                     }.takeIf { it > 0L }
-                                    val estimate = ConversionEstimate.calculate(videoInspection, kbps, audioBitrate, rateControl, false)
-                                    ConversionStoragePreflight.evaluate(available, estimate?.sizeMaxBytes, sourceBytes)
+                                    val estimatedOutputBytes = if (losslessOutput) {
+                                        LosslessStorageEstimate.estimateBytes(
+                                            videoInspection, outputWidth, outputHeight, outputScale
+                                        )
+                                    } else {
+                                        ConversionEstimate.calculate(videoInspection, kbps, audioBitrate, rateControl, false)?.sizeMaxBytes
+                                    }
+                                    if (losslessOutput && estimatedOutputBytes == null) {
+                                        ConversionStorageCheck(available, Long.MAX_VALUE, false)
+                                    } else {
+                                        ConversionStoragePreflight.evaluate(available, estimatedOutputBytes, sourceBytes)
+                                    }
                                 }
                                 if (!preflight.canStart) {
-                                    status = "Espaço insuficiente no armazenamento temporário. Disponível: ${ConversionStoragePreflight.formatBytes(preflight.availableBytes)}; necessário estimado: ${ConversionStoragePreflight.formatBytes(preflight.requiredBytes)}. Libere espaço e tente novamente."
+                                    status = if (preflight.requiredBytes == Long.MAX_VALUE) {
+                                        "Não foi possível estimar com segurança o tamanho da exportação sem perdas. Confira se o vídeo foi analisado e se duração e resolução aparecem no relatório antes de iniciar."
+                                    } else {
+                                        "Espaço insuficiente no armazenamento temporário. Disponível: ${ConversionStoragePreflight.formatBytes(preflight.availableBytes)}; necessário estimado: ${ConversionStoragePreflight.formatBytes(preflight.requiredBytes)}. Libere espaço e tente novamente."
+                                    }
                                     return@launch
                                 }
                                 val settingsSummary = listOf(
