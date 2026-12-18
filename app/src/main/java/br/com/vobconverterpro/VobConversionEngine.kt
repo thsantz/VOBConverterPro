@@ -82,8 +82,8 @@ object VobConversionEngine {
             val sourceSize = Regex("""(\d{3,5})x(\d{3,5})""").find(log)
             val sourceWidth = sourceSize?.groupValues?.get(1)?.toIntOrNull() ?: 0
             val sourceHeight = sourceSize?.groupValues?.get(2)?.toIntOrNull() ?: 0
-            // Nine evenly spaced timeline samples reduce false positives from subtitles,
-            // dark scenes and temporary fades. cropdetect uses a conservative black threshold.
+            // Sample independent timeline segments. reset=1 makes cropdetect re-evaluate
+            // every frame; reset=0 can keep stale geometry and miss short letterbox clips.
             val fieldFractions = if (durationMs >= 10_000L)
                 (0..8).map { 0.05 + it * 0.1125 } else listOf(0.0)
             val fieldSamples = mutableListOf<String>()
@@ -91,18 +91,31 @@ object VobConversionEngine {
             fieldFractions.forEach { fraction ->
                 val seekSeconds = durationMs * fraction / 1000.0
                 val seek = if (seekSeconds > 0.0) "-ss ${String.format(java.util.Locale.US, "%.3f", seekSeconds)} " else ""
-                val sample = FFmpegKit.execute(
-                    "-hide_banner -loglevel info ${seek}-i ${quote(input.absolutePath)} -vf \"idet,cropdetect=limit=0.10:round=2:reset=0\" -frames:v 180 -an -f null -"
+                val fieldSample = FFmpegKit.execute(
+                    "-hide_banner -loglevel info ${seek}-i ${quote(input.absolutePath)} -vf \"idet -frames:v 180 -an -f null -"
                 ).allLogsAsString.orEmpty()
-                fieldSamples.add(sample)
-                cropSamples.add(sample)
+                val cropSample = FFmpegKit.execute(
+                    "-hide_banner -loglevel info ${seek}-i ${quote(input.absolutePath)} -vf \"cropdetect=limit=0.08:round=2:reset=1\" -frames:v 180 -an -f null -"
+                ).allLogsAsString.orEmpty()
+                fieldSamples.add(fieldSample)
+                cropSamples.add(cropSample)
             }
             val crop = LetterboxCropDetector.detect(cropSamples, sourceWidth, sourceHeight)
             val fieldSampleTimes = fieldFractions.map { durationMs * it / 1000.0 }
             val fieldReport = CadenceDiagnostics.summarizeFieldInspection(fieldSamples, fieldSampleTimes)
+            val cropReport = if (crop != null) {
+                val sarMatch = Regex("""SAR\\s+(\\d+):(\\d+)""").find(log)
+                val sar = sarMatch?.let {
+                    val den = it.groupValues[2].toDoubleOrNull() ?: 1.0
+                    if (den > 0.0) (it.groupValues[1].toDoubleOrNull() ?: 1.0) / den else 1.0
+                } ?: 1.0
+                "Letterbox confirmado: $crop • proporção útil ${LetterboxCropDetector.aspectLabel(crop, sar) ?: "personalizada"}."
+            } else {
+                "Letterbox não confirmado: nenhum recorte estável foi encontrado; o app não cortará a imagem automaticamente."
+            }
             MediaInspection(
                 parseAudioTracks(log),
-                summarizeMedia(log, crop) + " • " + fieldReport,
+                summarizeMedia(log, crop) + " • " + cropReport + " • " + fieldReport,
                 crop
             )
         } finally {
