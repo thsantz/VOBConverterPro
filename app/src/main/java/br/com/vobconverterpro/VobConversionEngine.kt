@@ -1,5 +1,7 @@
 package br.com.vobconverterpro
 
+import android.graphics.BitmapFactory
+
 import android.content.Context
 import android.media.MediaCodecList
 import android.os.Build
@@ -108,11 +110,39 @@ object VobConversionEngine {
                 fieldSamples.add(sample)
                 if (cropDetectAvailable) cropSamples.add(sample)
             }
-            val crop = if (cropDetectAvailable) LetterboxCropDetector.detect(cropSamples, sourceWidth, sourceHeight) else null
+            val ffmpegCrop = if (cropDetectAvailable) LetterboxCropDetector.detect(cropSamples, sourceWidth, sourceHeight) else null
+            // Independent visual fallback: samples low-resolution frames and checks for
+            // persistent near-black horizontal borders. This is deliberately NOT called AI.
+            val visualCrop = if (ffmpegCrop == null && sourceWidth > 0 && sourceHeight > 0) {
+                val frames = mutableListOf<android.graphics.Bitmap>()
+                try {
+                    fieldFractions.forEachIndexed { index, fraction ->
+                        val seekSeconds = durationMs * fraction / 1000.0
+                        val seek = if (seekSeconds > 0.0) "-ss ${String.format(java.util.Locale.US, "%.3f", seekSeconds)} " else ""
+                        val frameFile = File(context.cacheDir, "letterbox_visual_${System.currentTimeMillis()}_$index.jpg")
+                        try {
+                            val frameSession = FFmpegKit.execute(
+                                "-y -hide_banner -loglevel error ${seek}-i ${quote(input.absolutePath)} -vf scale=160:90 -frames:v 1 ${quote(frameFile.absolutePath)}"
+                            )
+                            if (ReturnCode.isSuccess(frameSession.returnCode)) {
+                                BitmapFactory.decodeFile(frameFile.absolutePath)?.let { frames.add(it) }
+                            }
+                        } finally {
+                            frameFile.delete()
+                        }
+                    }
+                    LetterboxCropDetector.detectFromFrames(frames, sourceWidth, sourceHeight)
+                } finally {
+                    frames.forEach { if (!it.isRecycled) it.recycle() }
+                }
+            } else null
+            val crop = ffmpegCrop ?: visualCrop
             val fieldSampleTimes = fieldFractions.map { durationMs * it / 1000.0 }
             val fieldReport = CadenceDiagnostics.summarizeFieldInspection(fieldSamples, fieldSampleTimes)
-            val cropReport = if (!cropDetectAvailable) {
-                "Detector automático indisponível: este FFmpeg não contém o filtro cropdetect. O recorte manual continua disponível; nenhum corte automático foi aplicado."
+            val cropReport = if (!cropDetectAvailable && visualCrop == null) {
+                "Filtro cropdetect indisponível e análise visual inconclusiva. Nenhum corte automático foi aplicado; use o ajuste manual."
+            } else if (!cropDetectAvailable && visualCrop != null) {
+                "Recorte sugerido pela análise visual local: $visualCrop. Método baseado em amostras de pixels, não em IA; confira a prévia antes de exportar."
             } else if (crop != null) {
                 val sarMatch = Regex("""SAR\s+(\d+):(\d+)""").find(log)
                 val sar = sarMatch?.let {
