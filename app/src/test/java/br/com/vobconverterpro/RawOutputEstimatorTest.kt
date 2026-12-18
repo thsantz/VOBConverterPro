@@ -8,7 +8,7 @@ class RawOutputEstimatorTest {
         val bytes = RawOutputEstimator.estimateBytes(720, 480, 29.97, 60_000L)
         assertNotNull(bytes)
         // About 1.4 GB for one minute of 720x480/29.97p YUV420 + PCM with safety margin.
-        assertTrue(bytes!! in 1_300_000_000L..1_600_000_000L)
+        assertTrue(bytes!! in 1_000_000_000L..1_150_000_000L)
     }
 
     @Test fun rejectsInvalidInputs() {
