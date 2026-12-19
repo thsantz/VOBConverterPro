@@ -371,7 +371,6 @@ object VobConversionEngine {
                     "O encoder de $normalizedVideoCodec não está disponível nesta compilação do FFmpeg. Escolha outro codec.", mediaInfo, diagnosticLog.toString())
             }
 
-            val videoLine = probeText.lineSequence().firstOrNull { it.contains("Video:") }.orEmpty()
             val ntscLike = videoLine.contains("720x480") &&
                 (videoLine.contains("29.97") || videoLine.contains("30000/1001"))
             if (mode == "IVTC" && !ntscLike) {
@@ -416,7 +415,20 @@ object VobConversionEngine {
                     return ConversionResult(false, null, message, mediaInfo, diagnosticLog.toString().takeLast(30000))
                 }
             }
-            val resolvedCanvas = OutputAspectGeometry.resolve(outputWidth, outputHeight, outputAspect)
+            val videoLine = probeText.lineSequence().firstOrNull { it.contains("Video:") }.orEmpty()
+            val sourceSizeMatch = Regex("""(\\d{3,5})x(\\d{3,5})""").find(videoLine)
+            val sourceSarMatch = Regex("""SAR\\s+(\\d+):(\\d+)""").find(videoLine)
+            val sourceSar = if (sourceSarMatch != null) {
+                val numerator = sourceSarMatch.groupValues[1].toDoubleOrNull() ?: 1.0
+                val denominator = sourceSarMatch.groupValues[2].toDoubleOrNull() ?: 1.0
+                if (denominator > 0.0) numerator / denominator else 1.0
+            } else 1.0
+            val sourceDisplayRatio = sourceSizeMatch?.let { match ->
+                val sourceWidth = match.groupValues[1].toDoubleOrNull() ?: 0.0
+                val sourceHeight = match.groupValues[2].toDoubleOrNull() ?: 0.0
+                (sourceWidth * sourceSar / sourceHeight).takeIf { sourceHeight > 0.0 && it.isFinite() && it > 0.0 }
+            }
+            val resolvedCanvas = OutputAspectGeometry.resolve(outputWidth, outputHeight, outputAspect, sourceDisplayRatio)
             val finalOutputWidth = resolvedCanvas.first
             val finalOutputHeight = resolvedCanvas.second
             if (mode == "AUTO_DETECT") {
@@ -573,8 +585,9 @@ object VobConversionEngine {
                 if (aspectFillMode == "STRETCH") {
                     filters.add("scale=$finalOutputWidth:$finalOutputHeight:flags=lanczos")
                 } else {
-                    filters.add("scale=$finalOutputWidth:$finalOutputHeight:force_original_aspect_ratio=decrease:flags=lanczos")
-                    filters.add("pad=$finalOutputWidth:$finalOutputHeight:(ow-iw)/2:(oh-ih)/2:color=black")
+                    // Fill the canvas, then center-crop any rounding excess. Never pad with black bars.
+                    filters.add("scale=$finalOutputWidth:$finalOutputHeight:force_original_aspect_ratio=increase:flags=lanczos")
+                    filters.add("crop=$finalOutputWidth:$finalOutputHeight")
                 }
                 filters.add("setsar=1")
                 mediaInfo += " • Resolução de saída ${finalOutputWidth}×${finalOutputHeight}"
