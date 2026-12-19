@@ -618,8 +618,8 @@ private fun VobConverterApp() {
                     }
                 }
 
-                FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Column(modifier = Modifier.width(columnWidth), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Card {
                     Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("ETAPA 1 • ARQUIVO DE ORIGEM", style = MaterialTheme.typography.titleMedium)
@@ -724,7 +724,6 @@ private fun VobConverterApp() {
                         }
                     }
                 }
-                Text("🎵  ÁUDIO DA FONTE", style = MaterialTheme.typography.titleMedium)
                 Text("ETAPA 4 • DESTINO DO ARQUIVO", style = MaterialTheme.typography.titleMedium)
                 Text("📁  PASTA DE DESTINO AUTOMÁTICA", style = MaterialTheme.typography.titleMedium)
                 Card {
@@ -1832,7 +1831,7 @@ private fun VobConverterApp() {
                         }
                     }
                 }
-                Text("Conversão local • MP4 • H.264 com encoder compatível • AAC", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                Text("Processamento local no aparelho • configurações aplicadas conforme os recursos disponíveis no dispositivo.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
                         }
                     }
                 }
