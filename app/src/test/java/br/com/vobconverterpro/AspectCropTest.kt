@@ -43,4 +43,11 @@ class AspectCropTest {
         assertEquals(1080 to 1080, OutputAspectGeometry.resolve(1920, 1080, "1:1"))
         assertEquals(1920 to 1080, OutputAspectGeometry.resolve(1920, 1080, "SOURCE"))
     }
+
+    @Test fun sourceAspectUsesMaximumResolutionWithoutAddingBars() {
+        assertEquals(1440 to 1080, OutputAspectGeometry.resolve(1920, 1080, "SOURCE", 4.0 / 3.0))
+        assertEquals(1920 to 1080, OutputAspectGeometry.resolve(1920, 1080, "SOURCE", 16.0 / 9.0))
+        assertEquals(1920 to 816, OutputAspectGeometry.resolve(1920, 1080, "SOURCE", 2.35))
+        assertEquals(608 to 1080, OutputAspectGeometry.resolve(1920, 1080, "SOURCE", 9.0 / 16.0))
+    }
 }
