@@ -416,8 +416,8 @@ object VobConversionEngine {
                 }
             }
             val videoLine = probeText.lineSequence().firstOrNull { it.contains("Video:") }.orEmpty()
-            val sourceSizeMatch = Regex("""(\\d{3,5})x(\\d{3,5})""").find(videoLine)
-            val sourceSarMatch = Regex("""SAR\\s+(\\d+):(\\d+)""").find(videoLine)
+            val sourceSizeMatch = Regex("""(\d{3,5})x(\d{3,5})""").find(videoLine)
+            val sourceSarMatch = Regex("""SAR\s+(\d+):(\d+)""").find(videoLine)
             val sourceSar = if (sourceSarMatch != null) {
                 val numerator = sourceSarMatch.groupValues[1].toDoubleOrNull() ?: 1.0
                 val denominator = sourceSarMatch.groupValues[2].toDoubleOrNull() ?: 1.0
