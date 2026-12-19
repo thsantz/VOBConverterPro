@@ -62,6 +62,7 @@ class VideoConversionWorker(
                     outputHeight = inputData.getInt(KEY_HEIGHT, 0),
                     outputScale = inputData.getInt(KEY_SCALE, 1),
                     outputAspect = inputData.getString(KEY_OUTPUT_ASPECT) ?: "SOURCE",
+                    aspectFillMode = inputData.getString(KEY_ASPECT_FILL_MODE) ?: "CROP",
                     outputFormat = format,
                     videoCodec = inputData.getString(KEY_VIDEO_CODEC) ?: "H264",
                     audioCodec = inputData.getString(KEY_AUDIO_CODEC) ?: "AAC",
@@ -324,6 +325,7 @@ class VideoConversionWorker(
         const val KEY_HEIGHT = "output_height"
         const val KEY_SCALE = "output_scale"
         const val KEY_OUTPUT_ASPECT = "output_aspect"
+        const val KEY_ASPECT_FILL_MODE = "aspect_fill_mode"
         const val KEY_VIDEO_CODEC = "video_codec"
         const val KEY_AUDIO_CODEC = "audio_codec"
         const val KEY_LOSSLESS_OUTPUT = "lossless_output"
