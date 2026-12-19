@@ -371,6 +371,7 @@ object VobConversionEngine {
                     "O encoder de $normalizedVideoCodec não está disponível nesta compilação do FFmpeg. Escolha outro codec.", mediaInfo, diagnosticLog.toString())
             }
 
+            val videoLine = probeText.lineSequence().firstOrNull { it.contains("Video:") }.orEmpty()
             val ntscLike = videoLine.contains("720x480") &&
                 (videoLine.contains("29.97") || videoLine.contains("30000/1001"))
             if (mode == "IVTC" && !ntscLike) {
@@ -415,7 +416,6 @@ object VobConversionEngine {
                     return ConversionResult(false, null, message, mediaInfo, diagnosticLog.toString().takeLast(30000))
                 }
             }
-            val videoLine = probeText.lineSequence().firstOrNull { it.contains("Video:") }.orEmpty()
             val sourceSizeMatch = Regex("""(\d{3,5})x(\d{3,5})""").find(videoLine)
             val sourceSarMatch = Regex("""SAR\s+(\d+):(\d+)""").find(videoLine)
             val sourceSar = if (sourceSarMatch != null) {
