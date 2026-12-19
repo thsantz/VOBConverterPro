@@ -167,6 +167,8 @@ private fun VobConverterApp() {
     var pendingOutput by remember { mutableStateOf<File?>(null) }
     var audioTracks by remember { mutableStateOf<List<AudioTrack>>(emptyList()) }
     var selectedAudioIndex by remember { mutableStateOf<Int?>(null) }
+    var audioEnabled by remember { mutableStateOf(true) }
+    var useCustomOutputFolder by remember { mutableStateOf(true) }
     var inspectingAudio by remember { mutableStateOf(false) }
     var audioExpanded by remember { mutableStateOf(false) }
     var audioBitrate by remember { mutableStateOf(192) }
@@ -680,8 +682,17 @@ private fun VobConverterApp() {
                 }
                 Text("ETAPA 3 • ÁUDIO DA FONTE", style = MaterialTheme.typography.titleMedium)
                 Text("Selecione a faixa original e a qualidade do áudio que será mantido na conversão.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                Card {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("INCLUIR ÁUDIO NA SAÍDA", style = MaterialTheme.typography.titleSmall)
+                            Text(if (audioEnabled) "A faixa selecionada será mantida no vídeo." else "A exportação será feita sem faixa de áudio (-an).", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                        }
+                        Switch(checked = audioEnabled, onCheckedChange = { audioEnabled = it }, enabled = !converting)
+                    }
+                }
                 Text("🎵  FAIXA DE ÁUDIO", style = MaterialTheme.typography.titleMedium)
-                ExposedDropdownMenuBox(expanded = audioExpanded, onExpandedChange = { audioExpanded = it }) {
+                ExposedDropdownMenuBox(expanded = audioExpanded, onExpandedChange = { if (audioEnabled) audioExpanded = it }) {
                     OutlinedTextField(
                         value = when {
                             inspectingAudio -> "Analisando faixas..."
@@ -691,9 +702,9 @@ private fun VobConverterApp() {
                         onValueChange = {}, readOnly = true, label = { Text("Faixa de áudio da origem") },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(audioExpanded) },
                         modifier = Modifier.menuAnchor().fillMaxWidth(),
-                        enabled = !inspectingAudio
+                        enabled = audioEnabled && !inspectingAudio
                     )
-                    ExposedDropdownMenu(expanded = audioExpanded, onDismissRequest = { audioExpanded = false }) {
+                    ExposedDropdownMenu(expanded = audioExpanded && audioEnabled, onDismissRequest = { audioExpanded = false }) {
                         DropdownMenuItem(
                             text = { Text("Automático (primeira faixa)") },
                             onClick = { selectedAudioIndex = null; audioExpanded = false }
@@ -731,8 +742,15 @@ private fun VobConverterApp() {
                         Modifier.fillMaxWidth().padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("SALVAMENTO AUTOMÁTICO", style = MaterialTheme.typography.titleSmall)
+                                Text(if (useCustomOutputFolder && outputFolderUri != null) "Ativado para a pasta escolhida." else "Desativado; o arquivo ficará no histórico para salvar manualmente.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                            }
+                            Switch(checked = useCustomOutputFolder && outputFolderUri != null, onCheckedChange = { useCustomOutputFolder = it }, enabled = outputFolderUri != null && !converting)
+                        }
                         Text(
-                            if (outputFolderUri != null) "Pasta personalizada ativada" else "Nenhuma pasta personalizada selecionada",
+                            if (outputFolderUri != null) "Pasta personalizada salva no aparelho" else "Nenhuma pasta personalizada selecionada",
                             style = MaterialTheme.typography.bodyMedium
                         )
                         Text(
@@ -1620,7 +1638,8 @@ private fun VobConverterApp() {
                                 val settingsSummary = listOf(
                                     "FPS: ${fpsMode.name}",
                                     "Vídeo: $kbps kbps • $rateControl",
-                                    "Áudio: $audioBitrate kbps • faixa ${selectedAudioIndex ?: "automática"}",
+                                    "Áudio: ativado=$audioEnabled • $audioBitrate kbps • faixa ${selectedAudioIndex ?: "automática"}",
+                                    "Pasta automática: ativada=${useCustomOutputFolder && outputFolderUri != null}",
                                     "Cor: $colorMode",
                                     "Saída: $outputFormat • " + if (losslessOutput) "SEM PERDAS" else "$videoCodec + $audioCodec",
                                     "Dimensões-base: ${outputWidth.ifBlank { "originais" }}×${outputHeight.ifBlank { "originais" }} • escala ${outputScale}x • formato ${outputAspect}",
@@ -1631,7 +1650,8 @@ private fun VobConverterApp() {
                                     .putString(VideoConversionWorker.KEY_SOURCE_NAME, sourceName)
                                     .putString(VideoConversionWorker.KEY_FORMAT, outputFormat)
                                     .putString(VideoConversionWorker.KEY_SETTINGS, settingsSummary)
-                                    .putString(VideoConversionWorker.KEY_OUTPUT_FOLDER_URI, outputFolderUri)
+                                    .putString(VideoConversionWorker.KEY_OUTPUT_FOLDER_URI, if (useCustomOutputFolder) outputFolderUri else null)
+                                    .putBoolean(VideoConversionWorker.KEY_AUDIO_ENABLED, audioEnabled)
                                     .putInt(VideoConversionWorker.KEY_VIDEO_BITRATE, kbps)
                                     .putInt(VideoConversionWorker.KEY_AUDIO_BITRATE, audioBitrate)
                                     .putString(VideoConversionWorker.KEY_MODE, fpsMode.name)
@@ -1668,7 +1688,7 @@ private fun VobConverterApp() {
                                 diagnosticReport = ""
                                 lastOperationTechnicalLogs = ""
                                 autoSavedOutputUri = null
-                                status = if (outputFolderUri != null) "Trabalho salvo. O vídeo será exportado automaticamente para a pasta escolhida." else "Trabalho salvo. A conversão continuará em segundo plano mesmo se você fechar o aplicativo."
+                                status = if (useCustomOutputFolder && outputFolderUri != null) "Trabalho salvo. O vídeo será exportado automaticamente para a pasta escolhida." else "Trabalho salvo. A conversão continuará em segundo plano; salve o resultado pelo histórico."
                                 historyItems = ConversionHistoryStore.load(context)
                             }
                         }
@@ -1757,7 +1777,8 @@ private fun VobConverterApp() {
                                     "Bitrate de vídeo: ${if (bitrate == "custom") customBitrate else bitrate} kbps • Controle: $rateControl",
                                     "Bitrate de áudio: $audioBitrate kbps",
                                     "Exportação sem perdas: $losslessOutput • contêiner: $outputFormat",
-                                    "Faixa de áudio: ${selectedAudioIndex ?: "automática"}",
+                                    "Áudio incluído: $audioEnabled • faixa: ${selectedAudioIndex ?: "automática"}",
+                                    "Pasta automática: ${useCustomOutputFolder && outputFolderUri != null}",
                                     "Modelo IA: IMDN_RTC • Escala: $upscaleFactor • IA ativada: $aiUpscale",
                                     "Limpeza simples sem IA: $simpleCleanup • intensidade: ${SimpleVideoCleanup.label(simpleCleanupLevel)}",
                                     "Modelo IA carregado: $aiModelLoaded",
@@ -1797,7 +1818,7 @@ private fun VobConverterApp() {
                                     appendLine("App: 0.1.x • data: ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date())}")
                                     appendLine("Origem: ${sourceName.take(100)}")
                                     appendLine("Status: ${status.take(220)}")
-                                    appendLine("Config: IA=$aiUpscale/$upscaleFactor • FPS=$fpsMode • saída=$outputFormat/${if (losslessOutput) "SEM PERDAS" else videoCodec} • bitrate=${if (bitrate == "custom") customBitrate else bitrate} kbps • áudio=$audioBitrate kbps")
+                                    appendLine("Config: IA=$aiUpscale/$upscaleFactor • FPS=$fpsMode • saída=$outputFormat/${if (losslessOutput) "SEM PERDAS" else videoCodec} • bitrate=${if (bitrate == "custom") customBitrate else bitrate} kbps • áudio=$audioEnabled/$audioBitrate kbps • pasta automática=${useCustomOutputFolder && outputFolderUri != null}")
                                     appendLine("Aparelho: ${Build.MANUFACTURER} ${Build.MODEL} • Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
                                     appendLine()
                                     appendLine("=== RESUMO TÉCNICO ===")
