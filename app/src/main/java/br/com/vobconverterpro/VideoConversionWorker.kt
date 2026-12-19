@@ -51,6 +51,7 @@ class VideoConversionWorker(
                     videoBitrateKbps = videoBitrate,
                     mode = inputData.getString(KEY_MODE) ?: FpsMode.AUTO_DETECT.name,
                     audioStreamIndex = inputData.getInt(KEY_AUDIO_STREAM, -1).takeIf { it >= 0 },
+                    audioEnabled = inputData.getBoolean(KEY_AUDIO_ENABLED, true),
                     audioBitrateKbps = audioBitrate,
                     crop = inputData.getString(KEY_CROP),
                     rateControlMode = inputData.getString(KEY_RATE_CONTROL) ?: "CBR",
@@ -313,6 +314,7 @@ class VideoConversionWorker(
         const val KEY_AUDIO_BITRATE = "audio_bitrate"
         const val KEY_MODE = "fps_mode"
         const val KEY_AUDIO_STREAM = "audio_stream"
+        const val KEY_AUDIO_ENABLED = "audio_enabled"
         const val KEY_CROP = "crop"
         const val KEY_RATE_CONTROL = "rate_control"
         const val KEY_COLOR_MODE = "color_mode"
