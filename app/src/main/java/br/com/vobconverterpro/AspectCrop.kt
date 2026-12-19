@@ -60,8 +60,17 @@ internal object AspectCrop {
 
 /** Resolves the output canvas dimensions from a resolution tier and an independent display ratio. */
 internal object OutputAspectGeometry {
-    fun resolve(width: Int, height: Int, aspect: String): Pair<Int, Int> {
-        if (width <= 0 || height <= 0 || aspect == "SOURCE") return width to height
+    fun resolve(width: Int, height: Int, aspect: String, sourceDisplayRatio: Double? = null): Pair<Int, Int> {
+        if (width <= 0 || height <= 0) return width to height
+        if (aspect == "SOURCE") {
+            val ratio = sourceDisplayRatio?.takeIf { it.isFinite() && it > 0.0 } ?: return width to height
+            val canvasRatio = width.toDouble() / height.toDouble()
+            return if (canvasRatio > ratio) {
+                (height * ratio).toInt().let { it / 2 * 2 }.coerceAtLeast(2) to (height / 2 * 2)
+            } else {
+                (width / 2 * 2) to (width / ratio).toInt().let { it / 2 * 2 }.coerceAtLeast(2)
+            }
+        }
         val ratio = when (aspect) {
             "16:9" -> 16.0 / 9.0
             "4:3" -> 4.0 / 3.0
