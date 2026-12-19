@@ -569,6 +569,15 @@ object VobConversionEngine {
                     mediaInfo += " • Proporção preservada; preenchimento com barras quando necessário"
                 }
             }
+            // Normalize anamorphic DVD sample aspect ratio before resizing the final canvas.
+            // The target canvas uses display aspect ratio; leaving SAR untouched here can
+            // create unwanted padding or distort the intended framing on 720x480 sources.
+            if (sourceSar.isFinite() && sourceSar > 0.0 && kotlin.math.abs(sourceSar - 1.0) > 0.001) {
+                val sarText = String.format(java.util.Locale.US, "%.8f", sourceSar)
+                filters.add("scale=trunc(iw*$sarText/2)*2:ih:flags=lanczos")
+                filters.add("setsar=1")
+                mediaInfo += " • SAR de DVD normalizado ($sarText:1)"
+            }
             if (finalOutputWidth == 0 && finalOutputHeight == 0 && outputScale > 1) {
                 require(outputScale in 2..4) { "A escala convencional deve ser 2x, 3x ou 4x." }
                 filters.add("scale=iw*$outputScale:ih*$outputScale:flags=lanczos")
