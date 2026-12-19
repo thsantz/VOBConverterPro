@@ -1116,7 +1116,7 @@ private fun VobConverterApp() {
                                                                                             previewStartSeconds = startSecond,
                                                                                             audioStreamIndex = selectedAudioIndex,
                                                                                             cropEnabled = false,
-                                                                                             crop = if (crop16x9Enabled) detectedLetterboxCrop else null,
+                                                                                             crop = null,
                                                                                             aspectMode = aspectMode,
                                                                                             colorMode = colorMode,
                                                                                             fpsMode = fpsMode.name,
