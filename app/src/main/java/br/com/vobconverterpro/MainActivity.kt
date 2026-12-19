@@ -194,7 +194,7 @@ private fun VobConverterApp() {
     var customOutputAspect by remember { mutableStateOf("1.85:1") }
     var customAspectEditing by remember { mutableStateOf(false) }
     var outputGeometryEnabled by remember { mutableStateOf(true) }
-    var aspectFillMode by remember { mutableStateOf("FIT") }
+    var aspectFillMode by remember { mutableStateOf("CROP") }
     var sequenceNotice by remember { mutableStateOf("") }
     var sequenceWarning by remember { mutableStateOf<String?>(null) }
     var showAiTools by remember { mutableStateOf(false) }
@@ -1233,10 +1233,10 @@ private fun VobConverterApp() {
                                     withContext(Dispatchers.IO) {
                                                                         VobConversionEngine.convert(
                                                                             context, inputUris, kbps, fpsMode.name, selectedAudioIndex,
-                                                                            audioBitrate, null,
+                                                                            audioEnabled, audioBitrate, null,
                                                                             rateControl, colorMode, aspectMode, null,
                                                                             if (outputGeometryEnabled) outputWidth.toIntOrNull() ?: 0 else 0, if (outputGeometryEnabled) outputHeight.toIntOrNull() ?: 0 else 0, if (outputGeometryEnabled) outputScale else 1, if (outputGeometryEnabled) outputAspect else "SOURCE",
-                                                                            aspectFillMode = "FIT",
+                                                                            aspectFillMode = "CROP",
                                                                             outputFormat = outputFormat,
                                                                             videoCodec = videoCodec,
                                                                             audioCodec = audioCodec,
@@ -1665,6 +1665,7 @@ private fun VobConverterApp() {
                                     .putInt(VideoConversionWorker.KEY_HEIGHT, if (outputGeometryEnabled) outputHeight.toIntOrNull() ?: 0 else 0)
                                     .putInt(VideoConversionWorker.KEY_SCALE, if (outputGeometryEnabled) outputScale else 1)
                                     .putString(VideoConversionWorker.KEY_OUTPUT_ASPECT, if (outputGeometryEnabled) outputAspect else "SOURCE")
+                                    .putString(VideoConversionWorker.KEY_ASPECT_FILL_MODE, "CROP")
                                     .putString(VideoConversionWorker.KEY_VIDEO_CODEC, videoCodec)
                                     .putString(VideoConversionWorker.KEY_AUDIO_CODEC, audioCodec)
                                     .putBoolean(VideoConversionWorker.KEY_LOSSLESS_OUTPUT, losslessOutput)
