@@ -171,31 +171,11 @@ private fun VobConverterApp() {
     var audioExpanded by remember { mutableStateOf(false) }
     var audioBitrate by remember { mutableStateOf(192) }
     var audioBitrateExpanded by remember { mutableStateOf(false) }
-    var crop16x9Enabled by remember { mutableStateOf(false) }
-    var manualCropEnabled by remember { mutableStateOf(false) }
-    var detectedLetterboxCrop by remember { mutableStateOf<String?>(null) }
     var outputScale by remember { mutableIntStateOf(1) }
     var outputScaleExpanded by remember { mutableStateOf(false) }
     var outputAspectExpanded by remember { mutableStateOf(false) }
     var aspectFillModeExpanded by remember { mutableStateOf(false) }
-    var manualCropTop by remember { mutableFloatStateOf(0f) }
-    var manualCropBottom by remember { mutableFloatStateOf(0f) }
-    var manualCropLeft by remember { mutableFloatStateOf(0f) }
-    var manualCropRight by remember { mutableFloatStateOf(0f) }
-    var showManualCropDialog by remember { mutableStateOf(false) }
-    var manualCropBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    var manualCropFrameFile by remember { mutableStateOf<File?>(null) }
-    var loadingManualCropFrame by remember { mutableStateOf(false) }
-    var manualCropFrameSeconds by remember { mutableStateOf("10") }
     var videoInspection by remember { mutableStateOf("") }
-    val detectedLetterboxAspect = remember(detectedLetterboxCrop, videoInspection) {
-        val sarMatch = Regex("""SAR:\s*(\d+):(\d+)""").find(videoInspection)
-        val sar = if (sarMatch != null) sarMatch.groupValues[1].toDouble() / sarMatch.groupValues[2].toDouble() else 1.0
-        LetterboxCropDetector.aspectLabel(detectedLetterboxCrop, sar)
-    }
-    val manualCropSpec = if (manualCropEnabled && manualCropTop + manualCropBottom + manualCropLeft + manualCropRight > 0.01f)
-        "P:${manualCropTop.toInt()}:${manualCropBottom.toInt()}:${manualCropLeft.toInt()}:${manualCropRight.toInt()}"
-    else null
     var aspectMode by remember { mutableStateOf("AUTO") }
     var outputFormat by remember { mutableStateOf("MP4") }
     var outputFormatExpanded by remember { mutableStateOf(false) }
@@ -320,8 +300,6 @@ private fun VobConverterApp() {
                 val tracks = inspection?.audioTracks.orEmpty()
                 audioTracks = tracks
                 videoInspection = inspection?.videoInfo.orEmpty()
-                detectedLetterboxCrop = inspection?.crop
-                crop16x9Enabled = false
                 selectedAudioIndex = tracks.firstOrNull()?.streamIndex
                 inspectingAudio = false
                 val audioStatus = when {
@@ -1645,8 +1623,6 @@ private fun VobConverterApp() {
                                     "Vídeo: $kbps kbps • $rateControl",
                                     "Áudio: $audioBitrate kbps • faixa ${selectedAudioIndex ?: "automática"}",
                                     "Cor: $colorMode",
-                                    "Corte de letterbox detectado aplicado: $crop16x9Enabled",
-                                    "Corte manual (topo:base:esquerda:direita): ${manualCropSpec ?: "desativado"}",
                                     "Saída: $outputFormat • " + if (losslessOutput) "SEM PERDAS" else "$videoCodec + $audioCodec",
                                     "Dimensões-base: ${outputWidth.ifBlank { "originais" }}×${outputHeight.ifBlank { "originais" }} • escala ${outputScale}x • formato ${outputAspect}",
                                     "Limpeza simples: $simpleCleanup • ${SimpleVideoCleanup.label(simpleCleanupLevel)}"
@@ -1788,7 +1764,6 @@ private fun VobConverterApp() {
                                     "Modelo IA carregado: $aiModelLoaded",
                                     "FPS / entrelaçamento: ${fpsMode.name}",
                                     "Matriz de cor: $colorMode",
-                                    "Corte 16:9 para letterbox: $crop16x9Enabled",
                                     "Resolução solicitada: ${outputWidth.ifBlank { "original" }}×${outputHeight.ifBlank { "original" }} • escala ${outputScale}x",
                                     "Prévia iniciada em: ${previewStartInput.ifBlank { "0" }} s",
                                     "Progresso registrado: $processedMs / $totalMs",
@@ -1862,143 +1837,6 @@ private fun VobConverterApp() {
                     }
                 }
             }
-        }
-        if (showManualCropDialog && manualCropBitmap != null) {
-            AlertDialog(
-                onDismissRequest = {
-                    showManualCropDialog = false
-                    manualCropBitmap = null
-                    manualCropFrameFile?.delete()
-                    manualCropFrameFile = null
-                },
-                title = { Text(if (detectedLetterboxCrop != null) "Editar recorte detectado" else "Ajuste manual do letterbox") },
-                text = {
-                    Column(Modifier.fillMaxWidth().heightIn(max = 620.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(if (detectedLetterboxCrop != null) "O recorte detectado foi carregado como ponto de partida. Ajuste as quatro bordas no quadro de referência; ao aplicar, o ajuste manual substituirá o automático." else "Escolha um frame de referência e ajuste as quatro bordas com precisão.")
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
-                                value = manualCropFrameSeconds,
-                                onValueChange = { value -> manualCropFrameSeconds = value.filter { it.isDigit() }.take(6) },
-                                label = { Text("Segundo do vídeo") },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Button(
-                                onClick = {
-                                    if (!loadingManualCropFrame) {
-                                        loadingManualCropFrame = true
-                                        scope.launch {
-                                            val result = withContext(Dispatchers.IO) {
-                                                runCatching {
-                                                    val seconds = (manualCropFrameSeconds.toIntOrNull() ?: 0).coerceAtLeast(0)
-                                                    val frame = VobConversionEngine.createPreviewFrame(context, sources, seconds)
-                                                    val bitmap = decodeComparisonBitmap(frame)
-                                                        ?: error("Não foi possível abrir o quadro nesse instante.")
-                                                    frame to bitmap
-                                                }
-                                            }
-                                            loadingManualCropFrame = false
-                                            result.onSuccess { (frame, bitmap) ->
-                                                manualCropFrameFile?.delete()
-                                                manualCropFrameFile = frame
-                                                manualCropBitmap = bitmap
-                                            }.onFailure { error ->
-                                                status = "Não foi possível carregar esse frame: " + (error.localizedMessage ?: "verifique o tempo informado")
-                                            }
-                                        }
-                                    }
-                                },
-                                enabled = !loadingManualCropFrame && sources.isNotEmpty()
-                            ) {
-                                if (loadingManualCropFrame) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                                else Text("IR")
-                            }
-                        }
-                        Text("Informe, por exemplo, 30 para visualizar o frame aos 30 segundos. Se estiver escuro, tente outro instante.")
-                        val bitmap = manualCropBitmap!!
-                        val ratio = (bitmap.width.toFloat() / bitmap.height.toFloat()).coerceIn(0.6f, 2.2f)
-                        Box(Modifier.fillMaxWidth().aspectRatio(ratio)) {
-                            Image(bitmap.asImageBitmap(), contentDescription = "Quadro original para corte manual", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-                            Canvas(
-                                Modifier.fillMaxSize().pointerInput(bitmap.width, bitmap.height) {
-                                    var activeEdge = "top"
-                                    detectDragGestures(
-                                        onDragStart = { touch ->
-                                            val left = size.width * manualCropLeft / 100f
-                                            val right = size.width * (1f - manualCropRight / 100f)
-                                            val top = size.height * manualCropTop / 100f
-                                            val bottom = size.height * (1f - manualCropBottom / 100f)
-                                            val distances = mapOf(
-                                                "top" to kotlin.math.abs(touch.y - top),
-                                                "bottom" to kotlin.math.abs(touch.y - bottom),
-                                                "left" to kotlin.math.abs(touch.x - left),
-                                                "right" to kotlin.math.abs(touch.x - right)
-                                            )
-                                            activeEdge = distances.minByOrNull { it.value }?.key ?: "top"
-                                        }
-                                    ) { change, dragAmount ->
-                                        change.consume()
-                                        val dx = dragAmount.x / size.width.coerceAtLeast(1) * 100f
-                                        val dy = dragAmount.y / size.height.coerceAtLeast(1) * 100f
-                                        when (activeEdge) {
-                                            "top" -> manualCropTop = (manualCropTop + dy).coerceIn(0f, (35f - manualCropBottom).coerceAtLeast(0f))
-                                            "bottom" -> manualCropBottom = (manualCropBottom - dy).coerceIn(0f, (35f - manualCropTop).coerceAtLeast(0f))
-                                            "left" -> manualCropLeft = (manualCropLeft + dx).coerceIn(0f, (25f - manualCropRight).coerceAtLeast(0f))
-                                            "right" -> manualCropRight = (manualCropRight - dx).coerceIn(0f, (25f - manualCropLeft).coerceAtLeast(0f))
-                                        }
-                                    }
-                                }
-                            ) {
-                                val l = size.width * manualCropLeft / 100f
-                                val r = size.width * (1f - manualCropRight / 100f)
-                                val t = size.height * manualCropTop / 100f
-                                val b = size.height * (1f - manualCropBottom / 100f)
-                                val shade = Color.Black.copy(alpha = 0.62f)
-                                drawRect(shade, Offset.Zero, androidx.compose.ui.geometry.Size(size.width, t))
-                                drawRect(shade, Offset(l, t), androidx.compose.ui.geometry.Size(l, b - t))
-                                drawRect(shade, Offset(r, t), androidx.compose.ui.geometry.Size(size.width - r, b - t))
-                                drawRect(shade, Offset(0f, b), androidx.compose.ui.geometry.Size(size.width, size.height - b))
-                                drawRect(Color(0xFF4CAF50), Offset(l, t), androidx.compose.ui.geometry.Size(r - l, b - t), style = Stroke(2.dp.toPx()))
-                                val handle = 10.dp.toPx()
-                                drawCircle(Color(0xFF4CAF50), handle / 2f, Offset(l, (t + b) / 2f))
-                                drawCircle(Color(0xFF4CAF50), handle / 2f, Offset(r, (t + b) / 2f))
-                                drawCircle(Color(0xFF4CAF50), handle / 2f, Offset((l + r) / 2f, t))
-                                drawCircle(Color(0xFF4CAF50), handle / 2f, Offset((l + r) / 2f, b))
-                            }
-                        }
-                        Text("Superior • ${manualCropTop.toInt()}%")
-                        Slider(manualCropTop, { manualCropTop = it }, valueRange = 0f..35f)
-                        Text("Inferior • ${manualCropBottom.toInt()}%")
-                        Slider(manualCropBottom, { manualCropBottom = it }, valueRange = 0f..35f)
-                        Text("Esquerda • ${manualCropLeft.toInt()}%")
-                        Slider(manualCropLeft, { manualCropLeft = it }, valueRange = 0f..25f)
-                        Text("Direita • ${manualCropRight.toInt()}%")
-                        Slider(manualCropRight, { manualCropRight = it }, valueRange = 0f..25f)
-                        Text("Arraste as bordas verdes diretamente no quadro ou use os controles abaixo. O corte será aplicado antes do redimensionamento, sem esticar a imagem.", style = MaterialTheme.typography.bodySmall)
-                    }
-                },
-                confirmButton = {
-                    TextButton(onClick = {
-                        showManualCropDialog = false
-                        manualCropBitmap = null
-                        manualCropFrameFile?.delete()
-                        manualCropFrameFile = null
-                        crop16x9Enabled = false
-                        aspectMode = "AUTO"
-                        status = "Corte manual definido. Gere uma prévia para conferir antes da conversão."
-                    }) { Text("APLICAR CORTE") }
-                },
-                dismissButton = {
-                    TextButton(onClick = {
-                        manualCropTop = 0f; manualCropBottom = 0f
-                        manualCropLeft = 0f; manualCropRight = 0f
-                        showManualCropDialog = false
-                        manualCropBitmap = null
-                        manualCropFrameFile?.delete()
-                        manualCropFrameFile = null
-                    }) { Text("CANCELAR / LIMPAR") }
-                }
-            )
         }
         if (showVideoPreview && previewVideoFile != null) {
             AlertDialog(
