@@ -179,6 +179,7 @@ private fun VobConverterApp() {
     var aspectFillModeExpanded by remember { mutableStateOf(false) }
     var videoInspection by remember { mutableStateOf("") }
     var aspectMode by remember { mutableStateOf("AUTO") }
+    var letterbox16x9Enabled by remember { mutableStateOf(false) }
     var outputFormat by remember { mutableStateOf("MP4") }
     var outputFormatExpanded by remember { mutableStateOf(false) }
     var videoCodec by remember { mutableStateOf("H264") }
@@ -191,6 +192,8 @@ private fun VobConverterApp() {
     var outputWidth by remember { mutableStateOf("") }
     var outputHeight by remember { mutableStateOf("") }
     var outputAspect by remember { mutableStateOf("SOURCE") }
+    val effectiveAspectMode = if (letterbox16x9Enabled) "CROP_16_9" else aspectMode
+    val effectiveOutputAspect = if (letterbox16x9Enabled) "16:9" else if (outputGeometryEnabled) outputAspect else "SOURCE"
     var customOutputAspect by remember { mutableStateOf("1.85:1") }
     var customAspectEditing by remember { mutableStateOf(false) }
     var outputGeometryEnabled by remember { mutableStateOf(true) }
@@ -1112,12 +1115,12 @@ private fun VobConverterApp() {
                                                                                             audioStreamIndex = selectedAudioIndex,
                                                                                             cropEnabled = false,
                                                                                              crop = null,
-                                                                                            aspectMode = aspectMode,
+                                                                                            aspectMode = effectiveAspectMode,
                                                                                             colorMode = colorMode,
                                                                                             fpsMode = fpsMode.name,
                                                                                             outputWidth = outputWidth.toIntOrNull() ?: 0,
                                                                                             outputHeight = outputHeight.toIntOrNull() ?: 0,
-                                                                                            outputAspect = outputAspect,
+                                                                                            outputAspect = effectiveOutputAspect,
                                                                                             outputFormat = outputFormat,
                                                                                             videoCodec = videoCodec,
                                                                                             audioCodec = audioCodec,
@@ -1234,8 +1237,8 @@ private fun VobConverterApp() {
                                                                         VobConversionEngine.convert(
                                                                             context, inputUris, kbps, fpsMode.name, selectedAudioIndex,
                                                                             audioEnabled, audioBitrate, null,
-                                                                            rateControl, colorMode, aspectMode, null,
-                                                                            if (outputGeometryEnabled) outputWidth.toIntOrNull() ?: 0 else 0, if (outputGeometryEnabled) outputHeight.toIntOrNull() ?: 0 else 0, if (outputGeometryEnabled) outputScale else 1, if (outputGeometryEnabled) outputAspect else "SOURCE",
+                                                                            rateControl, colorMode, effectiveAspectMode, null,
+                                                                            if (outputGeometryEnabled) outputWidth.toIntOrNull() ?: 0 else 0, if (outputGeometryEnabled) outputHeight.toIntOrNull() ?: 0 else 0, if (outputGeometryEnabled) outputScale else 1, effectiveOutputAspect,
                                                                             aspectFillMode = "CROP",
                                                                             outputFormat = outputFormat,
                                                                             videoCodec = videoCodec,
@@ -1301,6 +1304,13 @@ private fun VobConverterApp() {
                                 Text("Desligado: mantém as dimensões e o enquadramento originais da fonte.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                             }
                             Switch(checked = outputGeometryEnabled, onCheckedChange = { outputGeometryEnabled = it }, enabled = !converting && !previewingVideo)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Recortar letterbox 4:3 para 16:9")
+                                Text("Remove as faixas pretas superior e inferior de filmes letterbox. O recorte é aplicado antes da resolução final; use apenas em fontes 4:3 com barras.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                            }
+                            Switch(checked = letterbox16x9Enabled, onCheckedChange = { letterbox16x9Enabled = it }, enabled = !converting && !previewingVideo)
                         }
                     Text("🎬  FORMATO E RESOLUÇÃO DE SAÍDA", style = MaterialTheme.typography.titleMedium)
                     ExposedDropdownMenuBox(expanded = outputFormatExpanded, onExpandedChange = { outputFormatExpanded = it }) {
@@ -1642,7 +1652,8 @@ private fun VobConverterApp() {
                                     "Pasta automática: ativada=${useCustomOutputFolder && outputFolderUri != null}",
                                     "Cor: $colorMode",
                                     "Saída: $outputFormat • " + if (losslessOutput) "SEM PERDAS" else "$videoCodec + $audioCodec",
-                                    "Dimensões-base: ${outputWidth.ifBlank { "originais" }}×${outputHeight.ifBlank { "originais" }} • escala ${outputScale}x • formato ${outputAspect}",
+                                    "Dimensões-base: ${outputWidth.ifBlank { "originais" }}×${outputHeight.ifBlank { "originais" }} • escala ${outputScale}x • formato ${effectiveOutputAspect}",
+                                    "Recorte letterbox 4:3 → 16:9: $letterbox16x9Enabled",
                                     "Limpeza simples: $simpleCleanup • ${SimpleVideoCleanup.label(simpleCleanupLevel)}"
                                 ).joinToString("\n")
                                 val requestData = Data.Builder()
@@ -1659,12 +1670,12 @@ private fun VobConverterApp() {
                                     .putString(VideoConversionWorker.KEY_CROP, null)
                                     .putString(VideoConversionWorker.KEY_RATE_CONTROL, rateControl)
                                     .putString(VideoConversionWorker.KEY_COLOR_MODE, colorMode)
-                                    .putString(VideoConversionWorker.KEY_ASPECT_MODE, aspectMode)
+                                    .putString(VideoConversionWorker.KEY_ASPECT_MODE, effectiveAspectMode)
                                     .putString(VideoConversionWorker.KEY_MANUAL_CROP, null)
                                     .putInt(VideoConversionWorker.KEY_WIDTH, if (outputGeometryEnabled) outputWidth.toIntOrNull() ?: 0 else 0)
                                     .putInt(VideoConversionWorker.KEY_HEIGHT, if (outputGeometryEnabled) outputHeight.toIntOrNull() ?: 0 else 0)
                                     .putInt(VideoConversionWorker.KEY_SCALE, if (outputGeometryEnabled) outputScale else 1)
-                                    .putString(VideoConversionWorker.KEY_OUTPUT_ASPECT, if (outputGeometryEnabled) outputAspect else "SOURCE")
+                                    .putString(VideoConversionWorker.KEY_OUTPUT_ASPECT, effectiveOutputAspect)
                                     .putString(VideoConversionWorker.KEY_ASPECT_FILL_MODE, "CROP")
                                     .putString(VideoConversionWorker.KEY_VIDEO_CODEC, videoCodec)
                                     .putString(VideoConversionWorker.KEY_AUDIO_CODEC, audioCodec)
