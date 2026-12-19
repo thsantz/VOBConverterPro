@@ -2,6 +2,7 @@ package br.com.vobconverterpro
 
 import kotlin.math.abs
 import kotlin.math.floor
+import kotlin.math.roundToInt
 
 /** Parses a display ratio such as 2.35:1. */
 private fun parseAspectRatio(value: String): Double? {
@@ -66,9 +67,9 @@ internal object OutputAspectGeometry {
             val ratio = sourceDisplayRatio?.takeIf { it.isFinite() && it > 0.0 } ?: return width to height
             val canvasRatio = width.toDouble() / height.toDouble()
             return if (canvasRatio > ratio) {
-                (height * ratio).toInt().let { it / 2 * 2 }.coerceAtLeast(2) to (height / 2 * 2)
+                (height * ratio).roundToInt().let { it / 2 * 2 }.coerceAtLeast(2) to (height / 2 * 2)
             } else {
-                (width / 2 * 2) to (width / ratio).toInt().let { it / 2 * 2 }.coerceAtLeast(2)
+                (width / 2 * 2) to (width / ratio).roundToInt().let { it / 2 * 2 }.coerceAtLeast(2)
             }
         }
         val ratio = when (aspect) {
