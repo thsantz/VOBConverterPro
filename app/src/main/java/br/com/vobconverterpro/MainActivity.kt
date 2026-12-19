@@ -172,7 +172,7 @@ private fun VobConverterApp() {
     var audioBitrate by remember { mutableStateOf(192) }
     var audioBitrateExpanded by remember { mutableStateOf(false) }
     var crop16x9Enabled by remember { mutableStateOf(false) }
-    var manualCropEnabled by remember { mutableStateOf(true) }
+    var manualCropEnabled by remember { mutableStateOf(false) }
     var detectedLetterboxCrop by remember { mutableStateOf<String?>(null) }
     var outputScale by remember { mutableIntStateOf(1) }
     var outputScaleExpanded by remember { mutableStateOf(false) }
@@ -212,7 +212,7 @@ private fun VobConverterApp() {
     var customOutputAspect by remember { mutableStateOf("1.85:1") }
     var customAspectEditing by remember { mutableStateOf(false) }
     var outputGeometryEnabled by remember { mutableStateOf(true) }
-    var aspectFillMode by remember { mutableStateOf("CROP") }
+    var aspectFillMode by remember { mutableStateOf("FIT") }
     var sequenceNotice by remember { mutableStateOf("") }
     var sequenceWarning by remember { mutableStateOf<String?>(null) }
     var showAiTools by remember { mutableStateOf(false) }
@@ -644,13 +644,14 @@ private fun VobConverterApp() {
                         Column(modifier = Modifier.width(columnWidth), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Card {
                     Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("📂  ARQUIVO DE ORIGEM", style = MaterialTheme.typography.labelLarge)
+                        Text("ETAPA 1 • ARQUIVO DE ORIGEM", style = MaterialTheme.typography.titleMedium)
                         Text(sourceName, style = MaterialTheme.typography.bodyLarge)
                         Button(onClick = { picker.launch(arrayOf("video/*", "application/octet-stream", "*/*")) }, modifier = Modifier.fillMaxWidth()) {
                             Text("Selecionar vídeo • VOB, MP4, MKV ou MOV")
                         }
                     }
                 }
+                Text("ETAPA 2 • PROCESSAMENTO DO VÍDEO", style = MaterialTheme.typography.titleMedium)
                 Card {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -699,6 +700,8 @@ private fun VobConverterApp() {
                         }
                     }
                 }
+                Text("ETAPA 3 • ÁUDIO DA FONTE", style = MaterialTheme.typography.titleMedium)
+                Text("Selecione a faixa original e a qualidade do áudio que será mantido na conversão.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                 Text("🎵  FAIXA DE ÁUDIO", style = MaterialTheme.typography.titleMedium)
                 ExposedDropdownMenuBox(expanded = audioExpanded, onExpandedChange = { audioExpanded = it }) {
                     OutlinedTextField(
@@ -743,123 +746,8 @@ private fun VobConverterApp() {
                         }
                     }
                 }
-                Text("🖼️  DETECTOR DE LETTERBOX", style = MaterialTheme.typography.titleMedium)
-                Card {
-                    Row(
-                        Modifier.fillMaxWidth().padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Aplicar corte de letterbox detectado")
-                            Text(
-                                detectedLetterboxCrop?.let { "Corte estável: $it (largura:altura:x:y). Proporção estimada da imagem: ${detectedLetterboxAspect ?: "não determinada"}. A análise usa 9 trechos e até 180 quadros por trecho." }
-                                    ?: "Nenhum corte estável foi confirmado. O detector não encontrou barras consistentes; confira o ajuste manual se a imagem tiver bordas irregulares.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.secondary
-                            )
-                        }
-                        Switch(
-                            checked = crop16x9Enabled,
-                            onCheckedChange = { enabled ->
-                                crop16x9Enabled = enabled
-                                aspectMode = "AUTO"
-                                if (enabled && detectedLetterboxAspect in listOf("16:9", "4:3")) outputAspect = detectedLetterboxAspect!!
-                            },
-                            enabled = detectedLetterboxCrop != null && sources.isNotEmpty() && !converting && !previewingVideo
-                        )
-                    }
-                    if (detectedLetterboxCrop != null) {
-                        Text(
-                            "Proporção correta da área recortada: ${detectedLetterboxAspect ?: "não determinada"}. O corte preserva essa proporção; não força 16:9 quando o conteúdo for 4:3 ou cinema.",
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        if (detectedLetterboxAspect != null) {
-                            OutlinedButton(
-                                onClick = {
-                                    outputAspect = detectedLetterboxAspect
-                                    crop16x9Enabled = true
-                                    aspectMode = "AUTO"
-                                },
-                                enabled = !converting && !previewingVideo
-                            ) {
-                                Text("Usar proporção detectada: ${detectedLetterboxAspect}")
-                            }
-                        }
-                    }
-                }
-                Card {
-                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("✂️  AJUSTE MANUAL COM FRAME DE REFERÊNCIA", style = MaterialTheme.typography.titleMedium)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text("Ativar recorte manual")
-                                Text("Desligado: o corte manual não será aplicado na prévia nem na exportação.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                            }
-                            Switch(checked = manualCropEnabled, onCheckedChange = { manualCropEnabled = it }, enabled = !converting && !previewingVideo)
-                        }
-                        Text(
-                            if (manualCropSpec == null) "Nenhum corte manual definido."
-                            else "Topo ${manualCropTop.toInt()}% • base ${manualCropBottom.toInt()}% • esquerda ${manualCropLeft.toInt()}% • direita ${manualCropRight.toInt()}%",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.secondary
-                        )
-                        OutlinedButton(
-                            onClick = {
-                                if (sources.isNotEmpty() && !loadingManualCropFrame) {
-                                    if (detectedLetterboxCrop != null) {
-                                        val crop = detectedLetterboxCrop!!.split(":").mapNotNull { it.toFloatOrNull() }
-                                        val dimensions = Regex("""(\d{3,5})\s*[x×]\s*(\d{3,5})""").find(videoInspection)
-                                        val sourceWidth = dimensions?.groupValues?.getOrNull(1)?.toFloatOrNull()
-                                        val sourceHeight = dimensions?.groupValues?.getOrNull(2)?.toFloatOrNull()
-                                        if (crop.size == 4 && sourceWidth != null && sourceHeight != null && sourceWidth > 0f && sourceHeight > 0f) {
-                                            val (cw, ch, cx, cy) = crop
-                                            manualCropLeft = (cx / sourceWidth * 100f).coerceIn(0f, 25f)
-                                            manualCropTop = (cy / sourceHeight * 100f).coerceIn(0f, 35f)
-                                            manualCropRight = ((sourceWidth - cx - cw) / sourceWidth * 100f).coerceIn(0f, 25f)
-                                            manualCropBottom = ((sourceHeight - cy - ch) / sourceHeight * 100f).coerceIn(0f, 35f)
-                                        }
-                                    }
-                                    loadingManualCropFrame = true
-                                    scope.launch {
-                                        val result = withContext(Dispatchers.IO) {
-                                            runCatching {
-                                                val frame = VobConversionEngine.createPreviewFrame(
-                                                    context, sources, (manualCropFrameSeconds.toIntOrNull() ?: 0).coerceAtLeast(0)
-                                                )
-                                                val bitmap = decodeComparisonBitmap(frame)
-                                                    ?: error("Não foi possível abrir o quadro para selecionar o corte.")
-                                                frame to bitmap
-                                            }
-                                        }
-                                        loadingManualCropFrame = false
-                                        result.onSuccess { (frame, bitmap) ->
-                                            manualCropFrameFile?.delete()
-                                            manualCropFrameFile = frame
-                                            manualCropBitmap = bitmap
-                                            showManualCropDialog = true
-                                        }.onFailure { error ->
-                                            status = "Falha ao abrir o corte manual: ${error.localizedMessage ?: "erro desconhecido"}"
-                                        }
-                                    }
-                                }
-                            },
-                            enabled = manualCropEnabled && sources.isNotEmpty() && !converting && !previewingVideo && !loadingManualCropFrame,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            if (loadingManualCropFrame) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                            else Text(if (detectedLetterboxCrop != null) "EDITAR RECORTE DETECTADO" else "AJUSTAR CORTE MANUAL")
-                        }
-                        if (manualCropEnabled && manualCropSpec != null) {
-                            TextButton(onClick = {
-                                manualCropTop = 0f; manualCropBottom = 0f
-                                manualCropLeft = 0f; manualCropRight = 0f
-                            }) { Text("REMOVER CORTE MANUAL") }
-                        }
-                    }
-                }
+                Text("🎵  ÁUDIO DA FONTE", style = MaterialTheme.typography.titleMedium)
+                Text("ETAPA 4 • DESTINO DO ARQUIVO", style = MaterialTheme.typography.titleMedium)
                 Text("📁  PASTA DE DESTINO AUTOMÁTICA", style = MaterialTheme.typography.titleMedium)
                 Card {
                     Column(
@@ -1227,7 +1115,7 @@ private fun VobConverterApp() {
                                                                                             previewDurationSeconds = 15,
                                                                                             previewStartSeconds = startSecond,
                                                                                             audioStreamIndex = selectedAudioIndex,
-                                                                                            cropEnabled = crop16x9Enabled || (outputGeometryEnabled && outputAspect != "SOURCE"),
+                                                                                            cropEnabled = false,
                                                                                              crop = if (crop16x9Enabled) detectedLetterboxCrop else null,
                                                                                             aspectMode = aspectMode,
                                                                                             colorMode = colorMode,
@@ -1350,17 +1238,17 @@ private fun VobConverterApp() {
                                     withContext(Dispatchers.IO) {
                                                                         VobConversionEngine.convert(
                                                                             context, inputUris, kbps, fpsMode.name, selectedAudioIndex,
-                                                                            audioBitrate, if (crop16x9Enabled) detectedLetterboxCrop else null,
-                                                                            rateControl, colorMode, aspectMode, manualCropSpec,
+                                                                            audioBitrate, null,
+                                                                            rateControl, colorMode, aspectMode, null,
                                                                             if (outputGeometryEnabled) outputWidth.toIntOrNull() ?: 0 else 0, if (outputGeometryEnabled) outputHeight.toIntOrNull() ?: 0 else 0, if (outputGeometryEnabled) outputScale else 1, if (outputGeometryEnabled) outputAspect else "SOURCE",
-                                                                            aspectFillMode = aspectFillMode,
+                                                                            aspectFillMode = "FIT",
                                                                             outputFormat = outputFormat,
                                                                             videoCodec = videoCodec,
                                                                             audioCodec = audioCodec,
                                                                             losslessOutput = losslessOutput,
                                                                              simpleCleanup = simpleCleanup,
                                                                              simpleCleanupLevel = simpleCleanupLevel,
-                                                                            cropEnabled = crop16x9Enabled || outputAspect != "SOURCE",
+                                                                            cropEnabled = false,
                                                                             onProgress = { processed, total, fps ->
                                                                                 scope.launch {
                                                                                     processedMs = processed
@@ -1410,8 +1298,8 @@ private fun VobConverterApp() {
                 }
                 Card {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("⚙️  CONFIGURAÇÃO FINAL DE SAÍDA", style = MaterialTheme.typography.titleMedium)
-                        Text("Defina o contêiner, resolução, proporção, codecs e qualidade depois de ajustar os recursos de processamento.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                        Text("ETAPA 5 • CONFIGURAÇÃO FINAL DE SAÍDA", style = MaterialTheme.typography.titleMedium)
+                        Text("Defina o formato, resolução, proporção, codecs e qualidade. A imagem será mantida inteira, sem ferramentas de corte ou esticamento.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text("Ativar resolução e proporção personalizadas")
@@ -1642,37 +1530,7 @@ private fun VobConverterApp() {
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
-                Text("Modo de ajuste da proporção", style = MaterialTheme.typography.titleSmall)
-                    ExposedDropdownMenuBox(
-                        expanded = aspectFillModeExpanded,
-                        onExpandedChange = { aspectFillModeExpanded = it }
-                    ) {
-                        OutlinedTextField(
-                            value = when (aspectFillMode) {
-                                "STRETCH" -> "Esticar para preencher (pode deformar)"
-                                "FIT" -> "Manter imagem inteira (barras)"
-                                else -> "Recortar para preencher (sem deformar)"
-                            },
-                            onValueChange = {}, readOnly = true,
-                            label = { Text("Como ajustar a imagem") },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(aspectFillModeExpanded) },
-                            modifier = Modifier.menuAnchor().fillMaxWidth()
-                        )
-                        ExposedDropdownMenu(expanded = aspectFillModeExpanded, onDismissRequest = { aspectFillModeExpanded = false }) {
-                            listOf(
-                                "CROP" to "Recortar para preencher (sem deformar)",
-                                "FIT" to "Manter imagem inteira (barras)",
-                                "STRETCH" to "Esticar para preencher (pode deformar)"
-                            ).forEach { item ->
-                                DropdownMenuItem(text = { Text(item.second) }, onClick = {
-                                    aspectFillMode = item.first
-                                    aspectFillModeExpanded = false
-                                })
-                            }
-                        }
-                    }
-                    Text("Recortar remove as sobras; manter inteira adiciona barras quando necessário; esticar força a imagem no formato escolhido.",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                    Text("A imagem original será preservada integralmente. Se a proporção de saída for diferente, o espaço restante será preenchido sem cortar nem deformar o vídeo.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                     Text(if (losslessOutput) "VÍDEO SEM PERDAS • BITRATE AUTOMÁTICO" else "QUALIDADE DE VÍDEO", style = MaterialTheme.typography.titleMedium)
                     var expanded by remember { mutableStateOf(false) }
                     ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { if (!losslessOutput) expanded = it }) {
@@ -1803,11 +1661,11 @@ private fun VobConverterApp() {
                                     .putInt(VideoConversionWorker.KEY_AUDIO_BITRATE, audioBitrate)
                                     .putString(VideoConversionWorker.KEY_MODE, fpsMode.name)
                                     .putInt(VideoConversionWorker.KEY_AUDIO_STREAM, selectedAudioIndex ?: -1)
-                                    .putString(VideoConversionWorker.KEY_CROP, if (crop16x9Enabled) detectedLetterboxCrop else null)
+                                    .putString(VideoConversionWorker.KEY_CROP, null)
                                     .putString(VideoConversionWorker.KEY_RATE_CONTROL, rateControl)
                                     .putString(VideoConversionWorker.KEY_COLOR_MODE, colorMode)
                                     .putString(VideoConversionWorker.KEY_ASPECT_MODE, aspectMode)
-                                    .putString(VideoConversionWorker.KEY_MANUAL_CROP, manualCropSpec.takeIf { manualCropEnabled })
+                                    .putString(VideoConversionWorker.KEY_MANUAL_CROP, null)
                                     .putInt(VideoConversionWorker.KEY_WIDTH, if (outputGeometryEnabled) outputWidth.toIntOrNull() ?: 0 else 0)
                                     .putInt(VideoConversionWorker.KEY_HEIGHT, if (outputGeometryEnabled) outputHeight.toIntOrNull() ?: 0 else 0)
                                     .putInt(VideoConversionWorker.KEY_SCALE, if (outputGeometryEnabled) outputScale else 1)
@@ -1815,7 +1673,7 @@ private fun VobConverterApp() {
                                     .putString(VideoConversionWorker.KEY_VIDEO_CODEC, videoCodec)
                                     .putString(VideoConversionWorker.KEY_AUDIO_CODEC, audioCodec)
                                     .putBoolean(VideoConversionWorker.KEY_LOSSLESS_OUTPUT, losslessOutput)
-                                    .putBoolean(VideoConversionWorker.KEY_CROP_ENABLED, crop16x9Enabled || (outputGeometryEnabled && outputAspect != "SOURCE"))
+                                    .putBoolean(VideoConversionWorker.KEY_CROP_ENABLED, false)
                                     .putBoolean(VideoConversionWorker.KEY_SIMPLE_CLEANUP, simpleCleanup)
                                     .putString(VideoConversionWorker.KEY_CLEANUP_LEVEL, simpleCleanupLevel)
                                     .build()
