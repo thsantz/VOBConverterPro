@@ -857,9 +857,9 @@ private fun VobConverterApp() {
                             }
                             Text(
                                 when (aiEnhancementProfile) {
-                                    "TURBO" -> "Turbo: permite precisão reduzida na GPU para priorizar velocidade. Pode haver pequena diferença visual."
-                                    "QUALITY" -> "Qualidade: prioriza precisão e usa mais threads na CPU quando necessário."
-                                    else -> "Equilibrado: mantém precisão padrão e consumo moderado."
+                                    "TURBO" -> "Turbo: permite precisão reduzida na GPU; se houver fallback para CPU, usa até 4 threads."
+                                    "QUALITY" -> "Qualidade: mantém precisão total e usa até 4 threads quando o processamento cai para CPU."
+                                    else -> "Equilibrado: precisão total e consumo moderado, com 2 threads na CPU."
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.secondary
