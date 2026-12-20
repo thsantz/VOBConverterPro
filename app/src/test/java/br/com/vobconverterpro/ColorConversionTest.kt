@@ -1,6 +1,7 @@
 package br.com.vobconverterpro
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -12,16 +13,24 @@ class ColorConversionTest {
         assertTrue(filter.contains("out_range=tv"))
     }
 
-    @Test fun sdrToHdr10UsesToneMappingAndTenBitPq() {
+    @Test fun sdrToHdr10ConvertsBt709ToPqAt203NitReferenceWhiteWithoutCompressingHighlights() {
         val filter = ColorConversion.sdrToHdr10Filter()
-        assertTrue(filter.contains("tonemap=tonemap=mobius"))
+        assertTrue(filter.contains("primariesin=bt709"))
+        assertTrue(filter.contains("transferin=bt709"))
+        assertTrue(filter.contains("matrixin=bt709"))
         assertTrue(filter.contains("primaries=bt2020"))
         assertTrue(filter.contains("transfer=smpte2084"))
+        assertTrue(filter.contains("matrix=bt2020nc"))
+        assertTrue(filter.contains("npl=203"))
         assertTrue(filter.contains("format=yuv420p10le"))
+        assertFalse("SDR-to-HDR must not use the old HDR-to-SDR Mobius compression", filter.contains("tonemap"))
         assertEquals("yuv420p10le", ColorConversion.outputPixelFormat(true))
         assertEquals("yuv420p", ColorConversion.outputPixelFormat(false))
         assertTrue(ColorConversion.hdr10MetadataArgs().contains("bt2020"))
         assertTrue(ColorConversion.hdr10MetadataArgs().contains("smpte2084"))
+        assertFalse("Do not invent mastering or content-light metadata",
+            ColorConversion.hdr10MetadataArgs().contains("master-display") ||
+                ColorConversion.hdr10MetadataArgs().contains("max-cll"))
     }
 
     @Test fun outputMetadataMatchesBt709PixelMatrix() {
