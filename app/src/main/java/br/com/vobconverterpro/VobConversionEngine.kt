@@ -397,7 +397,7 @@ object VobConversionEngine {
                     input.delete()
                     return ConversionResult(false, null, message, mediaInfo, diagnosticLog.toString())
                 }
-                diagnosticLog.appendLine("HDR10 SDR→HDR: tone mapping Mobius • BT.2020 • PQ/ST 2084 • HEVC Main10 • 10-bit.")
+                diagnosticLog.appendLine("HDR10 SDR→HDR: conversão BT.709→BT.2020/PQ • branco de referência nominal 203 nits • sem compressão Mobius • HEVC Main10 • 10-bit. MaxCLL/MaxFALL/mastering display não inventados.")
             }
             var cleanupNotice = ""
             if (simpleCleanup) {
