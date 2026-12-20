@@ -397,20 +397,44 @@ object VobConversionEngine {
                     input.delete()
                     return ConversionResult(false, null, message, mediaInfo, diagnosticLog.toString())
                 }
-                // A filter-list entry alone does not prove the linked FFmpeg build
-                // can execute zscale with this exact BT.709 -> BT.2020/PQ path.
-                val hdrProbeCommand = "-hide_banner -loglevel error -i ${quote(input.absolutePath)} -vf ${quote(ColorConversion.sdrToHdr10Filter())} -frames:v 1 -an -f null -"
-                val hdrProbe = FFmpegKit.execute(hdrProbeCommand)
-                val hdrProbeLog = hdrProbe.allLogsAsString.orEmpty()
-                diagnosticLog.appendLine("=== PRÉ-TESTE REAL DO FILTRO HDR10 ===")
-                    .appendLine("Filtros exigidos: normalize (adaptação de histograma por quadro), eq (realce), zscale (PQ/BT.2020)\nFiltro: ${ColorConversion.sdrToHdr10Filter()}")
-                    .appendLine("Código: ${hdrProbe.returnCode}")
-                    .appendLine(hdrProbeLog.takeLast(3000))
-                if (!ReturnCode.isSuccess(hdrProbe.returnCode)) {
-                    val message = "HDR10 não iniciado: o FFmpeg não conseguiu executar o filtro zscale BT.709→BT.2020/PQ nesta fonte. Consulte o diagnóstico do pré-teste."
+                // Probe each stage independently before probing the complete chain.
+                // A listed filter may still fail at runtime because of unsupported options
+                // or a missing linked library (notably libzimg behind zscale).
+                val hdrStages = listOf(
+                    "normalize/adaptação" to "normalize=blackpt=0.02:whitept=0.98:smoothing=0.8:independence=0:strength=0.72",
+                    "eq/realce" to "eq=contrast=1.16:brightness=0.035:saturation=1.08:gamma=1.04:eval=frame",
+                    "zscale/BT.709→BT.2020-PQ" to "zscale=primariesin=709:transferin=709:matrixin=709:rangein=limited:primaries=2020:transfer=smpte2084:matrix=2020_ncl:range=limited:npl=203"
+                )
+                var failedHdrStage: String? = null
+                hdrStages.forEach { (stageName, stageFilter) ->
+                    if (failedHdrStage == null) {
+                        val stageCommand = "-hide_banner -loglevel error -i ${quote(input.absolutePath)} -vf ${quote(stageFilter)} -frames:v 1 -an -f null -"
+                        val stageSession = FFmpegKit.execute(stageCommand)
+                        val stageLog = stageSession.allLogsAsString.orEmpty()
+                        diagnosticLog.appendLine("=== TESTE HDR: $stageName ===")
+                            .appendLine("Código: ${stageSession.returnCode}")
+                            .appendLine(stageLog.takeLast(3500).ifBlank { "(sem mensagem de erro)" })
+                        if (!ReturnCode.isSuccess(stageSession.returnCode)) {
+                            failedHdrStage = stageName
+                            diagnosticLog.appendLine("FALHA IDENTIFICADA NO ESTÁGIO: $stageName")
+                        }
+                    }
+                }
+                if (failedHdrStage == null) {
+                    val hdrProbeCommand = "-hide_banner -loglevel error -i ${quote(input.absolutePath)} -vf ${quote(ColorConversion.sdrToHdr10Filter())} -frames:v 1 -an -f null -"
+                    val hdrProbe = FFmpegKit.execute(hdrProbeCommand)
+                    val hdrProbeLog = hdrProbe.allLogsAsString.orEmpty()
+                    diagnosticLog.appendLine("=== PRÉ-TESTE DA CADEIA HDR10 COMPLETA ===")
+                        .appendLine("Filtro: ${ColorConversion.sdrToHdr10Filter()}")
+                        .appendLine("Código: ${hdrProbe.returnCode}")
+                        .appendLine(hdrProbeLog.takeLast(4500).ifBlank { "(sem mensagem de erro)" })
+                    if (!ReturnCode.isSuccess(hdrProbe.returnCode)) failedHdrStage = "cadeia completa (interação entre filtros)"
+                }
+                if (failedHdrStage != null) {
+                    val message = "HDR10 não iniciado: falha no estágio $failedHdrStage. O diagnóstico agora registra o erro FFmpeg específico; nenhum arquivo foi exportado."
                     diagnosticLog.appendLine(message)
                     input.delete()
-                    return ConversionResult(false, null, message, mediaInfo, diagnosticLog.toString())
+                    return ConversionResult(false, null, message, mediaInfo, diagnosticLog.toString().takeLast(30000))
                 }
                 diagnosticLog.appendLine("HDR10 AGRESSIVO: adaptação de exposição/contraste por histograma de cada quadro (normalize, suavização temporal 0.8, força 0.72) + realce (contraste 1.16, brilho +0.035, saturação 1.08, gamma 1.04) antes da conversão BT.709→BT.2020/PQ • HEVC Main10 • 10-bit. A adaptação é baseada em histograma, não em IA semântica; não recupera detalhes já recortados no SDR. MaxCLL/MaxFALL e SMPTE ST 2086 ainda não são medidos/gravados.")
             }
