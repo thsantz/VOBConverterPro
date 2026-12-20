@@ -3,6 +3,16 @@ package br.com.vobconverterpro
 /** Converts DVD BT.601 matrix coefficients to HD BT.709 and tags the output. */
 internal object ColorConversion {
     const val BT709_FROM_BT601 = "BT709_FROM_BT601"
+    const val HDR10_OUTPUT = "HDR10_OUTPUT"
+
+    /** SDR BT.709 -> linear light -> tone map -> BT.2020/PQ 10-bit. */
+    fun sdrToHdr10Filter(): String =
+        "zscale=transfer=linear:npl=100,tonemap=tonemap=mobius:param=0.3:desat=0,zscale=primaries=bt2020:transfer=smpte2084:matrix=bt2020nc:range=limited,format=yuv420p10le"
+
+    fun hdr10MetadataArgs(): String =
+        "-color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc -color_range tv"
+
+    fun outputPixelFormat(hdr10: Boolean): String = if (hdr10) "yuv420p10le" else "yuv420p"
 
     fun bt601ToBt709Filter(): String =
         "scale=iw:ih:in_color_matrix=bt601:out_color_matrix=bt709:out_range=tv"
