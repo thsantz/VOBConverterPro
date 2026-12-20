@@ -268,6 +268,7 @@ object VobConversionEngine {
         crop: String? = null,
         rateControlMode: String = "VBR",
         colorMode: String = "BT709_FROM_BT601",
+        hdr10Output: Boolean = false,
         aspectMode: String = "AUTO",
         manualCrop: String? = null,
         outputWidth: Int = 0,
@@ -294,6 +295,9 @@ object VobConversionEngine {
         val output = File(context.cacheDir, "converted_$stamp.${normalizedFormat.lowercase(java.util.Locale.ROOT)}")
         val diagnosticLog = StringBuilder()
         return try {
+            require(!hdr10Output || (!losslessOutput && normalizedVideoCodec == "HEVC")) {
+                "A saída HDR10 exige HEVC Main10 e não pode ser combinada com exportação sem perdas. Selecione HEVC e desative RAW/sem perdas."
+            }
             require(losslessOutput || videoBitrateKbps in 500..40000) {
                 "Bitrate de vídeo inválido. Use um valor entre 500 kbps e 40000 kbps (40 Mbps)."
             }
@@ -358,7 +362,11 @@ object VobConversionEngine {
                     return ConversionResult(false, null, losslessBlockReason, mediaInfo, diagnosticLog.toString())
                 }
             }
-            val availableEncoders = videoCandidates.filter { it in detectedEncoders }
+            val availableEncoders = if (hdr10Output) {
+                // Require software libx265 so Main10 is explicit; many Android
+                // MediaCodec HEVC encoders expose only 8-bit profiles.
+                listOf("libx265").filter { it in detectedEncoders }
+            } else videoCandidates.filter { it in detectedEncoders }
             diagnosticLog.appendLine("=== CODECS SELECIONADOS ===")
                 .appendLine("Modo sem perdas: $losslessOutput • vídeo $normalizedVideoCodec • áudio $normalizedAudioCodec")
                 .appendLine("Limpeza simples: " + if (simpleCleanup) "${SimpleVideoCleanup.label(simpleCleanupLevel)} (atadenoise adaptativo)" else "desativada")
@@ -381,6 +389,16 @@ object VobConversionEngine {
                     mediaInfo)
             }
             val filters = mutableListOf<String>()
+            if (hdr10Output) {
+                val missing = listOf("zscale", "tonemap").filter { it !in availableFilters }
+                if (missing.isNotEmpty()) {
+                    val message = "HDR10 indisponível nesta compilação do FFmpeg. Filtros ausentes: ${missing.joinToString()}. Nenhum arquivo foi exportado."
+                    diagnosticLog.appendLine(message)
+                    input.delete()
+                    return ConversionResult(false, null, message, mediaInfo, diagnosticLog.toString())
+                }
+                diagnosticLog.appendLine("HDR10 SDR→HDR: tone mapping Mobius • BT.2020 • PQ/ST 2084 • HEVC Main10 • 10-bit.")
+            }
             var cleanupNotice = ""
             if (simpleCleanup) {
                 // Select only a filter actually present in this FFmpeg build.
@@ -610,6 +628,7 @@ object VobConversionEngine {
             if (colorMode == ColorConversion.BT709_FROM_BT601) {
                 filters.add(ColorConversion.bt601ToBt709Filter())
             }
+            if (hdr10Output) filters.add(ColorConversion.sdrToHdr10Filter())
             val filter = if (filters.isEmpty()) "" else "-vf " + quote(filters.joinToString(","))
             val sourceSize = Regex("""(\d{3,5})x(\d{3,5})""").find(videoLine)
             val encoderWidth = if (finalOutputWidth > 0) finalOutputWidth else sourceSize?.groupValues?.get(1)?.toIntOrNull() ?: 0
@@ -671,13 +690,16 @@ object VobConversionEngine {
                 } else if (normalizedVideoCodec == "H264" && rateControlMode == "CBR") {
                     "-b:v ${videoBitrateKbps}k -minrate ${videoBitrateKbps}k -maxrate ${videoBitrateKbps}k -bufsize ${videoBitrateKbps * 2}k"
                 } else "-b:v ${videoBitrateKbps}k"
-                val colorMetadata = ColorConversion.outputMetadataArgs(colorMode)
+                val colorMetadata = if (hdr10Output) ColorConversion.hdr10MetadataArgs()
+                    else ColorConversion.outputMetadataArgs(colorMode)
+                val pixelFormat = ColorConversion.outputPixelFormat(hdr10Output)
+                val profileArgs = if (hdr10Output) "-profile:v main10" else ""
                 val command = listOf(
                     "-y", "-hide_banner",
                     if (previewDurationSeconds in 1..300) "-ss ${previewStartSeconds.coerceAtLeast(0)}" else "",
                     "-i", quote(input.absolutePath),
                     "-map 0:v:0", if (!audioEnabled) "-an" else if (audioStreamIndex == null) "-map 0:a:0?" else "-map 0:$audioStreamIndex?", "-c:v $encoder",
-                    rateOptions, "-pix_fmt yuv420p", colorMetadata, filter,
+                    rateOptions, profileArgs, "-pix_fmt $pixelFormat", colorMetadata, filter,
                     "-c:a $audioEncoder", when (normalizedAudioCodec) { "FLAC" -> "-compression_level 5"; "ALAC", "PCM_S24LE" -> ""; else -> "-b:a ${audioBitrateKbps}k" },
                     "-map_metadata 0", if (normalizedFormat == "MKV") "" else "-movflags +faststart",
                     if (previewDurationSeconds in 1..300) "-t $previewDurationSeconds" else "",
