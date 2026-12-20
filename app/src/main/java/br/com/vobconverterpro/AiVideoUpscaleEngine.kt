@@ -63,6 +63,7 @@ object AiVideoUpscaleEngine {
         previewDurationSeconds: Int = 0,
         previewStartSeconds: Int = 0,
         audioStreamIndex: Int? = null,
+        audioEnabled: Boolean = true,
         cropEnabled: Boolean = true,
         crop: String? = null,
         aspectMode: String = "AUTO",
@@ -552,19 +553,21 @@ object AiVideoUpscaleEngine {
                     "pasta removida=$segmentsDeleted; lista removida=$concatListDeleted."
             )
 
-            val sourceHasAudio = probe.contains("Audio:")
-            val audioMap = if (audioStreamIndex == null) "-map 1:a:0?" else "-map 1:$audioStreamIndex?"
+            val sourceHasAudio = probe.contains("Audio:") && audioEnabled
+            val audioMap = if (!sourceHasAudio) "" else if (audioStreamIndex == null) " -map 1:a:0?" else " -map 1:$audioStreamIndex?"
             // Pad a shorter source audio stream with silence so -shortest cannot
             // truncate the fully rendered AI video at an audio timestamp boundary.
             val audioPadding = if (sourceHasAudio) " -af apad" else ""
+            val audioOptions = if (!sourceHasAudio) "" else
+                " -c:a $audioEncoder " +
+                    (if (normalizedAudioCodec == "FLAC") "-compression_level 5" else "-b:a ${audioBitrateKbps}k") + audioPadding
             val mux = FFmpegKit.execute(
                 "-y -hide_banner -i " + quote(joined.absolutePath) +
                     " -ss " + String.format(Locale.US, "%.3f", startMs / 1000.0) +
                     " -i " + quote(input.absolutePath) +
                     " -t " + String.format(Locale.US, "%.3f", effectiveDurationMs / 1000.0) +
-                    " -map 0:v:0 " + audioMap + " -c:v copy -c:a $audioEncoder " +
-                    (if (normalizedAudioCodec == "FLAC") "-compression_level 5" else "-b:a ${audioBitrateKbps}k") +
-                    audioPadding + " -map_metadata 1 " + (if (normalizedFormat == "MKV") "" else "-movflags +faststart ") + "-shortest " + quote(output.absolutePath)
+                    " -map 0:v:0" + audioMap + " -c:v copy" + audioOptions +
+                    " -map_metadata 1 " + (if (normalizedFormat == "MKV") "" else "-movflags +faststart ") + "-shortest " + quote(output.absolutePath)
             )
             checkCancelled()
             if (!ReturnCode.isSuccess(mux.returnCode)) recordStage("FALHA AO MUXAR ÁUDIO", mux.allLogsAsString.orEmpty())
@@ -600,8 +603,8 @@ object AiVideoUpscaleEngine {
                 true, output,
                 if (previewDurationSeconds in 1..300)
                     "Prévia IA de até $previewDurationSeconds segundos concluída: $processedFrames quadros em ${scale}x."
-                else "Upscale IMDN_RTC concluído: $processedFrames quadros em ${scale}x; encoder $encoder; áudio $normalizedAudioCodec incluído.",
-                "FPS: $fps • Quadros: $processedFrames • Lotes: $segmentIndex • Encoder: $encoder • Áudio: $normalizedAudioCodec • Escala: ${scale}x",
+                else "Upscale IMDN_RTC concluído: $processedFrames quadros em ${scale}x; encoder $encoder; " + if (sourceHasAudio) "áudio $normalizedAudioCodec incluído." else "sem áudio na saída.",
+                "FPS: $fps • Quadros: $processedFrames • Lotes: $segmentIndex • Encoder: $encoder • Áudio: ${if (sourceHasAudio) normalizedAudioCodec else "desativado"} • Escala: ${scale}x",
                 diagnosticLog.toString().takeLast(30000)
             )
         } catch (cancel: CancellationException) {
