@@ -84,6 +84,7 @@ private fun VobConverterApp() {
     var rateControlExpanded by remember { mutableStateOf(false) }
     var colorMode by remember { mutableStateOf("BT709_FROM_BT601") }
     var colorModeExpanded by remember { mutableStateOf(false) }
+    var hdr10Output by remember { mutableStateOf(false) }
     var fpsMode by remember { mutableStateOf(FpsMode.AUTO_DETECT) }
     var aiUpscale by remember { mutableStateOf(false) }
     var simpleCleanup by remember { mutableStateOf(false) }
@@ -1625,7 +1626,28 @@ private fun VobConverterApp() {
                             DropdownMenuItem(text = { Text("Manter matriz original") }, onClick = { colorMode = "KEEP"; colorModeExpanded = false })
                         }
                     }
-                    Text("Use a conversão em fontes DVD BT.601. Ela altera a matriz de cor, não cria HDR; se a fonte já for BT.709, mantenha a matriz original.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                    Text("Use a conversão em fontes DVD BT.601. Ela altera a matriz de cor; se a fonte já for BT.709, mantenha a matriz original.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("SAÍDA HDR10 • SDR 8-BIT → 10-BIT", style = MaterialTheme.typography.titleSmall)
+                            Text("Mapeamento de tons para BT.2020/PQ. Não usa IA; exige filtros zscale/tonemap e encoder HEVC Main10.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                        }
+                        Switch(
+                            checked = hdr10Output,
+                            onCheckedChange = { enabled ->
+                                hdr10Output = enabled
+                                if (enabled) {
+                                    videoCodec = "HEVC"
+                                    losslessOutput = false
+                                    aiUpscale = false
+                                }
+                            },
+                            enabled = !converting
+                        )
+                    }
+                    if (hdr10Output) {
+                        Text("HDR10 ativo: saída HEVC 10-bit (yuv420p10le), BT.2020 e PQ/ST 2084. Não executa upscale neural.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+                    }
                     }
                 }
                 Button(
@@ -1674,7 +1696,7 @@ private fun VobConverterApp() {
                                     "Vídeo: $kbps kbps • $rateControl",
                                     "Áudio: ativado=$audioEnabled • $audioBitrate kbps • faixa ${selectedAudioIndex ?: "automática"}",
                                     "Pasta automática: ativada=${useCustomOutputFolder && outputFolderUri != null}",
-                                    "Cor: $colorMode",
+                                    "Cor: $colorMode • HDR10: $hdr10Output",
                                     "Saída: $outputFormat • " + if (losslessOutput) "SEM PERDAS" else "$videoCodec + $audioCodec",
                                     "Dimensões-base: ${outputWidth.ifBlank { "originais" }}×${outputHeight.ifBlank { "originais" }} • escala ${outputScale}x • formato ${effectiveOutputAspect}",
                                     "Recorte letterbox 4:3 → 16:9: $letterbox16x9Enabled",
@@ -1695,6 +1717,7 @@ private fun VobConverterApp() {
                                     .putString(VideoConversionWorker.KEY_CROP, null)
                                     .putString(VideoConversionWorker.KEY_RATE_CONTROL, rateControl)
                                     .putString(VideoConversionWorker.KEY_COLOR_MODE, colorMode)
+                                    .putBoolean(VideoConversionWorker.KEY_HDR10_OUTPUT, hdr10Output)
                                     .putString(VideoConversionWorker.KEY_ASPECT_MODE, effectiveAspectMode)
                                     .putString(VideoConversionWorker.KEY_MANUAL_CROP, null)
                                     .putInt(VideoConversionWorker.KEY_WIDTH, if (outputGeometryEnabled) outputWidth.toIntOrNull() ?: 0 else 0)
