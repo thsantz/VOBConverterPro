@@ -13,11 +13,11 @@ class ColorConversionTest {
         assertTrue(filter.contains("out_range=tv"))
     }
 
-    @Test fun sdrToHdr10UsesAdaptiveExposureAndAggressiveHighlightLiftBeforePq() {
+    @Test fun sdrToHdr10UsesHighlightLiftWithoutUnsupportedNormalizeBeforePq() {
         val filter = ColorConversion.sdrToHdr10Filter()
-        assertTrue(filter.contains("normalize=blackpt=0.02:whitept=0.98"))
-        assertTrue(filter.contains("smoothing=0.8"))
-        assertTrue(filter.contains("strength=0.72"))
+        assertFalse(filter.contains("normalize="))
+        assertTrue(filter.contains("eq=contrast=1.16:brightness=0.035"))
+        assertTrue(filter.contains("eval=frame"))
         assertTrue(filter.contains("eq=contrast=1.16:brightness=0.035"))
         assertTrue(filter.contains("saturation=1.08"))
         assertTrue(filter.contains("gamma=1.04"))
