@@ -277,14 +277,16 @@ object AiVideoUpscaleEngine {
             require(availableEncoders.isNotEmpty()) {
                 "Nenhum encoder disponível para $normalizedVideoCodec nesta versão do FFmpeg. Escolha outro codec."
             }
-            val audioEncoder = CodecProfiles.audioEncoderCandidates(normalizedAudioCodec)
-                .firstOrNull { it in detectedEncoders }
-            require(audioEncoder != null) {
+            val sourceHasAudio = probe.contains("Audio:") && audioEnabled
+            val audioEncoder = if (sourceHasAudio) {
+                CodecProfiles.audioEncoderCandidates(normalizedAudioCodec).firstOrNull { it in detectedEncoders }
+            } else null
+            if (sourceHasAudio) require(audioEncoder != null) {
                 "Nenhum encoder disponível para $normalizedAudioCodec. Procurados: " +
                     CodecProfiles.audioEncoderCandidates(normalizedAudioCodec).joinToString() +
                     ". Confira o diagnóstico da lista de encoders do FFmpeg."
             }
-            diagnosticLog.appendLine("Encoder de áudio selecionado: $audioEncoder")
+            diagnosticLog.appendLine(if (sourceHasAudio) "Encoder de áudio selecionado: $audioEncoder" else "Áudio desativado ou ausente; exportação somente de vídeo.")
                 .appendLine("Encoders detectados: ${detectedEncoders.sorted().joinToString().take(1800)}")
             // One encoder is locked for every segment so concat -c copy is safe.
             val encoderCandidates = if (normalizedVideoCodec == "H264")
@@ -553,13 +555,12 @@ object AiVideoUpscaleEngine {
                     "pasta removida=$segmentsDeleted; lista removida=$concatListDeleted."
             )
 
-            val sourceHasAudio = probe.contains("Audio:") && audioEnabled
             val audioMap = if (!sourceHasAudio) "" else if (audioStreamIndex == null) " -map 1:a:0?" else " -map 1:$audioStreamIndex?"
             // Pad a shorter source audio stream with silence so -shortest cannot
             // truncate the fully rendered AI video at an audio timestamp boundary.
             val audioPadding = if (sourceHasAudio) " -af apad" else ""
             val audioOptions = if (!sourceHasAudio) "" else
-                " -c:a $audioEncoder " +
+                " -c:a ${audioEncoder ?: error("Encoder de áudio indisponível.")} " +
                     (if (normalizedAudioCodec == "FLAC") "-compression_level 5" else "-b:a ${audioBitrateKbps}k") + audioPadding
             val mux = FFmpegKit.execute(
                 "-y -hide_banner -i " + quote(joined.absolutePath) +
