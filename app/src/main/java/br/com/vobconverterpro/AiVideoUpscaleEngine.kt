@@ -416,7 +416,7 @@ object AiVideoUpscaleEngine {
                             val nativeStatus = AiUpscaleRuntime.lastUpscaleError()
                             val recoveryLine = nativeStatus.lineSequence().firstOrNull { it.startsWith("TFLITE_RECOVERY:") }
                             if (recoveryLine != null) {
-                                recordStage("RECUPERAÇÃO AUTOMÁTICA DA GPU", "Quadro: ${processedFrames + localIndex + 1} • ${recoveryLine.removePrefix("GPU_RECOVERY:").trim()}")
+                                recordStage("RECUPERAÇÃO AUTOMÁTICA DO BACKEND", "Quadro: ${processedFrames + localIndex + 1} • ${recoveryLine.removePrefix("TFLITE_RECOVERY:").trim()}")
                                 gpuRecoveryLogged = true
                             }
                         }
