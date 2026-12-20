@@ -257,14 +257,6 @@ class VideoConversionWorker(
         }
     }
 
-    override fun onStopped() {
-        if (inputData.getBoolean(KEY_AI_UPSCALE, false)) {
-            AiVideoUpscaleEngine.cancel()
-            AiUpscaleRuntime.shutdownUpscale()
-        }
-        super.onStopped()
-    }
-
     private fun copyToSelectedFolder(
         source: File,
         treeUri: Uri,
