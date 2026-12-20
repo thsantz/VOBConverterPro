@@ -1,24 +1,13 @@
 package br.com.vobconverterpro
 
-/** Converts SDR video to a more visible, scene-adaptive HDR10 signal. */
-internal object ColorConversion {
-    const val BT709_FROM_BT601 = "BT709_FROM_BT601"
-    const val HDR10_OUTPUT = "HDR10_OUTPUT"
-
-    /**
-     * Aggressive SDR-to-HDR10 treatment:
-     * - adapt contrast/exposure from each frame's luminance histogram;
-     * - temporal smoothing reduces pumping between adjacent frames;
-     * - a restrained highlight/contrast lift is applied before PQ encoding;
-     * - convert BT.709 SDR to BT.2020/PQ 10-bit.
-     *
-     * normalize is deliberately applied before PQ encoding. It is a per-frame
-     * histogram adaptation, not AI semantic scene understanding. It can reveal
-     * highlights but cannot recover detail clipped in the SDR master.
+/**
+     * Conservative SDR-to-HDR10 treatment. Avoids normalize because the
+     * bundled Android FFmpeg build rejects that filter at runtime on some inputs.
+     * Applies a predictable highlight/contrast lift before BT.2020/PQ encoding.
+     * This is not semantic AI and cannot restore clipped SDR detail.
      */
     fun sdrToHdr10Filter(): String =
-        "normalize=blackpt=0.02:whitept=0.98:smoothing=0.8:independence=0:strength=0.72," +
-            "eq=contrast=1.16:brightness=0.035:saturation=1.08:gamma=1.04:eval=frame," +
+        "eq=contrast=1.16:brightness=0.035:saturation=1.08:gamma=1.04:eval=frame," +
             "zscale=primariesin=709:transferin=709:matrixin=709:rangein=limited:primaries=2020:transfer=smpte2084:matrix=2020_ncl:range=limited:npl=203," +
             "format=yuv420p10le"
 
