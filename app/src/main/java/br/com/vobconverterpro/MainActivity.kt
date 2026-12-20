@@ -91,6 +91,7 @@ private fun VobConverterApp() {
     var simpleCleanupLevelExpanded by remember { mutableStateOf(false) }
     var upscaleFactor by remember { mutableStateOf("2x") }
         var aiEnhancementProfile by remember { mutableStateOf("BALANCED") }
+    var aiRestorationMode by remember { mutableStateOf("BALANCED") }
     var aiBackendPreference by remember { mutableStateOf(if (Build.HARDWARE.contains("qcom", ignoreCase = true)) "QNN" else "GPU") }
     var aiEnhancementExpanded by remember { mutableStateOf(false) }
     var vulkanStatus by remember { mutableStateOf("GPU ainda não verificada.") }
@@ -863,6 +864,28 @@ private fun VobConverterApp() {
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.secondary
                             )
+                            Text("TRATAMENTO DE IMAGEM", style = MaterialTheme.typography.labelLarge)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.Center) {
+                                listOf("BALANCED" to "Natural", "DENOISE" to "Reduzir ruído", "DETAIL" to "Realçar detalhes").forEach { (value, label) ->
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        RadioButton(
+                                            selected = aiRestorationMode == value,
+                                            onClick = { aiRestorationMode = value },
+                                            enabled = aiUpscale && !loadingAiModel && !converting && !previewingVideo
+                                        )
+                                        Text(label, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
+                            Text(
+                                when (aiRestorationMode) {
+                                    "DENOISE" -> "Redução de ruído antes da inferência neural. Se o filtro hqdn3d não existir nesta compilação, o relatório avisará."
+                                    "DETAIL" -> "Realce moderado depois da ampliação neural. Não cria detalhes que não existam na fonte."
+                                    else -> "Processamento natural, sem filtro extra de nitidez ou redução de ruído."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.secondary
+                            )
                             Text("FATOR DE AMPLIAÇÃO FINAL", style = MaterialTheme.typography.labelLarge)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.Center) {
                                 listOf("1.5x", "2x", "2.5x", "3x", "3.5x", "4x").forEach { factor ->
@@ -1113,7 +1136,8 @@ private fun VobConverterApp() {
                                                                                             previewDurationSeconds = 15,
                                                                                             previewStartSeconds = startSecond,
                                                                                             audioStreamIndex = selectedAudioIndex,
-                                                                                            cropEnabled = false,
+                                                                                            audioEnabled = audioEnabled,
+                                                                                            cropEnabled = true,
                                                                                              crop = null,
                                                                                             aspectMode = effectiveAspectMode,
                                                                                             colorMode = colorMode,
@@ -1124,7 +1148,7 @@ private fun VobConverterApp() {
                                                                                             outputFormat = outputFormat,
                                                                                             videoCodec = videoCodec,
                                                                                             audioCodec = audioCodec,
-                                                                                            enhancementProfile = aiEnhancementProfile,
+                                                                                            enhancementProfile = aiRestorationMode,
                                                                                             onProgress = { processed, total, fps ->
                                                                                                 previewLastProgress = processed
                                                                                                 if (processed - previewLastSavedFrame >= 12 || processed >= total) {
@@ -1654,6 +1678,7 @@ private fun VobConverterApp() {
                                     "Saída: $outputFormat • " + if (losslessOutput) "SEM PERDAS" else "$videoCodec + $audioCodec",
                                     "Dimensões-base: ${outputWidth.ifBlank { "originais" }}×${outputHeight.ifBlank { "originais" }} • escala ${outputScale}x • formato ${effectiveOutputAspect}",
                                     "Recorte letterbox 4:3 → 16:9: $letterbox16x9Enabled",
+                                    "IA: $aiUpscale • escala neural final: $upscaleFactor • backend: $aiBackendPreference • desempenho: $aiEnhancementProfile • restauração: $aiRestorationMode",
                                     "Limpeza simples: $simpleCleanup • ${SimpleVideoCleanup.label(simpleCleanupLevel)}"
                                 ).joinToString("\n")
                                 val requestData = Data.Builder()
@@ -1683,6 +1708,11 @@ private fun VobConverterApp() {
                                     .putBoolean(VideoConversionWorker.KEY_CROP_ENABLED, false)
                                     .putBoolean(VideoConversionWorker.KEY_SIMPLE_CLEANUP, simpleCleanup)
                                     .putString(VideoConversionWorker.KEY_CLEANUP_LEVEL, simpleCleanupLevel)
+                                    .putBoolean(VideoConversionWorker.KEY_AI_UPSCALE, aiUpscale)
+                                    .putDouble(VideoConversionWorker.KEY_AI_SCALE, upscaleFactor.removeSuffix("x").replace(',', '.').toDoubleOrNull() ?: 2.0)
+                                    .putString(VideoConversionWorker.KEY_AI_BACKEND, aiBackendPreference)
+                                    .putString(VideoConversionWorker.KEY_AI_PERFORMANCE_PROFILE, aiEnhancementProfile)
+                                    .putString(VideoConversionWorker.KEY_AI_RESTORATION_PROFILE, aiRestorationMode)
                                     .build()
                                 val request = OneTimeWorkRequestBuilder<VideoConversionWorker>()
                                     .setInputData(requestData)
@@ -1791,7 +1821,7 @@ private fun VobConverterApp() {
                                     "Exportação sem perdas: $losslessOutput • contêiner: $outputFormat",
                                     "Áudio incluído: $audioEnabled • faixa: ${selectedAudioIndex ?: "automática"}",
                                     "Pasta automática: ${useCustomOutputFolder && outputFolderUri != null}",
-                                    "Modelo IA: IMDN_RTC • Escala: $upscaleFactor • IA ativada: $aiUpscale",
+                                    "Modelo IA: IMDN_RTC • Escala: $upscaleFactor • IA ativada: $aiUpscale • restauração: $aiRestorationMode",
                                     "Limpeza simples sem IA: $simpleCleanup • intensidade: ${SimpleVideoCleanup.label(simpleCleanupLevel)}",
                                     "Modelo IA carregado: $aiModelLoaded",
                                     "FPS / entrelaçamento: ${fpsMode.name}",
