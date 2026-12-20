@@ -63,7 +63,7 @@ object AiUpscaleRuntime {
                 optionsClass.getMethod("setSkelLibraryDir", String::class.java).invoke(options, skelLibraryDir)
                 val delegate = delegateClass.getConstructor(optionsClass).newInstance(options) as Delegate
                 try {
-                    val candidate = Interpreter(mapped, Interpreter.Options().addDelegate(delegate).setNumThreads(2))
+                    val candidate = Interpreter(mapped, Interpreter.Options().addDelegate(delegate).setNumThreads(if (profile == "QUALITY") 4 else 2))
                     validate(candidate)
                     qnnDelegate = delegate
                     interpreter = candidate
@@ -87,7 +87,7 @@ object AiUpscaleRuntime {
 
         var gpuError = "delegate indisponível"
         try {
-            val delegateOptions = GpuDelegate.Options().setPrecisionLossAllowed(false)
+            val delegateOptions = GpuDelegate.Options().setPrecisionLossAllowed(profile == "TURBO")
             val delegate = GpuDelegate(delegateOptions)
             var candidate: Interpreter? = null
             try {
@@ -116,7 +116,7 @@ object AiUpscaleRuntime {
             gpuError = error.localizedMessage ?: error.javaClass.simpleName
         }
 
-        val cpu = Interpreter(mapped, Interpreter.Options().setNumThreads(if (profile == "TURBO") 4 else 2))
+        val cpu = Interpreter(mapped, Interpreter.Options().setNumThreads(if (profile == "BALANCED") 2 else 4))
         try {
             validate(cpu)
             inputBuffer = allocateTensor(IH * IW * C)
