@@ -115,57 +115,57 @@ class VideoConversionWorker(
                         aiResult.outputFile,
                         aiResult.message,
                         aiResult.mediaInfo,
-                        "Backend neural: $runtimeStatus\\nPerfil de restauração: $restorationProfile\\n" + aiResult.diagnostics
+                        "Backend neural: $runtimeStatus\nPerfil de restauração: $restorationProfile\n" + aiResult.diagnostics
                     )
                 } else {
                     VobConversionEngine.convert(
-                    context = applicationContext,
-                    inputUris = uris,
-                    videoBitrateKbps = videoBitrate,
-                    mode = inputData.getString(KEY_MODE) ?: FpsMode.AUTO_DETECT.name,
-                    audioStreamIndex = inputData.getInt(KEY_AUDIO_STREAM, -1).takeIf { it >= 0 },
-                    audioEnabled = inputData.getBoolean(KEY_AUDIO_ENABLED, true),
-                    audioBitrateKbps = audioBitrate,
-                    crop = inputData.getString(KEY_CROP),
-                    rateControlMode = inputData.getString(KEY_RATE_CONTROL) ?: "CBR",
-                    colorMode = inputData.getString(KEY_COLOR_MODE) ?: "BT709_FROM_BT601",
-                    aspectMode = inputData.getString(KEY_ASPECT_MODE) ?: "AUTO",
-                    manualCrop = inputData.getString(KEY_MANUAL_CROP),
-                    outputWidth = inputData.getInt(KEY_WIDTH, 0),
-                    outputHeight = inputData.getInt(KEY_HEIGHT, 0),
-                    outputScale = inputData.getInt(KEY_SCALE, 1),
-                    outputAspect = inputData.getString(KEY_OUTPUT_ASPECT) ?: "SOURCE",
-                    aspectFillMode = inputData.getString(KEY_ASPECT_FILL_MODE) ?: "CROP",
-                    outputFormat = format,
-                    videoCodec = inputData.getString(KEY_VIDEO_CODEC) ?: "H264",
-                    audioCodec = inputData.getString(KEY_AUDIO_CODEC) ?: "AAC",
-                    losslessOutput = inputData.getBoolean(KEY_LOSSLESS_OUTPUT, false),
-                    cropEnabled = inputData.getBoolean(KEY_CROP_ENABLED, true) ||
-                        !inputData.getString(KEY_MANUAL_CROP).isNullOrBlank(),
-                    simpleCleanup = inputData.getBoolean(KEY_SIMPLE_CLEANUP, false),
-                    simpleCleanupLevel = inputData.getString(KEY_CLEANUP_LEVEL) ?: SimpleVideoCleanup.BALANCED
-                ) { processed, total, fps ->
-                    lastProcessedMs = processed
-                    lastTotalMs = total
-                    lastFps = fps
-                    setProgressAsync(Data.Builder()
-                        .putLong(KEY_PROGRESS, processed)
-                        .putLong(KEY_TOTAL, total)
-                        .putDouble(KEY_FPS, fps)
-                        .build())
-                    val now = System.currentTimeMillis()
-                    if (now - lastHistoryWriteAt >= 1500L || (total > 0L && processed >= total)) {
-                        val percent = if (total > 0L) (processed * 100L / total).coerceIn(0L, 100L).toInt() else null
-                        val progressText = if (percent != null) "Convertendo: %d%% • %.2f FPS".format(java.util.Locale.US, percent, fps) else "Convertendo vídeo…"
-                        setForegroundAsync(createForegroundInfo(progressText, percent))
-                        saveHistory(
-                            jobId, sourceName, "Convertendo",
-                            if (percent != null) "$percent% concluído" else "Processando vídeo…",
-                            format, "", settingsSummary, processed, total, fps
-                        )
-                        lastHistoryWriteAt = now
+                        context = applicationContext,
+                        inputUris = uris,
+                        videoBitrateKbps = videoBitrate,
+                        mode = inputData.getString(KEY_MODE) ?: FpsMode.AUTO_DETECT.name,
+                        audioStreamIndex = inputData.getInt(KEY_AUDIO_STREAM, -1).takeIf { it >= 0 },
+                        audioEnabled = inputData.getBoolean(KEY_AUDIO_ENABLED, true),
+                        audioBitrateKbps = audioBitrate,
+                        crop = inputData.getString(KEY_CROP),
+                        rateControlMode = inputData.getString(KEY_RATE_CONTROL) ?: "CBR",
+                        colorMode = inputData.getString(KEY_COLOR_MODE) ?: "BT709_FROM_BT601",
+                        aspectMode = inputData.getString(KEY_ASPECT_MODE) ?: "AUTO",
+                        manualCrop = inputData.getString(KEY_MANUAL_CROP),
+                        outputWidth = inputData.getInt(KEY_WIDTH, 0),
+                        outputHeight = inputData.getInt(KEY_HEIGHT, 0),
+                        outputScale = inputData.getInt(KEY_SCALE, 1),
+                        outputAspect = inputData.getString(KEY_OUTPUT_ASPECT) ?: "SOURCE",
+                        aspectFillMode = inputData.getString(KEY_ASPECT_FILL_MODE) ?: "CROP",
+                        outputFormat = format,
+                        videoCodec = inputData.getString(KEY_VIDEO_CODEC) ?: "H264",
+                        audioCodec = inputData.getString(KEY_AUDIO_CODEC) ?: "AAC",
+                        losslessOutput = inputData.getBoolean(KEY_LOSSLESS_OUTPUT, false),
+                        cropEnabled = inputData.getBoolean(KEY_CROP_ENABLED, true) ||
+                            !inputData.getString(KEY_MANUAL_CROP).isNullOrBlank(),
+                        simpleCleanup = inputData.getBoolean(KEY_SIMPLE_CLEANUP, false),
+                        simpleCleanupLevel = inputData.getString(KEY_CLEANUP_LEVEL) ?: SimpleVideoCleanup.BALANCED
+                    ) { processed, total, fps ->
+                        lastProcessedMs = processed
+                        lastTotalMs = total
+                        lastFps = fps
+                        setProgressAsync(Data.Builder()
+                            .putLong(KEY_PROGRESS, processed)
+                            .putLong(KEY_TOTAL, total)
+                            .putDouble(KEY_FPS, fps)
+                            .build())
+                        val now = System.currentTimeMillis()
+                        if (now - lastHistoryWriteAt >= 1500L || (total > 0L && processed >= total)) {
+                            val percent = if (total > 0L) (processed * 100L / total).coerceIn(0L, 100L).toInt() else null
+                            val progressText = if (percent != null) "Convertendo: %d%% • %.2f FPS".format(java.util.Locale.US, percent, fps) else "Convertendo vídeo…"
+                            setForegroundAsync(createForegroundInfo(progressText, percent))
+                            saveHistory(
+                                jobId, sourceName, "Convertendo",
+                                if (percent != null) "$percent% concluído" else "Processando vídeo…",
+                                format, "", settingsSummary, processed, total, fps
+                            )
+                            lastHistoryWriteAt = now
                         }
-            }
+                    }
                 }
             }
 
@@ -255,6 +255,14 @@ class VideoConversionWorker(
                 .putString(KEY_MESSAGE, (error.localizedMessage ?: error.javaClass.simpleName).take(1500))
                 .build())
         }
+    }
+
+    override fun onStopped() {
+        if (inputData.getBoolean(KEY_AI_UPSCALE, false)) {
+            AiVideoUpscaleEngine.cancel()
+            AiUpscaleRuntime.shutdownUpscale()
+        }
+        super.onStopped()
     }
 
     private fun copyToSelectedFolder(
