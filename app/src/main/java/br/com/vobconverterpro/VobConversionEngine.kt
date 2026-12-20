@@ -390,14 +390,29 @@ object VobConversionEngine {
             }
             val filters = mutableListOf<String>()
             if (hdr10Output) {
-                val missing = listOf("zscale", "tonemap").filter { it !in availableFilters }
+                val missing = listOf("zscale").filter { it !in availableFilters }
                 if (missing.isNotEmpty()) {
-                    val message = "HDR10 indisponível nesta compilação do FFmpeg. Filtros ausentes: ${missing.joinToString()}. Nenhum arquivo foi exportado."
+                    val message = "HDR10 indisponível nesta compilação do FFmpeg. Filtro ausente: ${missing.joinToString()}. Nenhum arquivo foi exportado."
                     diagnosticLog.appendLine(message)
                     input.delete()
                     return ConversionResult(false, null, message, mediaInfo, diagnosticLog.toString())
                 }
-                diagnosticLog.appendLine("HDR10 SDR→HDR: conversão BT.709→BT.2020/PQ • branco de referência nominal 203 nits • sem compressão Mobius • HEVC Main10 • 10-bit. MaxCLL/MaxFALL/mastering display não inventados.")
+                // A filter-list entry alone does not prove the linked FFmpeg build
+                // can execute zscale with this exact BT.709 -> BT.2020/PQ path.
+                val hdrProbeCommand = "-hide_banner -loglevel error -i ${quote(input.absolutePath)} -vf ${quote(ColorConversion.sdrToHdr10Filter())} -frames:v 1 -an -f null -"
+                val hdrProbe = FFmpegKit.execute(hdrProbeCommand)
+                val hdrProbeLog = hdrProbe.allLogsAsString.orEmpty()
+                diagnosticLog.appendLine("=== PRÉ-TESTE REAL DO FILTRO HDR10 ===")
+                    .appendLine("Filtro: ${ColorConversion.sdrToHdr10Filter()}")
+                    .appendLine("Código: ${hdrProbe.returnCode}")
+                    .appendLine(hdrProbeLog.takeLast(3000))
+                if (!ReturnCode.isSuccess(hdrProbe.returnCode)) {
+                    val message = "HDR10 não iniciado: o FFmpeg não conseguiu executar o filtro zscale BT.709→BT.2020/PQ nesta fonte. Consulte o diagnóstico do pré-teste."
+                    diagnosticLog.appendLine(message)
+                    input.delete()
+                    return ConversionResult(false, null, message, mediaInfo, diagnosticLog.toString())
+                }
+                diagnosticLog.appendLine("HDR10 SDR→HDR: conversão BT.709→BT.2020/PQ • branco de referência nominal 203 nits • HEVC Main10 • 10-bit. Esta etapa não mede luminância física; MaxCLL/MaxFALL e SMPTE ST 2086 ainda não são gravados.")
             }
             var cleanupNotice = ""
             if (simpleCleanup) {
