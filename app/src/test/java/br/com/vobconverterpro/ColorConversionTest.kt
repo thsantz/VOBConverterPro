@@ -31,6 +31,8 @@ class ColorConversionTest {
         assertFalse("Do not invent mastering or content-light metadata",
             ColorConversion.hdr10MetadataArgs().contains("master-display") ||
                 ColorConversion.hdr10MetadataArgs().contains("max-cll"))
+        assertFalse("The HDR conversion path does not require the HDR-to-SDR tonemap filter",
+            ColorConversion.sdrToHdr10Filter().contains("tonemap"))
     }
 
     @Test fun outputMetadataMatchesBt709PixelMatrix() {
