@@ -15,7 +15,7 @@ internal object ColorConversion {
      * MaxFALL or mastering-display values are written.
      */
     fun sdrToHdr10Filter(): String =
-        "zscale=primariesin=bt709:transferin=bt709:matrixin=bt709:rangein=limited:primaries=bt2020:transfer=smpte2084:matrix=bt2020nc:range=limited:npl=203,format=yuv420p10le"
+        "zscale=primariesin=709:transferin=709:matrixin=709:rangein=limited:primaries=2020:transfer=smpte2084:matrix=2020_ncl:range=limited:npl=203,format=yuv420p10le"
 
     fun hdr10MetadataArgs(): String =
         "-color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc -color_range tv"
