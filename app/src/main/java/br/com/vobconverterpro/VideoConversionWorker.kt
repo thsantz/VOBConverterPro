@@ -45,7 +45,80 @@ class VideoConversionWorker(
             var lastTotalMs = 0L
             var lastFps = 0.0
             val result = withContext(Dispatchers.IO) {
-                VobConversionEngine.convert(
+                if (inputData.getBoolean(KEY_AI_UPSCALE, false)) {
+                    require(!inputData.getBoolean(KEY_LOSSLESS_OUTPUT, false)) {
+                        "A ampliação por IA exige reprocessamento do vídeo. Desative a exportação sem perdas para usar a IA."
+                    }
+                    val performanceProfile = inputData.getString(KEY_AI_PERFORMANCE_PROFILE) ?: "BALANCED"
+                    val restorationProfile = inputData.getString(KEY_AI_RESTORATION_PROFILE) ?: "BALANCED"
+                    val backendPreference = inputData.getString(KEY_AI_BACKEND) ?: "GPU"
+                    val model = AiModelManager.installImdnRtcModel(
+                        applicationContext,
+                        onStage = { stage -> setForegroundAsync(createForegroundInfo("IA: $stage")) }
+                    )
+                    val runtimeStatus = AiUpscaleRuntime.initializeModel(
+                        model.absolutePath,
+                        performanceProfile,
+                        backendPreference,
+                        applicationContext.applicationInfo.nativeLibraryDir
+                    )
+                    check(runtimeStatus.contains("IMDN_RTC pronto", ignoreCase = true)) {
+                        "Não foi possível inicializar o modelo neural: $runtimeStatus"
+                    }
+                    val aiScale = inputData.getDouble(KEY_AI_SCALE, 2.0)
+                    val aiResult = AiVideoUpscaleEngine.convert(
+                        context = applicationContext,
+                        uris = uris,
+                        scale = aiScale,
+                        videoBitrateKbps = videoBitrate,
+                        audioBitrateKbps = audioBitrate,
+                        rateControlMode = inputData.getString(KEY_RATE_CONTROL) ?: "CBR",
+                        audioStreamIndex = inputData.getInt(KEY_AUDIO_STREAM, -1).takeIf { it >= 0 },
+                        audioEnabled = inputData.getBoolean(KEY_AUDIO_ENABLED, true),
+                        cropEnabled = true,
+                        crop = inputData.getString(KEY_CROP),
+                        aspectMode = inputData.getString(KEY_ASPECT_MODE) ?: "AUTO",
+                        colorMode = inputData.getString(KEY_COLOR_MODE) ?: "BT709_FROM_BT601",
+                        fpsMode = inputData.getString(KEY_MODE) ?: FpsMode.AUTO_DETECT.name,
+                        outputWidth = inputData.getInt(KEY_WIDTH, 0),
+                        outputHeight = inputData.getInt(KEY_HEIGHT, 0),
+                        outputAspect = inputData.getString(KEY_OUTPUT_ASPECT) ?: "SOURCE",
+                        outputFormat = format,
+                        videoCodec = inputData.getString(KEY_VIDEO_CODEC) ?: "H264",
+                        audioCodec = inputData.getString(KEY_AUDIO_CODEC) ?: "AAC",
+                        enhancementProfile = restorationProfile,
+                        onProgress = { processed, total, fps ->
+                            lastProcessedMs = processed.toLong()
+                            lastTotalMs = total.toLong()
+                            lastFps = fps
+                            setProgressAsync(Data.Builder()
+                                .putLong(KEY_PROGRESS, processed.toLong())
+                                .putLong(KEY_TOTAL, total.toLong())
+                                .putDouble(KEY_FPS, fps)
+                                .build())
+                            val now = System.currentTimeMillis()
+                            if (now - lastHistoryWriteAt >= 1500L || processed >= total) {
+                                val percent = if (total > 0) (processed * 100L / total).coerceIn(0L, 100L).toInt() else null
+                                val progressText = if (percent != null) "IA: %d%% • %.2f quadros/s".format(java.util.Locale.US, percent, fps) else "Processando com IA…"
+                                setForegroundAsync(createForegroundInfo(progressText, percent))
+                                saveHistory(
+                                    jobId, sourceName, "Convertendo",
+                                    if (percent != null) "$progressText concluído" else "Processando com IA…",
+                                    format, "", settingsSummary, processed.toLong(), total.toLong(), fps
+                                )
+                                lastHistoryWriteAt = now
+                            }
+                        }
+                    )
+                    ConversionResult(
+                        aiResult.success,
+                        aiResult.outputFile,
+                        aiResult.message,
+                        aiResult.mediaInfo,
+                        "Backend neural: $runtimeStatus\\nPerfil de restauração: $restorationProfile\\n" + aiResult.diagnostics
+                    )
+                } else {
+                    VobConversionEngine.convert(
                     context = applicationContext,
                     inputUris = uris,
                     videoBitrateKbps = videoBitrate,
@@ -91,7 +164,8 @@ class VideoConversionWorker(
                             format, "", settingsSummary, processed, total, fps
                         )
                         lastHistoryWriteAt = now
-                    }
+                        }
+            }
                 }
             }
 
@@ -332,6 +406,11 @@ class VideoConversionWorker(
         const val KEY_CROP_ENABLED = "crop_enabled"
         const val KEY_SIMPLE_CLEANUP = "simple_cleanup"
         const val KEY_CLEANUP_LEVEL = "cleanup_level"
+        const val KEY_AI_UPSCALE = "ai_upscale"
+        const val KEY_AI_SCALE = "ai_scale"
+        const val KEY_AI_BACKEND = "ai_backend"
+        const val KEY_AI_PERFORMANCE_PROFILE = "ai_performance_profile"
+        const val KEY_AI_RESTORATION_PROFILE = "ai_restoration_profile"
         const val KEY_PROGRESS = "progress_ms"
         const val KEY_TOTAL = "total_ms"
         const val KEY_FPS = "fps"
