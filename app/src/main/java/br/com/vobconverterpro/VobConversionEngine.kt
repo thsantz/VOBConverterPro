@@ -397,11 +397,10 @@ object VobConversionEngine {
                     input.delete()
                     return ConversionResult(false, null, message, mediaInfo, diagnosticLog.toString())
                 }
-                // Probe each stage independently before probing the complete chain.
-                // A listed filter may still fail at runtime because of unsupported options
-                // or a missing linked library (notably libzimg behind zscale).
+                // Probe the filters that remain in the production chain.
+                // normalize is intentionally excluded: the Android FFmpeg build
+                // reports it as available but rejects its runtime invocation.
                 val hdrStages = listOf(
-                    "normalize/adaptação" to "normalize=blackpt=0.02:whitept=0.98:smoothing=0.8:independence=0:strength=0.72",
                     "eq/realce" to "eq=contrast=1.16:brightness=0.035:saturation=1.08:gamma=1.04:eval=frame",
                     "zscale/BT.709→BT.2020-PQ" to "zscale=primariesin=709:transferin=709:matrixin=709:rangein=limited:primaries=2020:transfer=smpte2084:matrix=2020_ncl:range=limited:npl=203"
                 )
@@ -431,7 +430,8 @@ object VobConversionEngine {
                     if (!ReturnCode.isSuccess(hdrProbe.returnCode)) failedHdrStage = "cadeia completa (interação entre filtros)"
                 }
                 if (failedHdrStage != null) {
-                    val message = "HDR10 não iniciado: falha no estágio $failedHdrStage. O diagnóstico agora registra o erro FFmpeg específico; nenhum arquivo foi exportado."
+                    val failedDetail = diagnosticLog.toString().substringAfterLast("=== TESTE HDR: $failedHdrStage ===").takeLast(1200).replace("\n", " ").trim()
+                    val message = "HDR10 não iniciado: falha no estágio $failedHdrStage. Detalhe FFmpeg: ${failedDetail.ifBlank { "sem mensagem retornada" }}. Nenhum arquivo foi exportado."
                     diagnosticLog.appendLine(message)
                     input.delete()
                     return ConversionResult(false, null, message, mediaInfo, diagnosticLog.toString().takeLast(30000))
