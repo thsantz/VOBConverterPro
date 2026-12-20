@@ -295,7 +295,7 @@ object VobConversionEngine {
         val output = File(context.cacheDir, "converted_$stamp.${normalizedFormat.lowercase(java.util.Locale.ROOT)}")
         val diagnosticLog = StringBuilder()
         return try {
-            require(!hdr10Output || (!losslessOutput && normalizedVideoCodec == "HEVC")) {
+            require(!hdr10Output || (!losslessOutput && videoCodec.equals("HEVC", ignoreCase = true))) {
                 "A saída HDR10 exige HEVC Main10 e não pode ser combinada com exportação sem perdas. Selecione HEVC e desative RAW/sem perdas."
             }
             require(losslessOutput || videoBitrateKbps in 500..40000) {
