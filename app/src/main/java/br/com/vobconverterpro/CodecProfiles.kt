@@ -4,7 +4,7 @@ package br.com.vobconverterpro
 object CodecProfiles {
     fun videoEncoders(codec: String): List<String> = when (codec.uppercase()) {
         "H264" -> listOf("h264_mediacodec", "libx264", "libopenh264")
-        "HEVC" -> listOf("hevc_mediacodec", "libx265")
+        "HEVC" -> listOf("hevc_mediacodec", "libx265", "libkvazaar")
         "MPEG4" -> listOf("mpeg4")
         "VP9" -> listOf("libvpx-vp9")
         "AV1" -> listOf("libaom-av1", "librav1e", "libsvtav1")
