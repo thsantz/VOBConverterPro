@@ -15,12 +15,12 @@ class ColorConversionTest {
 
     @Test fun sdrToHdr10ConvertsBt709ToPqAt203NitReferenceWhiteWithoutCompressingHighlights() {
         val filter = ColorConversion.sdrToHdr10Filter()
-        assertTrue(filter.contains("primariesin=bt709"))
-        assertTrue(filter.contains("transferin=bt709"))
-        assertTrue(filter.contains("matrixin=bt709"))
-        assertTrue(filter.contains("primaries=bt2020"))
+        assertTrue(filter.contains("primariesin=709"))
+        assertTrue(filter.contains("transferin=709"))
+        assertTrue(filter.contains("matrixin=709"))
+        assertTrue(filter.contains("primaries=2020"))
         assertTrue(filter.contains("transfer=smpte2084"))
-        assertTrue(filter.contains("matrix=bt2020nc"))
+        assertTrue(filter.contains("matrix=2020_ncl"))
         assertTrue(filter.contains("npl=203"))
         assertTrue(filter.contains("format=yuv420p10le"))
         assertFalse("SDR-to-HDR must not use the old HDR-to-SDR Mobius compression", filter.contains("tonemap"))
