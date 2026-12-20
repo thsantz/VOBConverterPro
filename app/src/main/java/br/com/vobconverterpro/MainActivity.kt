@@ -1262,7 +1262,7 @@ private fun VobConverterApp() {
                                                                         VobConversionEngine.convert(
                                                                             context, inputUris, kbps, fpsMode.name, selectedAudioIndex,
                                                                             audioEnabled, audioBitrate, null,
-                                                                            rateControl, colorMode, effectiveAspectMode, null,
+                                                                            rateControl, colorMode, hdr10Output, effectiveAspectMode, null,
                                                                             if (outputGeometryEnabled) outputWidth.toIntOrNull() ?: 0 else 0, if (outputGeometryEnabled) outputHeight.toIntOrNull() ?: 0 else 0, if (outputGeometryEnabled) outputScale else 1, effectiveOutputAspect,
                                                                             aspectFillMode = "CROP",
                                                                             outputFormat = outputFormat,
