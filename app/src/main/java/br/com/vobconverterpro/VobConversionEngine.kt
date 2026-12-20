@@ -390,7 +390,7 @@ object VobConversionEngine {
             }
             val filters = mutableListOf<String>()
             if (hdr10Output) {
-                val missing = listOf("zscale").filter { it !in availableFilters }
+                val missing = listOf("normalize", "eq", "zscale").filter { it !in availableFilters }
                 if (missing.isNotEmpty()) {
                     val message = "HDR10 indisponível nesta compilação do FFmpeg. Filtro ausente: ${missing.joinToString()}. Nenhum arquivo foi exportado."
                     diagnosticLog.appendLine(message)
@@ -403,7 +403,7 @@ object VobConversionEngine {
                 val hdrProbe = FFmpegKit.execute(hdrProbeCommand)
                 val hdrProbeLog = hdrProbe.allLogsAsString.orEmpty()
                 diagnosticLog.appendLine("=== PRÉ-TESTE REAL DO FILTRO HDR10 ===")
-                    .appendLine("Filtro: ${ColorConversion.sdrToHdr10Filter()}")
+                    .appendLine("Filtros exigidos: normalize (adaptação de histograma por quadro), eq (realce), zscale (PQ/BT.2020)\nFiltro: ${ColorConversion.sdrToHdr10Filter()}")
                     .appendLine("Código: ${hdrProbe.returnCode}")
                     .appendLine(hdrProbeLog.takeLast(3000))
                 if (!ReturnCode.isSuccess(hdrProbe.returnCode)) {
@@ -412,7 +412,7 @@ object VobConversionEngine {
                     input.delete()
                     return ConversionResult(false, null, message, mediaInfo, diagnosticLog.toString())
                 }
-                diagnosticLog.appendLine("HDR10 SDR→HDR: conversão BT.709→BT.2020/PQ • branco de referência nominal 203 nits • HEVC Main10 • 10-bit. Esta etapa não mede luminância física; MaxCLL/MaxFALL e SMPTE ST 2086 ainda não são gravados.")
+                diagnosticLog.appendLine("HDR10 AGRESSIVO: adaptação de exposição/contraste por histograma de cada quadro (normalize, suavização temporal 0.8, força 0.72) + realce (contraste 1.16, brilho +0.035, saturação 1.08, gamma 1.04) antes da conversão BT.709→BT.2020/PQ • HEVC Main10 • 10-bit. A adaptação é baseada em histograma, não em IA semântica; não recupera detalhes já recortados no SDR. MaxCLL/MaxFALL e SMPTE ST 2086 ainda não são medidos/gravados.")
             }
             var cleanupNotice = ""
             if (simpleCleanup) {
