@@ -13,8 +13,14 @@ class ColorConversionTest {
         assertTrue(filter.contains("out_range=tv"))
     }
 
-    @Test fun sdrToHdr10ConvertsBt709ToPqAt203NitReferenceWhiteWithoutCompressingHighlights() {
+    @Test fun sdrToHdr10UsesAdaptiveExposureAndAggressiveHighlightLiftBeforePq() {
         val filter = ColorConversion.sdrToHdr10Filter()
+        assertTrue(filter.contains("normalize=blackpt=0.02:whitept=0.98"))
+        assertTrue(filter.contains("smoothing=0.8"))
+        assertTrue(filter.contains("strength=0.72"))
+        assertTrue(filter.contains("eq=contrast=1.16:brightness=0.035"))
+        assertTrue(filter.contains("saturation=1.08"))
+        assertTrue(filter.contains("gamma=1.04"))
         assertTrue(filter.contains("primariesin=709"))
         assertTrue(filter.contains("transferin=709"))
         assertTrue(filter.contains("matrixin=709"))
@@ -23,7 +29,7 @@ class ColorConversionTest {
         assertTrue(filter.contains("matrix=2020_ncl"))
         assertTrue(filter.contains("npl=203"))
         assertTrue(filter.contains("format=yuv420p10le"))
-        assertFalse("SDR-to-HDR must not use the old HDR-to-SDR Mobius compression", filter.contains("tonemap"))
+        assertFalse(filter.contains("tonemap"))
         assertEquals("yuv420p10le", ColorConversion.outputPixelFormat(true))
         assertEquals("yuv420p", ColorConversion.outputPixelFormat(false))
         assertTrue(ColorConversion.hdr10MetadataArgs().contains("bt2020"))
@@ -31,8 +37,6 @@ class ColorConversionTest {
         assertFalse("Do not invent mastering or content-light metadata",
             ColorConversion.hdr10MetadataArgs().contains("master-display") ||
                 ColorConversion.hdr10MetadataArgs().contains("max-cll"))
-        assertFalse("The HDR conversion path does not require the HDR-to-SDR tonemap filter",
-            ColorConversion.sdrToHdr10Filter().contains("tonemap"))
     }
 
     @Test fun outputMetadataMatchesBt709PixelMatrix() {
