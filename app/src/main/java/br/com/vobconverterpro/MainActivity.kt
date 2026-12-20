@@ -192,11 +192,11 @@ private fun VobConverterApp() {
     var outputWidth by remember { mutableStateOf("") }
     var outputHeight by remember { mutableStateOf("") }
     var outputAspect by remember { mutableStateOf("SOURCE") }
-    val effectiveAspectMode = if (letterbox16x9Enabled) "CROP_16_9" else aspectMode
-    val effectiveOutputAspect = if (letterbox16x9Enabled) "16:9" else if (outputGeometryEnabled) outputAspect else "SOURCE"
     var customOutputAspect by remember { mutableStateOf("1.85:1") }
     var customAspectEditing by remember { mutableStateOf(false) }
     var outputGeometryEnabled by remember { mutableStateOf(true) }
+    val effectiveAspectMode = if (letterbox16x9Enabled) "CROP_16_9" else aspectMode
+    val effectiveOutputAspect = if (letterbox16x9Enabled) "16:9" else if (outputGeometryEnabled) outputAspect else "SOURCE"
     var aspectFillMode by remember { mutableStateOf("CROP") }
     var sequenceNotice by remember { mutableStateOf("") }
     var sequenceWarning by remember { mutableStateOf<String?>(null) }
