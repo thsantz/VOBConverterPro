@@ -43,8 +43,9 @@ dependencies {
     implementation("com.qualcomm.qti:qnn-runtime:2.34.0")
     implementation("com.qualcomm.qti:qnn-litert-delegate:2.34.0")
 
-    // Community-maintained Android FFmpegKit continuation (LGPL artifact; no GPL x264).
-    implementation("dev.ffmpegkit-maintained:ffmpeg-kit-full:8.1.9")
+    // FFmpegKit Full GPL: enables GPL encoders such as libx265 (HEVC).
+    // DVD Conversor Pro is distributed under GPL-3.0-or-later-compatible terms.
+    implementation("dev.ffmpegkit-maintained:ffmpeg-kit-full-gpl:8.1.9")
 
     testImplementation("junit:junit:4.13.2")
 }

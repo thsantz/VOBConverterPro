@@ -2,6 +2,8 @@
 
 Aplicativo Android para conversão local de vídeos, com ferramentas de tratamento de DVD e ampliação experimental por IA usando exclusivamente **IMDN_RTC**.
 
+> **Licença do aplicativo: GNU GPL-3.0.** Ao distribuir o APK, disponibilize também o código-fonte correspondente e os avisos/licenças das dependências, conforme a GPL-3.0.
+>
 > **Estado do projeto:** desenvolvimento ativo. Builds e testes automatizados são executados no GitHub Actions. A validação de qualidade, desempenho térmico, compatibilidade do delegate GPU e estabilidade em aparelhos físicos ainda é necessária.
 
 ## Plataformas e interface
@@ -37,6 +39,12 @@ A disponibilidade depende dos encoders incluídos no FFmpeg e da compatibilidade
 - Progresso, FPS estimado, cancelamento e histórico de conversões.
 - Verificação estrutural do arquivo final.
 
+## HDR10 e HEVC
+
+A dependência FFmpegKit Full GPL inclui a família de encoders GPL, incluindo **libx265**, quando presente na variante Android publicada. O modo HDR10 do aplicativo requer HEVC Main10, filtros e suporte a pixel format de 10 bits; a presença do artefato não substitui a detecção em tempo de execução. A confirmação deve ser feita no relatório do aparelho e pela inspeção do arquivo exportado (pixel format, primárias, transferência e matriz de cor).
+
+O tone mapping SDR→HDR10 reorganiza a faixa tonal e a codificação de cor, mas não recupera detalhes de realces que não existiam na fonte SDR.
+
 ## Ampliação por IA — IMDN_RTC
 
 O aplicativo possui **um único modelo de IA: IMDN_RTC**, executado com TensorFlow Lite.
@@ -55,6 +63,17 @@ As opções de saída 3x e 4x, quando selecionadas, ampliam convencionalmente o 
 
 O repositório upstream disponibiliza o checkpoint, mas não contém um arquivo LICENSE explícito para os pesos. Os termos aplicáveis à redistribuição/uso do checkpoint devem ser confirmados com os autores. O APK não embute os pesos; o app baixa o arquivo diretamente da revisão upstream fixada.
 
+## Licenciamento e dependências
+
+- O código do DVD Conversor Pro é distribuído sob **GNU GPL versão 3**; consulte o arquivo [LICENSE](LICENSE).
+- FFmpegKit Maintained Full GPL 8.1.9: dependência usada para disponibilizar encoders como `libx265`. Consulte também os avisos e termos publicados pelo projeto FFmpegKit Maintained e pelos componentes incluídos.
+- Jetpack Compose / Material 3
+- Kotlin Coroutines
+- TensorFlow Lite 2.17.0 + GPU Delegate
+- Qualcomm QNN 2.34.0
+
+Quem redistribuir o aplicativo deve observar a GPL-3.0 e as licenças individuais das dependências, incluindo a disponibilização do código-fonte correspondente e dos avisos exigidos.
+
 ## Limites e validação
 
 - A prévia IA e o pipeline de vídeo precisam ser testados em aparelhos reais.
@@ -71,9 +90,3 @@ O repositório upstream disponibiliza o checkpoint, mas não contém um arquivo 
 
 O workflow GitHub Actions executa testes unitários, compila o APK debug e publica o artefato após sucesso.
 
-## Dependências principais
-
-- Jetpack Compose / Material 3
-- Kotlin Coroutines
-- TensorFlow Lite 2.17.0 + GPU Delegate
-- FFmpegKit maintained (artefato Android LGPL)
