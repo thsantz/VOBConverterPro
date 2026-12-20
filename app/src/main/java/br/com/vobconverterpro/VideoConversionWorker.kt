@@ -129,6 +129,7 @@ class VideoConversionWorker(
                         crop = inputData.getString(KEY_CROP),
                         rateControlMode = inputData.getString(KEY_RATE_CONTROL) ?: "CBR",
                         colorMode = inputData.getString(KEY_COLOR_MODE) ?: "BT709_FROM_BT601",
+                        hdr10Output = inputData.getBoolean(KEY_HDR10_OUTPUT, false),
                         aspectMode = inputData.getString(KEY_ASPECT_MODE) ?: "AUTO",
                         manualCrop = inputData.getString(KEY_MANUAL_CROP),
                         outputWidth = inputData.getInt(KEY_WIDTH, 0),
@@ -393,6 +394,7 @@ class VideoConversionWorker(
         const val KEY_CROP = "crop"
         const val KEY_RATE_CONTROL = "rate_control"
         const val KEY_COLOR_MODE = "color_mode"
+        const val KEY_HDR10_OUTPUT = "hdr10_output"
         const val KEY_ASPECT_MODE = "aspect_mode"
         const val KEY_MANUAL_CROP = "manual_crop"
         const val KEY_WIDTH = "output_width"
