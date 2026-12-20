@@ -1,26 +1,30 @@
 package br.com.vobconverterpro
 
-/**
-     * Conservative SDR-to-HDR10 treatment. Avoids normalize because the
-     * bundled Android FFmpeg build rejects that filter at runtime on some inputs.
-     * Applies a predictable highlight/contrast lift before BT.2020/PQ encoding.
-     * This is not semantic AI and cannot restore clipped SDR detail.
-     */
-    fun sdrToHdr10Filter(): String =
-        "eq=contrast=1.16:brightness=0.035:saturation=1.08:gamma=1.04:eval=frame," +
-            "zscale=primariesin=709:transferin=709:matrixin=709:rangein=limited:primaries=2020:transfer=smpte2084:matrix=2020_ncl:range=limited:npl=203," +
-            "format=yuv420p10le"
+object ColorConversion {
+    const val BT709_FROM_BT601 = "BT709_FROM_BT601"
 
-    fun hdr10MetadataArgs(): String =
-        "-color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc -color_range tv"
+    /**
+         * Conservative SDR-to-HDR10 treatment. Avoids normalize because the
+         * bundled Android FFmpeg build rejects that filter at runtime on some inputs.
+         * Applies a predictable highlight/contrast lift before BT.2020/PQ encoding.
+         * This is not semantic AI and cannot restore clipped SDR detail.
+         */
+        fun sdrToHdr10Filter(): String =
+            "eq=contrast=1.16:brightness=0.035:saturation=1.08:gamma=1.04:eval=frame," +
+                "zscale=primariesin=709:transferin=709:matrixin=709:rangein=limited:primaries=2020:transfer=smpte2084:matrix=2020_ncl:range=limited:npl=203," +
+                "format=yuv420p10le"
 
-    fun outputPixelFormat(hdr10: Boolean): String = if (hdr10) "yuv420p10le" else "yuv420p"
+        fun hdr10MetadataArgs(): String =
+            "-color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc -color_range tv"
 
-    fun bt601ToBt709Filter(): String =
-        "scale=iw:ih:in_color_matrix=bt601:out_color_matrix=bt709:out_range=tv"
+        fun outputPixelFormat(hdr10: Boolean): String = if (hdr10) "yuv420p10le" else "yuv420p"
 
-    fun outputMetadataArgs(mode: String): String =
-        if (mode == BT709_FROM_BT601) {
-            "-color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range tv"
-        } else ""
+        fun bt601ToBt709Filter(): String =
+            "scale=iw:ih:in_color_matrix=bt601:out_color_matrix=bt709:out_range=tv"
+
+        fun outputMetadataArgs(mode: String): String =
+            if (mode == BT709_FROM_BT601) {
+                "-color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range tv"
+            } else ""
+    }
 }
