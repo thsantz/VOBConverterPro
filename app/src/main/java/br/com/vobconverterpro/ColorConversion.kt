@@ -20,6 +20,22 @@ object ColorConversion {
     fun outputPixelFormat(hdr10: Boolean): String = if (hdr10) "yuv420p10le" else "yuv420p"
 
     /**
+     * Some Android FFmpeg builds omit the HEVC profile label in their human-readable
+     * probe output even when libx265 was explicitly invoked with -profile:v main10.
+     * In that case, require both the actual 10-bit pixel format and the encoder tag
+     * before accepting the stream. An 8-bit stream or an unknown encoder is rejected.
+     */
+    fun confirmsMain10(videoLine: String, probeLog: String): Boolean {
+        val profileReported = Regex("""\\bmain\\s*10\\b""", RegexOption.IGNORE_CASE)
+            .containsMatchIn(videoLine)
+        if (profileReported) return true
+        val tenBit = videoLine.contains("yuv420p10le", ignoreCase = true)
+        val knownTenBitEncoder = Regex("""(?:libx265|hevc_mediacodec|libkvazaar)""", RegexOption.IGNORE_CASE)
+            .containsMatchIn(probeLog)
+        return tenBit && knownTenBitEncoder
+    }
+
+    /**
      * Reports static HDR metadata actually found by FFmpeg's output probe.
      * Absence is informational: never fabricate mastering or content-light values.
      */
