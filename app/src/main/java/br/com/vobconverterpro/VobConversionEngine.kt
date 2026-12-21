@@ -960,8 +960,8 @@ object VobConversionEngine {
                 results.add("Amostra ${index + 1} ($seek s): indisponível" + if (reason.isNotBlank()) " • $reason" else "")
             }
         }
-        return if (results.isEmpty()) "Nenhuma amostra válida." else results.joinToString("\\n") +
-            "\\nObservação: YAVG/YMAX são estatísticas de luma codificada da fonte SDR; não representam nits nem MaxCLL/MaxFALL."
+        return if (results.isEmpty()) "Nenhuma amostra válida." else results.joinToString("\n") +
+            "\nObservação: YAVG/YMAX são estatísticas de luma codificada da fonte SDR; não representam nits nem MaxCLL/MaxFALL."
     }
     private fun parseDurationMillis(log: String): Long {
         val groups = Regex("""Duration:\s*(\d{2}):(\d{2}):(\d{2}(?:\.\d+)?)""")
