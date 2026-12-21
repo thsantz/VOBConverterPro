@@ -53,6 +53,16 @@ class ColorConversionTest {
         assertTrue(absent.contains("MaxCLL/MaxFALL ausentes"))
     }
 
+    @Test fun parsesSignalStatsAsSourceLumaNotNits() {
+        val stats = ColorConversion.parseSignalStats(
+            "frame:0 lavfi.signalstats.YAVG=82.50 lavfi.signalstats.YMAX=219"
+        )
+        assertEquals(82.50, stats!!.first, 0.001)
+        assertEquals(219.0, stats.second, 0.001)
+        assertEquals(null, ColorConversion.parseSignalStats("frame:0 YAVG=220 YMAX=100"))
+        assertEquals(null, ColorConversion.parseSignalStats("sem metadados"))
+    }
+
     @Test fun outputMetadataMatchesBt709PixelMatrix() {
         assertEquals("-color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range tv",
             ColorConversion.outputMetadataArgs(ColorConversion.BT709_FROM_BT601))
