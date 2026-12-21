@@ -786,7 +786,8 @@ object VobConversionEngine {
                         (if (previewDurationSeconds > 0) "Prévia de até $previewDurationSeconds segundos gerada e validada usando $encoder."
                         else "Conversão concluída e validada usando $encoder. ${inputUris.size} arquivo(s) processado(s)." + if (losslessOutput) " Modo sem perdas confirmado." else "") + cleanupNotice,
                         mediaInfo + " • Saída verificada: $outputSummary • Verificação final: $normalizedFormat com vídeo $normalizedVideoCodec" +
-                            if (outputProbe.contains("Audio:")) " e áudio $normalizedAudioCodec presente." else "; sem faixa de áudio.")
+                            (if (outputProbe.contains("Audio:")) " e áudio $normalizedAudioCodec presente." else "; sem faixa de áudio.") +
+                            (if (hdr10Output) " • Metadados estáticos: " + ColorConversion.hdr10StaticMetadataSummary(outputProbe) else ""))
                 }
                 if (ReturnCode.isCancel(session.returnCode)) {
                     input.delete()
