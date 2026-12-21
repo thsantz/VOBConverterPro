@@ -436,7 +436,7 @@ object VobConversionEngine {
                     input.delete()
                     return ConversionResult(false, null, message, mediaInfo, diagnosticLog.toString().takeLast(30000))
                 }
-                diagnosticLog.appendLine("HDR10 AGRESSIVO: adaptação de exposição/contraste por histograma de cada quadro (normalize, suavização temporal 0.8, força 0.72) + realce (contraste 1.16, brilho +0.035, saturação 1.08, gamma 1.04) antes da conversão BT.709→BT.2020/PQ • HEVC Main10 • 10-bit. A adaptação é baseada em histograma, não em IA semântica; não recupera detalhes já recortados no SDR. MaxCLL/MaxFALL e SMPTE ST 2086 ainda não são medidos/gravados.")
+                diagnosticLog.appendLine("HDR10: realce controlado (contraste 1.16, brilho +0.035, saturação 1.08, gamma 1.04) antes da conversão BT.709→BT.2020/PQ • HEVC Main10 • 10-bit. Não é IA semântica e não recupera detalhes já recortados no SDR. MaxCLL/MaxFALL e SMPTE ST 2086 não são gerados porque ainda não há análise confiável da luminância real do conteúdo.")
             }
             var cleanupNotice = ""
             if (simpleCleanup) {
@@ -769,7 +769,7 @@ object VobConversionEngine {
                         outputProbe,
                         expectedDurationMs,
                         audioStreamIndex != null || probeText.contains("Audio:"),
-                        normalizedFormat, normalizedVideoCodec, normalizedAudioCodec
+                        normalizedFormat, normalizedVideoCodec, normalizedAudioCodec, hdr10Output
                     )
                     if (validation != null) {
                         lastError = validation
@@ -889,7 +889,7 @@ object VobConversionEngine {
      * Do not trust only FFmpeg's exit code: probe the finished container and
      * reject truncated or unexpected outputs before exposing the MP4 to the user.
      */
-    private fun validateOutput(log: String, sourceDurationMs: Long, audioExpected: Boolean, format: String, videoCodec: String, audioCodec: String): String? {
+    private fun validateOutput(log: String, sourceDurationMs: Long, audioExpected: Boolean, format: String, videoCodec: String, audioCodec: String, hdr10Output: Boolean = false): String? {
         val containerDetected = when (format) {
             "MKV" -> log.contains("matroska", true) || log.contains("webm", true)
             "MOV" -> log.contains("Input #0, mov", true)
@@ -902,6 +902,20 @@ object VobConversionEngine {
         val expectedVideoToken = CodecProfiles.videoProbeToken(videoCodec)
         if (expectedVideoToken == null || !videoLine.contains(expectedVideoToken, true)) {
             return "Validação falhou: o codec de vídeo esperado ($videoCodec) não foi encontrado no arquivo $format."
+        }
+        if (hdr10Output) {
+            // Validate the encoded stream itself, not only the requested encoder flags.
+            // FFmpeg's input probe exposes pixel format and the colorimetry attached to the stream.
+            if (!videoLine.contains("Main 10", true) && !videoLine.contains("main10", true)) {
+                return "Validação HDR10 falhou: o perfil HEVC Main 10 não foi confirmado na saída."
+            }
+            if (!videoLine.contains("yuv420p10le", true)) {
+                return "Validação HDR10 falhou: a saída não foi identificada como vídeo 10-bit (yuv420p10le)."
+            }
+            if (!videoLine.contains("bt2020", true) || !videoLine.contains("smpte2084", true) ||
+                !videoLine.contains("bt2020nc", true)) {
+                return "Validação HDR10 falhou: a saída não confirmou BT.2020, matriz BT.2020 non-constant e transferência PQ/ST 2084."
+            }
         }
         if (audioExpected && !CodecProfiles.audioProbeMatches(log, audioCodec)) {
             return "Validação falhou: o codec de áudio esperado ($audioCodec) não foi encontrado no arquivo $format."
