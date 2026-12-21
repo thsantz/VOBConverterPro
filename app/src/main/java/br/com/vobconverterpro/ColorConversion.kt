@@ -19,6 +19,20 @@ object ColorConversion {
 
     fun outputPixelFormat(hdr10: Boolean): String = if (hdr10) "yuv420p10le" else "yuv420p"
 
+    /**
+     * Reports static HDR metadata actually found by FFmpeg's output probe.
+     * Absence is informational: never fabricate mastering or content-light values.
+     */
+    fun hdr10StaticMetadataSummary(probeLog: String): String {
+        val hasMastering = Regex("""Mastering display metadata""", RegexOption.IGNORE_CASE)
+            .containsMatchIn(probeLog)
+        val hasContentLight = Regex("""Content light level metadata|MaxCLL|MaxFALL""", RegexOption.IGNORE_CASE)
+            .containsMatchIn(probeLog)
+        val mastering = if (hasMastering) "SMPTE ST 2086 detectado" else "SMPTE ST 2086 ausente"
+        val contentLight = if (hasContentLight) "MaxCLL/MaxFALL detectados" else "MaxCLL/MaxFALL ausentes"
+        return "$mastering • $contentLight"
+    }
+
     fun bt601ToBt709Filter(): String =
         "scale=iw:ih:in_color_matrix=bt601:out_color_matrix=bt709:out_range=tv"
 
