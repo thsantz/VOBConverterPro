@@ -41,7 +41,7 @@ class ColorConversionTest {
 
     @Test fun hdr10StaticMetadataSummaryReportsOnlyMetadataPresentInProbe() {
         val complete = ColorConversion.hdr10StaticMetadataSummary(
-            "Mastering display metadata: has_primaries=1\\nContent light level metadata: MaxCLL=1000, MaxFALL=400"
+            "Mastering display metadata: has_primaries=1\nContent light level metadata: MaxCLL=1000, MaxFALL=400"
         )
         assertTrue(complete.contains("SMPTE ST 2086 detectado"))
         assertTrue(complete.contains("MaxCLL/MaxFALL detectados"))
