@@ -390,9 +390,9 @@ object VobConversionEngine {
             }
             val filters = mutableListOf<String>()
             if (hdr10Output) {
-                val missing = listOf("normalize", "eq", "zscale").filter { it !in availableFilters }
+                val missing = listOf("eq", "zscale").filter { it !in availableFilters }
                 if (missing.isNotEmpty()) {
-                    val message = "HDR10 indisponível nesta compilação do FFmpeg. Filtro ausente: ${missing.joinToString()}. Nenhum arquivo foi exportado."
+                    val message = "HDR10 indisponível nesta compilação do FFmpeg. Filtro necessário ausente: ${missing.joinToString()}. Nenhum arquivo foi exportado."
                     diagnosticLog.appendLine(message)
                     input.delete()
                     return ConversionResult(false, null, message, mediaInfo, diagnosticLog.toString())
