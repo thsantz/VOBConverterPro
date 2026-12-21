@@ -310,8 +310,8 @@ object VobConversionEngine {
 
             if (cancelRequested) throw CancellationException("Conversão cancelada pelo usuário.")
             val probeText = FFmpegKit.execute("-hide_banner -i ${quote(input.absolutePath)}").allLogsAsString.orEmpty()
+            val sourceDurationMs = parseDurationMillis(probeText)
             if (previewDurationSeconds in 1..300) {
-                val sourceDurationMs = parseDurationMillis(probeText)
                 val requestedStartMs = previewStartSeconds.coerceAtLeast(0).toLong() * 1000L
                 require(sourceDurationMs <= 0L || requestedStartMs < sourceDurationMs) {
                     "O ponto inicial escolhido está além do fim do vídeo. Informe um segundo menor que a duração da fonte."
@@ -956,7 +956,7 @@ object VobConversionEngine {
             if (ReturnCode.isSuccess(session.returnCode) && stats != null) {
                 results.add("Amostra ${index + 1} ($seek s): YAVG=${"%.2f".format(java.util.Locale.US, stats.first)} • YMAX=${"%.2f".format(java.util.Locale.US, stats.second)}")
             } else {
-                val reason = log.lineSequence().filter { it.contains("error", true) || it.contains("failed", true) }.takeLast(2).joinToString(" ").take(240)
+                val reason = log.lineSequence().filter { it.contains("error", true) || it.contains("failed", true) }.toList().takeLast(2).joinToString(" ").take(240)
                 results.add("Amostra ${index + 1} ($seek s): indisponível" + if (reason.isNotBlank()) " • $reason" else "")
             }
         }
