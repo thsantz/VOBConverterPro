@@ -1630,7 +1630,7 @@ private fun VobConverterApp() {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("SAÍDA HDR10 • SDR 8-BIT → 10-BIT", style = MaterialTheme.typography.titleSmall)
-                            Text("Mapeamento de tons para BT.2020/PQ. Não usa IA; exige filtros zscale/tonemap e encoder HEVC Main10.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                            Text("Converte SDR para HEVC Main10 de 10 bits, com realce controlado e sinalização BT.2020/PQ. Não usa IA. Metadados de mastering e luminância (ST 2086, MaxCLL/MaxFALL) ainda não são gerados.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                         }
                         Switch(
                             checked = hdr10Output,
@@ -1646,7 +1646,7 @@ private fun VobConverterApp() {
                         )
                     }
                     if (hdr10Output) {
-                        Text("HDR10 ativo: saída HEVC 10-bit (yuv420p10le), BT.2020 e PQ/ST 2084. Não executa upscale neural.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+                        Text("HDR10 ativo: HEVC Main10 • 10-bit • BT.2020/PQ. A validação final confere perfil, profundidade de cor e sinalização. ST 2086/MaxCLL/MaxFALL não são inventados.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
                     }
                     }
                 }
