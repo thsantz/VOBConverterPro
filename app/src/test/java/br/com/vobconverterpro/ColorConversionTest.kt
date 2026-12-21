@@ -39,6 +39,14 @@ class ColorConversionTest {
                 ColorConversion.hdr10MetadataArgs().contains("max-cll"))
     }
 
+    @Test fun main10ValidationAcceptsOmittedProfileOnlyWithTenBitAndKnownEncoder() {
+        val videoLine = "Video: hevc, yuv420p10le(tv, bt2020nc/bt2020/smpte2084), 1920x1080"
+        assertTrue(ColorConversion.confirmsMain10(videoLine, "ENCODER : Lavc62 libx265"))
+        assertTrue(ColorConversion.confirmsMain10("Video: hevc (Main 10), yuv420p10le", ""))
+        assertFalse(ColorConversion.confirmsMain10(videoLine.replace("yuv420p10le", "yuv420p"), "ENCODER : Lavc62 libx265"))
+        assertFalse(ColorConversion.confirmsMain10(videoLine, "ENCODER : unknown"))
+    }
+
     @Test fun hdr10StaticMetadataSummaryReportsOnlyMetadataPresentInProbe() {
         val complete = ColorConversion.hdr10StaticMetadataSummary(
             "Mastering display metadata: has_primaries=1\nContent light level metadata: MaxCLL=1000, MaxFALL=400"
