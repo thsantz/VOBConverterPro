@@ -39,7 +39,7 @@ object ColorConversion {
      */
     fun parseSignalStats(log: String): Pair<Double, Double>? {
         fun read(key: String): Double? {
-            val match = Regex("""(?:lavfi\\.signalstats\\.)?$key=([0-9]+(?:\\.[0-9]+)?)""", RegexOption.IGNORE_CASE)
+            val match = Regex("""(?:lavfi\.signalstats\.)?$key=([0-9]+(?:\.[0-9]+)?)""", RegexOption.IGNORE_CASE)
                 .findAll(log).lastOrNull() ?: return null
             return match.groupValues[1].toDoubleOrNull()
         }
