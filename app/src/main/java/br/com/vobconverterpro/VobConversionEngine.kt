@@ -949,7 +949,7 @@ object VobConversionEngine {
             if (cancelRequested) return "Análise interrompida pelo usuário."
             val second = (durationMs * fraction / 1000.0).coerceAtLeast(0.0)
             val seek = String.format(java.util.Locale.US, "%.3f", second)
-            val command = "-hide_banner -loglevel info -ss $seek -i ${quote(input.absolutePath)} -vf signalstats,metadata=print -frames:v 1 -an -f null -"
+            val command = "-hide_banner -loglevel info -ss $seek -i ${quote(input.absolutePath)} -vf signalstats,metadata=mode=print -frames:v 1 -an -f null -"
             val session = FFmpegKit.execute(command)
             val log = session.allLogsAsString.orEmpty()
             val stats = ColorConversion.parseSignalStats(log)
