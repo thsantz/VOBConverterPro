@@ -39,6 +39,20 @@ class ColorConversionTest {
                 ColorConversion.hdr10MetadataArgs().contains("max-cll"))
     }
 
+    @Test fun hdr10StaticMetadataSummaryReportsOnlyMetadataPresentInProbe() {
+        val complete = ColorConversion.hdr10StaticMetadataSummary(
+            "Mastering display metadata: has_primaries=1\\nContent light level metadata: MaxCLL=1000, MaxFALL=400"
+        )
+        assertTrue(complete.contains("SMPTE ST 2086 detectado"))
+        assertTrue(complete.contains("MaxCLL/MaxFALL detectados"))
+
+        val absent = ColorConversion.hdr10StaticMetadataSummary(
+            "Video: hevc (Main 10), yuv420p10le(tv, bt2020nc/bt2020/smpte2084)"
+        )
+        assertTrue(absent.contains("SMPTE ST 2086 ausente"))
+        assertTrue(absent.contains("MaxCLL/MaxFALL ausentes"))
+    }
+
     @Test fun outputMetadataMatchesBt709PixelMatrix() {
         assertEquals("-color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range tv",
             ColorConversion.outputMetadataArgs(ColorConversion.BT709_FROM_BT601))
