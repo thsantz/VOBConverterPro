@@ -917,8 +917,8 @@ object VobConversionEngine {
         if (hdr10Output) {
             // Validate the encoded stream itself, not only the requested encoder flags.
             // FFmpeg's input probe exposes pixel format and the colorimetry attached to the stream.
-            if (!videoLine.contains("Main 10", true) && !videoLine.contains("main10", true)) {
-                return "Validação HDR10 falhou: o perfil HEVC Main 10 não foi confirmado na saída."
+            if (!ColorConversion.confirmsMain10(videoLine, log)) {
+                return "Validação HDR10 falhou: Main 10 não pôde ser confirmado. O perfil precisa ser informado pelo FFmpeg ou inferido de yuv420p10le com encoder HEVC de 10 bits reconhecido."
             }
             if (!videoLine.contains("yuv420p10le", true)) {
                 return "Validação HDR10 falhou: a saída não foi identificada como vídeo 10-bit (yuv420p10le)."
