@@ -401,7 +401,7 @@ object VobConversionEngine {
                 // SDR code values, not physical luminance in nits and never copied
                 // into MaxCLL/MaxFALL metadata.
                 if ("signalstats" in availableFilters && "metadata" in availableFilters) {
-                    val lumaReport = analyzeSourceLuma(input, durationMs)
+                    val lumaReport = analyzeSourceLuma(input, sourceDurationMs)
                     diagnosticLog.appendLine("=== ANÁLISE DE LUMINÂNCIA DA FONTE (SDR) ===")
                         .appendLine(lumaReport)
                 } else {
