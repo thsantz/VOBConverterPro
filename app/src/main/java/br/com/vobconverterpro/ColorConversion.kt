@@ -33,6 +33,22 @@ object ColorConversion {
         return "$mastering • $contentLight"
     }
 
+    /**
+     * Parses FFmpeg signalstats metadata from a sampled SDR frame.
+     * Values are source luma code statistics, not nits and not HDR MaxCLL.
+     */
+    fun parseSignalStats(log: String): Pair<Double, Double>? {
+        fun read(key: String): Double? {
+            val match = Regex("""(?:lavfi\\.signalstats\\.)?$key=([0-9]+(?:\\.[0-9]+)?)""", RegexOption.IGNORE_CASE)
+                .findAll(log).lastOrNull() ?: return null
+            return match.groupValues[1].toDoubleOrNull()
+        }
+        val average = read("YAVG") ?: return null
+        val maximum = read("YMAX") ?: return null
+        if (!average.isFinite() || !maximum.isFinite() || average < 0.0 || maximum < average) return null
+        return average to maximum
+    }
+
     fun bt601ToBt709Filter(): String =
         "scale=iw:ih:in_color_matrix=bt601:out_color_matrix=bt709:out_range=tv"
 
