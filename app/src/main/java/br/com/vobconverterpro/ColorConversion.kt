@@ -26,7 +26,7 @@ object ColorConversion {
      * before accepting the stream. An 8-bit stream or an unknown encoder is rejected.
      */
     fun confirmsMain10(videoLine: String, probeLog: String): Boolean {
-        val profileReported = Regex("""\\bmain\\s*10\\b""", RegexOption.IGNORE_CASE)
+        val profileReported = Regex("""\bmain\s*10\b""", RegexOption.IGNORE_CASE)
             .containsMatchIn(videoLine)
         if (profileReported) return true
         val tenBit = videoLine.contains("yuv420p10le", ignoreCase = true)
