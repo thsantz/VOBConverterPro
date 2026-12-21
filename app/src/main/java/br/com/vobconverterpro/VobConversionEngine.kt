@@ -397,6 +397,16 @@ object VobConversionEngine {
                     input.delete()
                     return ConversionResult(false, null, message, mediaInfo, diagnosticLog.toString())
                 }
+                // Sample source luma at five points for diagnostics only. These are
+                // SDR code values, not physical luminance in nits and never copied
+                // into MaxCLL/MaxFALL metadata.
+                if ("signalstats" in availableFilters && "metadata" in availableFilters) {
+                    val lumaReport = analyzeSourceLuma(input, durationMs)
+                    diagnosticLog.appendLine("=== ANÁLISE DE LUMINÂNCIA DA FONTE (SDR) ===")
+                        .appendLine(lumaReport)
+                } else {
+                    diagnosticLog.appendLine("Análise de luminância SDR ignorada: signalstats/metadata indisponível nesta compilação.")
+                }
                 // Probe the filters that remain in the production chain.
                 // normalize is intentionally excluded: the Android FFmpeg build
                 // reports it as available but rejects its runtime invocation.
@@ -931,6 +941,28 @@ object VobConversionEngine {
         return null
     }
 
+    private fun analyzeSourceLuma(input: File, durationMs: Long): String {
+        if (durationMs <= 0L) return "Duração desconhecida; amostragem não executada."
+        val fractions = listOf(0.10, 0.30, 0.50, 0.70, 0.90)
+        val results = mutableListOf<String>()
+        fractions.forEachIndexed { index, fraction ->
+            if (cancelRequested) return "Análise interrompida pelo usuário."
+            val second = (durationMs * fraction / 1000.0).coerceAtLeast(0.0)
+            val seek = String.format(java.util.Locale.US, "%.3f", second)
+            val command = "-hide_banner -loglevel info -ss $seek -i ${quote(input.absolutePath)} -vf signalstats,metadata=print -frames:v 1 -an -f null -"
+            val session = FFmpegKit.execute(command)
+            val log = session.allLogsAsString.orEmpty()
+            val stats = ColorConversion.parseSignalStats(log)
+            if (ReturnCode.isSuccess(session.returnCode) && stats != null) {
+                results.add("Amostra ${index + 1} ($seek s): YAVG=${"%.2f".format(java.util.Locale.US, stats.first)} • YMAX=${"%.2f".format(java.util.Locale.US, stats.second)}")
+            } else {
+                val reason = log.lineSequence().filter { it.contains("error", true) || it.contains("failed", true) }.takeLast(2).joinToString(" ").take(240)
+                results.add("Amostra ${index + 1} ($seek s): indisponível" + if (reason.isNotBlank()) " • $reason" else "")
+            }
+        }
+        return if (results.isEmpty()) "Nenhuma amostra válida." else results.joinToString("\\n") +
+            "\\nObservação: YAVG/YMAX são estatísticas de luma codificada da fonte SDR; não representam nits nem MaxCLL/MaxFALL."
+    }
     private fun parseDurationMillis(log: String): Long {
         val groups = Regex("""Duration:\s*(\d{2}):(\d{2}):(\d{2}(?:\.\d+)?)""")
             .find(log)?.groupValues ?: return 0L
