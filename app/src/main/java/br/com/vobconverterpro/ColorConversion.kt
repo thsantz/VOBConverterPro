@@ -73,7 +73,7 @@ object ColorConversion {
      */
     fun hdr10ContentLightValues(probeLog: String): Hdr10ContentLight? {
         val paired = Regex(
-            """(?:MaxCLL\\s*[=:]\\s*(\\d+)\\s*[,; ]+\\s*MaxFALL\\s*[=:]\\s*(\\d+)|\\bcll\\s*=\\s*(\\d+)\\s*,\\s*(\\d+))""",
+            """(?:MaxCLL\s*[=:]\s*(\d+)\s*[,; ]+\s*MaxFALL\s*[=:]\s*(\d+)|\bcll\s*=\s*(\d+)\s*,\s*(\d+))""",
             RegexOption.IGNORE_CASE
         ).find(probeLog)
         if (paired != null) {
@@ -85,11 +85,11 @@ object ColorConversion {
         }
 
         val traceMaxCll = Regex(
-            """max_content_light_level\\s*(?:=|:)??\\s*(\\d+)""",
+            """max_content_light_level\s*(?:=|:)?\s*(\d+)""",
             RegexOption.IGNORE_CASE
         ).find(probeLog)?.groupValues?.get(1)?.toIntOrNull()
         val traceMaxFall = Regex(
-            """max_pic_average_light_level\\s*(?:=|:)??\\s*(\\d+)""",
+            """max_pic_average_light_level\s*(?:=|:)?\s*(\d+)""",
             RegexOption.IGNORE_CASE
         ).find(probeLog)?.groupValues?.get(1)?.toIntOrNull()
         return if (traceMaxCll != null && traceMaxFall != null) {
