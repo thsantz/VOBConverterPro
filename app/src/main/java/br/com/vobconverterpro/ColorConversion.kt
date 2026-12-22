@@ -19,6 +19,9 @@ object ColorConversion {
 
     fun outputPixelFormat(hdr10: Boolean): String = if (hdr10) "yuv420p10le" else "yuv420p"
 
+    /** Enable x265 HDR10 bitstream signaling without fabricating static mastering/light metadata. */
+    fun hdr10EncoderArgs(): String = "-x265-params hdr10=1"
+
     /**
      * Some Android FFmpeg builds omit the HEVC profile label in their human-readable
      * probe output even when libx265 was explicitly invoked with -profile:v main10.
