@@ -6,6 +6,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ColorConversionTest {
+    @Test fun hdr10TestProfileUsesExplicitSyntheticHighContentLightValues() {
+        val testValues = ColorConversion.hdr10TestContentLight()
+        assertEquals(1000, testValues.maxCllNits)
+        assertEquals(400, testValues.maxFallNits)
+        assertEquals(
+            "-x265-params hdr10=1:max-cll=1000,400",
+            ColorConversion.hdr10EncoderArgs(testValues)
+        )
+    }
+
     @Test fun dvdBt601ToBt709UsesExplicitMatrixAndLimitedRange() {
         val filter = ColorConversion.bt601ToBt709Filter()
         assertTrue(filter.contains("in_color_matrix=bt601"))
