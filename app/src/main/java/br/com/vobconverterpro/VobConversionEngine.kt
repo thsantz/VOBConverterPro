@@ -880,7 +880,7 @@ object VobConversionEngine {
         val probeLog = probe.allLogsAsString.orEmpty()
         check(ReturnCode.isSuccess(probe.returnCode)) {
             "Falha ao identificar as dimensões do sinal PQ: " +
-                probeLog.lineSequence().filter { it.contains("error", true) }.takeLast(3).joinToString(" ").take(500)
+                probeLog.lineSequence().filter { it.contains("error", true) }.toList().takeLast(3).joinToString(" ").take(500)
         }
         val outputVideoLine = probeLog.lineSequence().filter { it.contains("Video:", true) }.lastOrNull().orEmpty()
         check(outputVideoLine.contains("yuv444p10le", true)) {
@@ -922,7 +922,7 @@ object VobConversionEngine {
             check(ReturnCode.isSuccess(completed.returnCode)) {
                 val detail = completed.allLogsAsString.orEmpty().lineSequence()
                     .filter { it.contains("error", true) || it.contains("failed", true) }
-                    .takeLast(4).joinToString(" ").take(700)
+                    .toList().takeLast(4).joinToString(" ").take(700)
                 "FFmpeg não conseguiu analisar os quadros HDR10 (código ${completed.returnCode}). $detail"
             }
             val measured = reader.await()
