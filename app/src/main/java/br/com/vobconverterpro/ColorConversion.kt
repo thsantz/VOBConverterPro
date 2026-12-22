@@ -72,6 +72,20 @@ object ColorConversion {
      * probe does not print side-data summaries.
      */
     fun hdr10ContentLightValues(probeLog: String): Hdr10ContentLight? {
+        // Prefer trace_headers fields: container/encoder text may still contain
+        // stale x265 option strings such as cll=0,0 even when the bitstream SEI differs.
+        val traceMaxCll = Regex(
+            """max_content_light_level\s*(?:=|:)?\s*(\d+)""",
+            RegexOption.IGNORE_CASE
+        ).find(probeLog)?.groupValues?.get(1)?.toIntOrNull()
+        val traceMaxFall = Regex(
+            """max_pic_average_light_level\s*(?:=|:)?\s*(\d+)""",
+            RegexOption.IGNORE_CASE
+        ).find(probeLog)?.groupValues?.get(1)?.toIntOrNull()
+        if (traceMaxCll != null && traceMaxFall != null) {
+            return Hdr10ContentLight(traceMaxCll, traceMaxFall)
+        }
+
         val paired = Regex(
             """(?:MaxCLL\s*[=:]\s*(\d+)\s*[,; ]+\s*MaxFALL\s*[=:]\s*(\d+)|\bcll\s*=\s*(\d+)\s*,\s*(\d+))""",
             RegexOption.IGNORE_CASE
@@ -83,18 +97,7 @@ object ColorConversion {
                 ?: paired.groupValues[4].toIntOrNull()
             if (first != null && second != null) return Hdr10ContentLight(first, second)
         }
-
-        val traceMaxCll = Regex(
-            """max_content_light_level\s*(?:=|:)?\s*(\d+)""",
-            RegexOption.IGNORE_CASE
-        ).find(probeLog)?.groupValues?.get(1)?.toIntOrNull()
-        val traceMaxFall = Regex(
-            """max_pic_average_light_level\s*(?:=|:)?\s*(\d+)""",
-            RegexOption.IGNORE_CASE
-        ).find(probeLog)?.groupValues?.get(1)?.toIntOrNull()
-        return if (traceMaxCll != null && traceMaxFall != null) {
-            Hdr10ContentLight(traceMaxCll, traceMaxFall)
-        } else null
+        return null
     }
 
     fun hdr10StaticMetadataSummary(probeLog: String): String {
