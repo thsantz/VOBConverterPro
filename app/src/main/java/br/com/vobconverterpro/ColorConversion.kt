@@ -84,6 +84,51 @@ object ColorConversion {
         return average to maximum
     }
 
+    /**
+     * SMPTE ST 2084 EOTF. Input must be a normalized PQ signal code in [0, 1].
+     * Output is absolute display luminance in cd/m² (nits), up to 10,000.
+     * This math helper does not itself inspect video frames or create metadata.
+     */
+    fun pqCodeToNits(code: Double): Double {
+        require(code.isFinite() && code in 0.0..1.0) { "Código PQ deve estar entre 0 e 1." }
+        val m1 = 2610.0 / 16384.0
+        val m2 = 2523.0 / 32.0
+        val c1 = 3424.0 / 4096.0
+        val c2 = 2413.0 / 128.0
+        val c3 = 2392.0 / 128.0
+        val p = Math.pow(code, 1.0 / m2)
+        val numerator = (p - c1).coerceAtLeast(0.0)
+        val denominator = c2 - c3 * p
+        if (denominator <= 0.0) return 10000.0
+        return 10000.0 * Math.pow(numerator / denominator, 1.0 / m1)
+    }
+
+    /** Aggregates measured, already-linearized frame statistics into CTA-861.3 CLL values. */
+    data class Hdr10ContentLight(val maxCllNits: Int, val maxFallNits: Int)
+
+    class Hdr10ContentLightAccumulator {
+        private var maxPixelNits = 0.0
+        private var maxFrameAverageNits = 0.0
+        private var frameCount = 0
+
+        fun addFrame(maxPixelNits: Double, frameAverageNits: Double) {
+            require(maxPixelNits.isFinite() && frameAverageNits.isFinite() &&
+                maxPixelNits >= 0.0 && frameAverageNits >= 0.0 &&
+                frameAverageNits <= maxPixelNits) { "Estatísticas de luminância do quadro inválidas." }
+            this.maxPixelNits = maxOf(this.maxPixelNits, maxPixelNits)
+            this.maxFrameAverageNits = maxOf(this.maxFrameAverageNits, frameAverageNits)
+            frameCount++
+        }
+
+        fun result(): Hdr10ContentLight? {
+            if (frameCount == 0) return null
+            return Hdr10ContentLight(
+                maxCllNits = kotlin.math.ceil(maxPixelNits).toInt().coerceIn(0, 10000),
+                maxFallNits = kotlin.math.ceil(maxFrameAverageNits).toInt().coerceIn(0, 10000)
+            )
+        }
+    }
+
     fun bt601ToBt709Filter(): String =
         "scale=iw:ih:in_color_matrix=bt601:out_color_matrix=bt709:out_range=tv"
 
