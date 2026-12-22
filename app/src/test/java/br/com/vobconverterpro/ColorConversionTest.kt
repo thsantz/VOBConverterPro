@@ -48,12 +48,18 @@ class ColorConversionTest {
         assertFalse(ColorConversion.confirmsMain10(videoLine, "ENCODER : unknown"))
     }
 
-    @Test fun hdr10StaticMetadataSummaryReportsOnlyMetadataPresentInProbe() {
+    @Test fun hdr10StaticMetadataSummaryDistinguishesMeasuredZeroAndMissingCll() {
         val complete = ColorConversion.hdr10StaticMetadataSummary(
             "Mastering display metadata: has_primaries=1\nContent light level metadata: MaxCLL=1000, MaxFALL=400"
         )
         assertTrue(complete.contains("SMPTE ST 2086 detectado"))
-        assertTrue(complete.contains("MaxCLL/MaxFALL detectados"))
+        assertTrue(complete.contains("MaxCLL/MaxFALL detectados (1000/400 nits)"))
+
+        val zero = ColorConversion.hdr10StaticMetadataSummary(
+            "x265 options: hdr10 / cll=0,0 / no-hdr10-opt"
+        )
+        assertTrue(zero.contains("MaxCLL/MaxFALL zerados (não medidos)"))
+        assertTrue(zero.contains("SMPTE ST 2086 ausente"))
 
         val absent = ColorConversion.hdr10StaticMetadataSummary(
             "Video: hevc (Main 10), yuv420p10le(tv, bt2020nc/bt2020/smpte2084)"
@@ -61,7 +67,6 @@ class ColorConversionTest {
         assertTrue(absent.contains("SMPTE ST 2086 ausente"))
         assertTrue(absent.contains("MaxCLL/MaxFALL ausentes"))
     }
-
     @Test fun parsesSignalStatsAsSourceLumaNotNits() {
         val stats = ColorConversion.parseSignalStats(
             "frame:0 lavfi.signalstats.YAVG=82.50 lavfi.signalstats.YMAX=219"
