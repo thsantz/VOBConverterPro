@@ -743,18 +743,20 @@ object VobConversionEngine {
                     else ColorConversion.outputMetadataArgs(colorMode)
                 val pixelFormat = ColorConversion.outputPixelFormat(hdr10Output)
                 val profileArgs = if (hdr10Output) "-profile:v main10" else ""
+                val hdr10EncoderArgs = if (hdr10Output && encoder == "libx265") ColorConversion.hdr10EncoderArgs() else ""
                 val command = listOf(
                     "-y", "-hide_banner",
                     if (previewDurationSeconds in 1..300) "-ss ${previewStartSeconds.coerceAtLeast(0)}" else "",
                     "-i", quote(input.absolutePath),
                     "-map 0:v:0", if (!audioEnabled) "-an" else if (audioStreamIndex == null) "-map 0:a:0?" else "-map 0:$audioStreamIndex?", "-c:v $encoder",
-                    rateOptions, profileArgs, "-pix_fmt $pixelFormat", colorMetadata, filter,
+                    rateOptions, profileArgs, hdr10EncoderArgs, "-pix_fmt $pixelFormat", colorMetadata, filter,
                     "-c:a $audioEncoder", when (normalizedAudioCodec) { "FLAC" -> "-compression_level 5"; "ALAC", "PCM_S24LE" -> ""; else -> "-b:a ${audioBitrateKbps}k" },
                     "-map_metadata 0", if (normalizedFormat == "MKV") "" else "-movflags +faststart",
                     if (previewDurationSeconds in 1..300) "-t $previewDurationSeconds" else "",
                     quote(output.absolutePath)
                 ).filter { it.isNotBlank() }.joinToString(" ")
                 diagnosticLog.appendLine("\n=== TENTATIVA COM $encoder ===")
+                    .appendLine("Sinalização HDR10 x265: " + if (hdr10Output && encoder == "libx265") "hdr10=1 habilitado" else "não aplicável")
                     .appendLine("Comando: " + command.replace(input.absolutePath, "<ARQUIVO_VOB_TEMPORARIO>").replace(output.absolutePath, "<MP4_TEMPORARIO>"))
                 val sourceDurationMs = parseDurationMillis(probeText)
                 val previewRemainingMs = (sourceDurationMs - previewStartSeconds.coerceAtLeast(0) * 1000L).coerceAtLeast(0L)
