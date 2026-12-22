@@ -418,8 +418,8 @@ object VobConversionEngine {
                 // normalize is intentionally excluded: the Android FFmpeg build
                 // reports it as available but rejects its runtime invocation.
                 val hdrStages = listOf(
-                    "eq/realce" to "eq=contrast=1.16:brightness=0.035:saturation=1.08:gamma=1.04:eval=frame",
-                    "zscale/BT.709→BT.2020-PQ" to "zscale=primariesin=709:transferin=709:matrixin=709:rangein=limited:primaries=2020:transfer=smpte2084:matrix=2020_ncl:range=limited:npl=203"
+                    "eq/realce" to "eq=contrast=1.10:brightness=0.025:saturation=1.05:gamma=0.92:eval=frame",
+                    "zscale/BT.709→BT.2020-PQ" to "zscale=primariesin=709:transferin=709:matrixin=709:rangein=limited:primaries=2020:transfer=smpte2084:matrix=2020_ncl:range=limited:npl=500"
                 )
                 var failedHdrStage: String? = null
                 hdrStages.forEach { (stageName, stageFilter) ->
@@ -453,7 +453,7 @@ object VobConversionEngine {
                     input.delete()
                     return ConversionResult(false, null, message, mediaInfo, diagnosticLog.toString().takeLast(30000))
                 }
-                diagnosticLog.appendLine("HDR10: realce controlado (contraste 1.16, brilho +0.035, saturação 1.08, gamma 1.04) antes da conversão BT.709→BT.2020/PQ • HEVC Main10 • 10-bit. Não é IA semântica e não recupera detalhes já recortados no SDR. MaxCLL/MaxFALL e SMPTE ST 2086 não são gerados porque ainda não há análise confiável da luminância real do conteúdo.")
+                diagnosticLog.appendLine("HDR10 SDR→PQ: mapeamento mais luminoso (referência nominal 500 nits; contraste 1.10, brilho +0.025, saturação 1.05, gamma 0.92) antes da conversão BT.709→BT.2020/PQ • HEVC Main10 • 10-bit. É expansão de SDR para PQ, não recuperação de detalhes HDR inexistentes na fonte. MaxCLL/MaxFALL são medidos ou marcados como teste conforme a opção escolhida.")
             }
             var cleanupNotice = ""
             if (simpleCleanup) {
