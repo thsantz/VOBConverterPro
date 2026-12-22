@@ -117,6 +117,32 @@ class ColorConversionTest {
         }
     }
 
+    @Test fun analyzesEveryPixelInPlanarPqYuv444Frame() {
+        val frame = ByteArray(2 * 2 * 6)
+        fun putSample(offset: Int, value: Int) {
+            frame[offset] = (value and 0xff).toByte()
+            frame[offset + 1] = ((value shr 8) and 0xff).toByte()
+        }
+        // Four neutral pixels at approximately 100 nits: Y=509, Cb=Cr=512.
+        repeat(4) { pixel ->
+            putSample(pixel * 2, 509)
+            putSample((4 + pixel) * 2, 512)
+            putSample((8 + pixel) * 2, 512)
+        }
+        val measured = ColorConversion.analyzePqBt2020Yuv444p10leFrame(frame, 2, 2)
+        assertEquals(100.0, measured.maxPixelNits, 0.8)
+        assertEquals(100.0, measured.averageNits, 0.8)
+    }
+
+    @Test fun rejectsMalformedPqYuv444FrameBuffer() {
+        try {
+            ColorConversion.analyzePqBt2020Yuv444p10leFrame(ByteArray(8), 2, 2)
+            throw AssertionError("Expected malformed frame to be rejected")
+        } catch (_: IllegalArgumentException) {
+            // Expected: one 2x2 yuv444p10le frame requires 24 bytes.
+        }
+    }
+
     @Test fun contentLightAccumulatorUsesPeakPixelAndHighestFrameAverage() {
         val accumulator = ColorConversion.Hdr10ContentLightAccumulator()
         assertEquals(null, accumulator.result())
