@@ -291,6 +291,7 @@ object VobConversionEngine {
         simpleCleanupLevel: String = SimpleVideoCleanup.BALANCED,
         previewDurationSeconds: Int = 0,
         previewStartSeconds: Int = 0,
+        hdr10MetadataMode: String = ColorConversion.HDR10_METADATA_MEASURED,
         onProgress: (processedMs: Long, totalMs: Long, fps: Double) -> Unit = { _, _, _ -> }
     ): ConversionResult {
         cancelRequested = false
@@ -688,15 +689,32 @@ object VobConversionEngine {
             val filter = if (filters.isEmpty()) "" else "-vf " + quote(filterChain)
             val hdr10ContentLight = if (hdr10Output) {
                 try {
-                    val measured = analyzeHdr10ContentLight(
-                        context, input, filterChain, previewStartSeconds, previewDurationSeconds
-                    )
-                    diagnosticLog.appendLine("=== MEDIÇÃO REAL DE LUMINÂNCIA HDR10 ===")
-                        .appendLine("MaxCLL: ${measured.maxCllNits} nits • MaxFALL: ${measured.maxFallNits} nits")
-                        .appendLine("Valores calculados a partir de todos os quadros da saída processada; não são estimativas.")
-                    measured
+                    when (hdr10MetadataMode) {
+                        ColorConversion.HDR10_METADATA_TEST_DEFAULTS -> {
+                            val synthetic = ColorConversion.hdr10TestContentLight()
+                            diagnosticLog.appendLine("=== HDR10 • MODO DE TESTE ===")
+                                .appendLine("MaxCLL: ${synthetic.maxCllNits} nits • MaxFALL: ${synthetic.maxFallNits} nits")
+                                .appendLine("VALORES SIMULADOS FIXOS para validar gravação HEVC/MediaInfo; não foram medidos e não representam a luminância real do conteúdo.")
+                            synthetic
+                        }
+                        ColorConversion.HDR10_METADATA_MEASURED -> {
+                            val measured = analyzeHdr10ContentLight(
+                                context, input, filterChain, previewStartSeconds, previewDurationSeconds
+                            )
+                            diagnosticLog.appendLine("=== MEDIÇÃO REAL DE LUMINÂNCIA HDR10 ===")
+                                .appendLine("MaxCLL: ${measured.maxCllNits} nits • MaxFALL: ${measured.maxFallNits} nits")
+                                .appendLine("Valores calculados a partir de todos os quadros da saída processada; não são estimativas.")
+                            measured
+                        }
+                        else -> throw IllegalArgumentException("Modo de metadados HDR10 desconhecido: $hdr10MetadataMode")
+                    }
                 } catch (error: Exception) {
-                    val message = "HDR10 interrompido: não foi possível medir MaxCLL/MaxFALL em todos os quadros. Nenhum valor fictício será gravado. Detalhe: ${error.localizedMessage ?: error.javaClass.simpleName}"
+                    val isTestMode = hdr10MetadataMode == ColorConversion.HDR10_METADATA_TEST_DEFAULTS
+                    val message = if (isTestMode) {
+                        "HDR10 interrompido: não foi possível aplicar os metadados fixos de teste."
+                    } else {
+                        "HDR10 interrompido: não foi possível medir MaxCLL/MaxFALL em todos os quadros. Nenhum valor fictício será gravado."
+                    } + " Detalhe: ${error.localizedMessage ?: error.javaClass.simpleName}"
                     diagnosticLog.appendLine(message).appendLine(error.stackTraceToString().takeLast(5000))
                     input.delete()
                     return ConversionResult(false, null, message, mediaInfo, diagnosticLog.toString().takeLast(30000))
