@@ -807,6 +807,11 @@ object VobConversionEngine {
                 val session = executeAsync(command, totalDurationMs, onProgress)
                 if (ReturnCode.isSuccess(session.returnCode) && output.exists() && output.length() > 0L) {
                     val outputProbe = FFmpegKit.execute("-hide_banner -i ${quote(output.absolutePath)}").allLogsAsString.orEmpty()
+                    val hdr10BitstreamProbe = if (hdr10Output) inspectHdr10BitstreamMetadata(output) else ""
+                    if (hdr10Output) {
+                        diagnosticLog.appendLine("=== INSPEÇÃO DIRETA DO SEI HEVC (trace_headers) ===")
+                            .appendLine(hdr10BitstreamProbe.takeLast(9000))
+                    }
                     val sourceDurationMs = parseDurationMillis(probeText)
                     val previewRemainingMs = (sourceDurationMs - previewStartSeconds.coerceAtLeast(0) * 1000L).coerceAtLeast(0L)
                     val expectedDurationMs = if (previewDurationSeconds > 0) {
@@ -822,7 +827,8 @@ object VobConversionEngine {
                         outputProbe,
                         expectedDurationMs,
                         audioStreamIndex != null || probeText.contains("Audio:"),
-                        normalizedFormat, normalizedVideoCodec, normalizedAudioCodec, hdr10Output
+                        normalizedFormat, normalizedVideoCodec, normalizedAudioCodec, hdr10Output,
+                        hdr10ContentLight, hdr10MetadataMode, hdr10BitstreamProbe
                     )
                     if (validation != null) {
                         lastError = validation
@@ -852,9 +858,12 @@ object VobConversionEngine {
             }
             input.delete()
             output.delete()
-            ConversionResult(false, null,
-                "Os encoders disponíveis para $normalizedVideoCodec falharam. Tente outro codec ou verifique o espaço livre. $lastError",
-                mediaInfo, diagnosticLog.toString().takeLast(30000))
+            val terminalMessage = if (lastError.startsWith("Validação HDR10 falhou")) {
+                "A codificação HEVC terminou, mas a validação dos metadados HDR10 rejeitou o arquivo. $lastError"
+            } else {
+                "Os encoders disponíveis para $normalizedVideoCodec falharam. Tente outro codec ou verifique o espaço livre. $lastError"
+            }
+            ConversionResult(false, null, terminalMessage, mediaInfo, diagnosticLog.toString().takeLast(30000))
         } catch (error: CancellationException) {
             input.delete()
             output.delete()
@@ -1029,7 +1038,29 @@ object VobConversionEngine {
      * Do not trust only FFmpeg's exit code: probe the finished container and
      * reject truncated or unexpected outputs before exposing the MP4 to the user.
      */
-    private fun validateOutput(log: String, sourceDurationMs: Long, audioExpected: Boolean, format: String, videoCodec: String, audioCodec: String, hdr10Output: Boolean = false): String? {
+    private fun inspectHdr10BitstreamMetadata(output: File): String {
+        val command = "-hide_banner -loglevel trace -i ${quote(output.absolutePath)} " +
+            "-map 0:v:0 -an -c:v copy -bsf:v trace_headers -frames:v 1 -f null -"
+        val session = FFmpegKit.execute(command)
+        return buildString {
+            appendLine("Comando: HEVC trace_headers • primeiro pacote de vídeo")
+            appendLine("Código FFmpeg: ${session.returnCode}")
+            append(session.allLogsAsString.orEmpty())
+        }
+    }
+
+    private fun validateOutput(
+        log: String,
+        sourceDurationMs: Long,
+        audioExpected: Boolean,
+        format: String,
+        videoCodec: String,
+        audioCodec: String,
+        hdr10Output: Boolean = false,
+        expectedHdr10ContentLight: ColorConversion.Hdr10ContentLight? = null,
+        hdr10MetadataMode: String = ColorConversion.HDR10_METADATA_MEASURED,
+        hdr10BitstreamProbe: String = ""
+    ): String? {
         val containerDetected = when (format) {
             "MKV" -> log.contains("matroska", true) || log.contains("webm", true)
             "MOV" -> log.contains("Input #0, mov", true)
@@ -1044,12 +1075,26 @@ object VobConversionEngine {
             return "Validação falhou: o codec de vídeo esperado ($videoCodec) não foi encontrado no arquivo $format."
         }
         if (hdr10Output) {
-            val contentLightSummary = ColorConversion.hdr10StaticMetadataSummary(log)
-            if (!contentLightSummary.contains("MaxCLL/MaxFALL detectados")) {
-                return "Validação HDR10 falhou: MaxCLL/MaxFALL medidos não foram encontrados no bitstream. $contentLightSummary"
+            val metadataEvidence = "$log\\n$hdr10BitstreamProbe"
+            val contentLightSummary = ColorConversion.hdr10StaticMetadataSummary(metadataEvidence)
+            val actualContentLight = ColorConversion.hdr10ContentLightValues(metadataEvidence)
+            val expected = expectedHdr10ContentLight
+                ?: return "Validação HDR10 falhou: os valores esperados de MaxCLL/MaxFALL não foram definidos."
+            if (actualContentLight == null) {
+                return "Validação HDR10 falhou: o SEI de MaxCLL/MaxFALL não foi localizado no bitstream HEVC. " +
+                    "Modo: $hdr10MetadataMode • esperado: ${expected.maxCllNits}/${expected.maxFallNits} nits. " +
+                    "A inspeção direta trace_headers também não confirmou os campos. $contentLightSummary"
             }
+            if (actualContentLight != expected) {
+                val label = if (hdr10MetadataMode == ColorConversion.HDR10_METADATA_TEST_DEFAULTS)
+                    "valores fixos de teste" else "valores medidos"
+                return "Validação HDR10 falhou: o bitstream contém MaxCLL/MaxFALL " +
+                    "${actualContentLight.maxCllNits}/${actualContentLight.maxFallNits} nits, mas eram esperados " +
+                    "${expected.maxCllNits}/${expected.maxFallNits} nits ($label). $contentLightSummary"
+            }
+            // ST 2086 mastering-display metadata is reported independently. It is
+            // not mandatory here because no verified mastering-display profile was supplied.
             // Validate the encoded stream itself, not only the requested encoder flags.
-            // FFmpeg's input probe exposes pixel format and the colorimetry attached to the stream.
             if (!ColorConversion.confirmsMain10(videoLine, log)) {
                 return "Validação HDR10 falhou: Main 10 não pôde ser confirmado. O perfil precisa ser informado pelo FFmpeg ou inferido de yuv420p10le com encoder HEVC de 10 bits reconhecido."
             }
