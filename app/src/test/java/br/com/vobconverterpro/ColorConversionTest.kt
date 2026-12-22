@@ -35,6 +35,8 @@ class ColorConversionTest {
         assertTrue(ColorConversion.hdr10MetadataArgs().contains("bt2020"))
         assertTrue(ColorConversion.hdr10MetadataArgs().contains("smpte2084"))
         assertEquals("-x265-params hdr10=1", ColorConversion.hdr10EncoderArgs())
+        assertEquals("-x265-params hdr10=1:max-cll=500,120",
+            ColorConversion.hdr10EncoderArgs(ColorConversion.Hdr10ContentLight(500, 120)))
         assertFalse("Do not invent mastering or content-light metadata",
             ColorConversion.hdr10MetadataArgs().contains("master-display") ||
                 ColorConversion.hdr10MetadataArgs().contains("max-cll"))
