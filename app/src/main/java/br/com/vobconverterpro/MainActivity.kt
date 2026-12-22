@@ -85,6 +85,8 @@ private fun VobConverterApp() {
     var colorMode by remember { mutableStateOf("BT709_FROM_BT601") }
     var colorModeExpanded by remember { mutableStateOf(false) }
     var hdr10Output by remember { mutableStateOf(false) }
+    var hdr10MetadataMode by remember { mutableStateOf(ColorConversion.HDR10_METADATA_MEASURED) }
+    var hdr10MetadataModeExpanded by remember { mutableStateOf(false) }
     var fpsMode by remember { mutableStateOf(FpsMode.AUTO_DETECT) }
     var aiUpscale by remember { mutableStateOf(false) }
     var simpleCleanup by remember { mutableStateOf(false) }
@@ -1281,7 +1283,8 @@ private fun VobConverterApp() {
                                                                                 }
                                                                             },
                                                                             previewDurationSeconds = 15,
-                                                                            previewStartSeconds = (previewStartInput.toIntOrNull() ?: 0).coerceIn(0, 86400)
+                                                                            previewStartSeconds = (previewStartInput.toIntOrNull() ?: 0).coerceIn(0, 86400),
+                                                                            hdr10MetadataMode = hdr10MetadataMode
                                                                         )
                                                                     }
                                 } catch (cancel: kotlinx.coroutines.CancellationException) {
@@ -1646,7 +1649,48 @@ private fun VobConverterApp() {
                         )
                     }
                     if (hdr10Output) {
-                        Text("HDR10 ativo: HEVC Main10 • 10-bit • BT.2020/PQ. A validação final confere perfil, profundidade de cor e sinalização. ST 2086/MaxCLL/MaxFALL não são inventados.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+                        Text("METADADOS DE LUMINÂNCIA", style = MaterialTheme.typography.titleSmall)
+                        Box {
+                            TextButton(
+                                onClick = { hdr10MetadataModeExpanded = true },
+                                enabled = !converting
+                            ) {
+                                Text(
+                                    if (hdr10MetadataMode == ColorConversion.HDR10_METADATA_TEST_DEFAULTS)
+                                        "Teste fixo • 1000 / 400 nits"
+                                    else "Medição real • analisar todos os quadros"
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = hdr10MetadataModeExpanded,
+                                onDismissRequest = { hdr10MetadataModeExpanded = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Medição real (recomendado)") },
+                                    onClick = {
+                                        hdr10MetadataMode = ColorConversion.HDR10_METADATA_MEASURED
+                                        hdr10MetadataModeExpanded = false
+                                    },
+                                    enabled = !converting
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Teste fixo • 1000 / 400 nits") },
+                                    onClick = {
+                                        hdr10MetadataMode = ColorConversion.HDR10_METADATA_TEST_DEFAULTS
+                                        hdr10MetadataModeExpanded = false
+                                    },
+                                    enabled = !converting
+                                )
+                            }
+                        }
+                        Text(
+                            if (hdr10MetadataMode == ColorConversion.HDR10_METADATA_TEST_DEFAULTS)
+                                "MODO DE TESTE: grava MaxCLL=1000 e MaxFALL=400 nits, valores simulados e altos. Serve apenas para verificar o encoder e o MediaInfo; não mede nem aumenta o brilho real."
+                            else
+                                "Medição real: analisa os quadros processados e grava os valores calculados. Não inventa MaxCLL/MaxFALL. ST 2086 só será informado quando houver dados reais de masterização.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.tertiary
+                        )
                     }
                     }
                 }
@@ -1697,6 +1741,7 @@ private fun VobConverterApp() {
                                     "Áudio: ativado=$audioEnabled • $audioBitrate kbps • faixa ${selectedAudioIndex ?: "automática"}",
                                     "Pasta automática: ativada=${useCustomOutputFolder && outputFolderUri != null}",
                                     "Cor: $colorMode • HDR10: $hdr10Output",
+                                    "Metadados HDR10: $hdr10MetadataMode" + if (hdr10MetadataMode == ColorConversion.HDR10_METADATA_TEST_DEFAULTS) " (SIMULADOS 1000/400 nits)" else " (MEDIÇÃO REAL)",
                                     "Saída: $outputFormat • " + if (losslessOutput) "SEM PERDAS" else "$videoCodec + $audioCodec",
                                     "Dimensões-base: ${outputWidth.ifBlank { "originais" }}×${outputHeight.ifBlank { "originais" }} • escala ${outputScale}x • formato ${effectiveOutputAspect}",
                                     "Recorte letterbox 4:3 → 16:9: $letterbox16x9Enabled",
@@ -1718,6 +1763,7 @@ private fun VobConverterApp() {
                                     .putString(VideoConversionWorker.KEY_RATE_CONTROL, rateControl)
                                     .putString(VideoConversionWorker.KEY_COLOR_MODE, colorMode)
                                     .putBoolean(VideoConversionWorker.KEY_HDR10_OUTPUT, hdr10Output)
+                                    .putString(VideoConversionWorker.KEY_HDR10_METADATA_MODE, hdr10MetadataMode)
                                     .putString(VideoConversionWorker.KEY_ASPECT_MODE, effectiveAspectMode)
                                     .putString(VideoConversionWorker.KEY_MANUAL_CROP, null)
                                     .putInt(VideoConversionWorker.KEY_WIDTH, if (outputGeometryEnabled) outputWidth.toIntOrNull() ?: 0 else 0)
