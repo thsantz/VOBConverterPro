@@ -85,6 +85,22 @@ class ColorConversionTest {
         assertEquals(10000.0, ColorConversion.pqCodeToNits(1.0), 0.01)
     }
 
+    @Test fun pqLimitedTenBitRangeMapsLegalBlackAndWhite() {
+        assertEquals(0.0, ColorConversion.pqLimited10CodeToNormalized(64), 0.000001)
+        assertEquals(1.0, ColorConversion.pqLimited10CodeToNormalized(940), 0.000001)
+        assertEquals(0.5, ColorConversion.pqLimited10CodeToNormalized(502), 0.000001)
+        assertEquals(0.0, ColorConversion.pqLimited10CodeToNormalized(0), 0.000001)
+        assertEquals(1.0, ColorConversion.pqLimited10CodeToNormalized(1023), 0.000001)
+    }
+
+    @Test fun pqBt2020RgbLuminanceDecodesChannelsBeforeMatrixWeighting() {
+        val gray100NitsCode = 0.508078
+        assertEquals(100.0,
+            ColorConversion.pqBt2020RgbToLuminanceNits(gray100NitsCode, gray100NitsCode, gray100NitsCode),
+            0.2)
+        assertEquals(0.0, ColorConversion.pqBt2020RgbToLuminanceNits(0.0, 0.0, 0.0), 0.001)
+    }
+
     @Test fun contentLightAccumulatorUsesPeakPixelAndHighestFrameAverage() {
         val accumulator = ColorConversion.Hdr10ContentLightAccumulator()
         assertEquals(null, accumulator.result())
