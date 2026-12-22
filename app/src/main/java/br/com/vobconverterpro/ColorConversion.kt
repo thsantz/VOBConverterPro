@@ -45,13 +45,29 @@ object ColorConversion {
     fun hdr10StaticMetadataSummary(probeLog: String): String {
         val hasMastering = Regex("""Mastering display metadata""", RegexOption.IGNORE_CASE)
             .containsMatchIn(probeLog)
-        val hasContentLight = Regex("""Content light level metadata|MaxCLL|MaxFALL""", RegexOption.IGNORE_CASE)
-            .containsMatchIn(probeLog)
         val mastering = if (hasMastering) "SMPTE ST 2086 detectado" else "SMPTE ST 2086 ausente"
-        val contentLight = if (hasContentLight) "MaxCLL/MaxFALL detectados" else "MaxCLL/MaxFALL ausentes"
+
+        // MediaInfo may expose x265's "cll=0,0", while FFmpeg exposes parsed
+        // SEI as MaxCLL/MaxFALL. Zero values are placeholders, not measurements.
+        val parsed = Regex(
+            """(?:MaxCLL\s*[=:]\s*(\d+)\s*[,; ]+\s*MaxFALL\s*[=:]\s*(\d+)|\bcll\s*=\s*(\d+)\s*,\s*(\d+))""",
+            RegexOption.IGNORE_CASE
+        ).find(probeLog)
+        val maxCll = parsed?.groupValues?.get(1)?.takeIf { it.isNotEmpty() }?.toIntOrNull()
+            ?: parsed?.groupValues?.get(3)?.toIntOrNull()
+        val maxFall = parsed?.groupValues?.get(2)?.takeIf { it.isNotEmpty() }?.toIntOrNull()
+            ?: parsed?.groupValues?.get(4)?.toIntOrNull()
+        val contentLight = when {
+            maxCll != null && maxFall != null && maxCll > 0 && maxFall > 0 ->
+                "MaxCLL/MaxFALL detectados (\${maxCll}/\${maxFall} nits)"
+            maxCll == 0 && maxFall == 0 ->
+                "MaxCLL/MaxFALL zerados (não medidos)"
+            maxCll != null || maxFall != null ->
+                "MaxCLL/MaxFALL incompletos ou inválidos"
+            else -> "MaxCLL/MaxFALL ausentes"
+        }
         return "$mastering • $contentLight"
     }
-
     /**
      * Parses FFmpeg signalstats metadata from a sampled SDR frame.
      * Values are source luma code statistics, not nits and not HDR MaxCLL.
