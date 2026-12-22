@@ -66,28 +66,50 @@ object ColorConversion {
      * Reports static HDR metadata actually found by FFmpeg's output probe.
      * Absence is informational: never fabricate mastering or content-light values.
      */
+    /**
+     * Reads CTA-861.3 values from FFmpeg/MediaInfo text or HEVC trace_headers output.
+     * The latter exposes the actual SEI syntax fields even when the normal input
+     * probe does not print side-data summaries.
+     */
+    fun hdr10ContentLightValues(probeLog: String): Hdr10ContentLight? {
+        val paired = Regex(
+            """(?:MaxCLL\\s*[=:]\\s*(\\d+)\\s*[,; ]+\\s*MaxFALL\\s*[=:]\\s*(\\d+)|\\bcll\\s*=\\s*(\\d+)\\s*,\\s*(\\d+))""",
+            RegexOption.IGNORE_CASE
+        ).find(probeLog)
+        if (paired != null) {
+            val first = paired.groupValues[1].takeIf { it.isNotEmpty() }?.toIntOrNull()
+                ?: paired.groupValues[3].toIntOrNull()
+            val second = paired.groupValues[2].takeIf { it.isNotEmpty() }?.toIntOrNull()
+                ?: paired.groupValues[4].toIntOrNull()
+            if (first != null && second != null) return Hdr10ContentLight(first, second)
+        }
+
+        val traceMaxCll = Regex(
+            """max_content_light_level\\s*(?:=|:)??\\s*(\\d+)""",
+            RegexOption.IGNORE_CASE
+        ).find(probeLog)?.groupValues?.get(1)?.toIntOrNull()
+        val traceMaxFall = Regex(
+            """max_pic_average_light_level\\s*(?:=|:)??\\s*(\\d+)""",
+            RegexOption.IGNORE_CASE
+        ).find(probeLog)?.groupValues?.get(1)?.toIntOrNull()
+        return if (traceMaxCll != null && traceMaxFall != null) {
+            Hdr10ContentLight(traceMaxCll, traceMaxFall)
+        } else null
+    }
+
     fun hdr10StaticMetadataSummary(probeLog: String): String {
-        val hasMastering = Regex("""Mastering display metadata""", RegexOption.IGNORE_CASE)
+        val hasMastering = Regex("""Mastering display metadata|mastering_display_colour_volume""", RegexOption.IGNORE_CASE)
             .containsMatchIn(probeLog)
         val mastering = if (hasMastering) "SMPTE ST 2086 detectado" else "SMPTE ST 2086 ausente"
 
-        // MediaInfo may expose x265's "cll=0,0", while FFmpeg exposes parsed
-        // SEI as MaxCLL/MaxFALL. Zero values are placeholders, not measurements.
-        val parsed = Regex(
-            """(?:MaxCLL\s*[=:]\s*(\d+)\s*[,; ]+\s*MaxFALL\s*[=:]\s*(\d+)|\bcll\s*=\s*(\d+)\s*,\s*(\d+))""",
-            RegexOption.IGNORE_CASE
-        ).find(probeLog)
-        val maxCll = parsed?.groupValues?.get(1)?.takeIf { it.isNotEmpty() }?.toIntOrNull()
-            ?: parsed?.groupValues?.get(3)?.toIntOrNull()
-        val maxFall = parsed?.groupValues?.get(2)?.takeIf { it.isNotEmpty() }?.toIntOrNull()
-            ?: parsed?.groupValues?.get(4)?.toIntOrNull()
+        // A zero pair is a present SEI with placeholder values, not measured light.
+        val values = hdr10ContentLightValues(probeLog)
         val contentLight = when {
-            maxCll != null && maxFall != null && maxCll > 0 && maxFall > 0 ->
-                "MaxCLL/MaxFALL detectados (${maxCll}/${maxFall} nits)"
-            maxCll == 0 && maxFall == 0 ->
+            values != null && values.maxCllNits > 0 && values.maxFallNits > 0 ->
+                "MaxCLL/MaxFALL detectados (${values.maxCllNits}/${values.maxFallNits} nits)"
+            values != null && values.maxCllNits == 0 && values.maxFallNits == 0 ->
                 "MaxCLL/MaxFALL zerados (não medidos)"
-            maxCll != null || maxFall != null ->
-                "MaxCLL/MaxFALL incompletos ou inválidos"
+            values != null -> "MaxCLL/MaxFALL incompletos ou inválidos"
             else -> "MaxCLL/MaxFALL ausentes"
         }
         return "$mastering • $contentLight"
