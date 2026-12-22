@@ -886,7 +886,7 @@ object VobConversionEngine {
         check(outputVideoLine.contains("yuv444p10le", true)) {
             "O FFmpeg não confirmou a saída de análise yuv444p10le. Linha: $outputVideoLine"
         }
-        val dimensions = Regex("""(\\d{2,5})x(\\d{2,5})""").find(outputVideoLine)
+        val dimensions = Regex("""(\d{2,5})x(\d{2,5})""").find(outputVideoLine)
             ?: error("Dimensões do quadro HDR10 não identificadas: $outputVideoLine")
         val width = dimensions.groupValues[1].toInt()
         val height = dimensions.groupValues[2].toInt()
@@ -1026,6 +1026,10 @@ object VobConversionEngine {
             return "Validação falhou: o codec de vídeo esperado ($videoCodec) não foi encontrado no arquivo $format."
         }
         if (hdr10Output) {
+            val contentLightSummary = ColorConversion.hdr10StaticMetadataSummary(log)
+            if (!contentLightSummary.contains("MaxCLL/MaxFALL detectados")) {
+                return "Validação HDR10 falhou: MaxCLL/MaxFALL medidos não foram encontrados no bitstream. $contentLightSummary"
+            }
             // Validate the encoded stream itself, not only the requested encoder flags.
             // FFmpeg's input probe exposes pixel format and the colorimetry attached to the stream.
             if (!ColorConversion.confirmsMain10(videoLine, log)) {
