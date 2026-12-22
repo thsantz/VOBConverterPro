@@ -7,11 +7,17 @@ import android.media.MediaCodecList
 import android.os.Build
 import android.net.Uri
 import com.arthenica.ffmpegkit.FFmpegKit
+import com.arthenica.ffmpegkit.FFmpegKitConfig
 import com.arthenica.ffmpegkit.FFmpegSession
 import com.arthenica.ffmpegkit.ReturnCode
 import java.io.File
+import java.io.FileInputStream
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 
 data class ConversionResult(val success: Boolean, val outputFile: File?, val message: String, val mediaInfo: String = "", val diagnostics: String = "")
@@ -678,7 +684,24 @@ object VobConversionEngine {
                 filters.add(ColorConversion.bt601ToBt709Filter())
             }
             if (hdr10Output) filters.add(ColorConversion.sdrToHdr10Filter())
-            val filter = if (filters.isEmpty()) "" else "-vf " + quote(filters.joinToString(","))
+            val filterChain = filters.joinToString(",")
+            val filter = if (filters.isEmpty()) "" else "-vf " + quote(filterChain)
+            val hdr10ContentLight = if (hdr10Output) {
+                try {
+                    val measured = analyzeHdr10ContentLight(
+                        context, input, filterChain, previewStartSeconds, previewDurationSeconds
+                    )
+                    diagnosticLog.appendLine("=== MEDIÇÃO REAL DE LUMINÂNCIA HDR10 ===")
+                        .appendLine("MaxCLL: ${measured.maxCllNits} nits • MaxFALL: ${measured.maxFallNits} nits")
+                        .appendLine("Valores calculados a partir de todos os quadros da saída processada; não são estimativas.")
+                    measured
+                } catch (error: Exception) {
+                    val message = "HDR10 interrompido: não foi possível medir MaxCLL/MaxFALL em todos os quadros. Nenhum valor fictício será gravado. Detalhe: ${error.localizedMessage ?: error.javaClass.simpleName}"
+                    diagnosticLog.appendLine(message).appendLine(error.stackTraceToString().takeLast(5000))
+                    input.delete()
+                    return ConversionResult(false, null, message, mediaInfo, diagnosticLog.toString().takeLast(30000))
+                }
+            } else null
             val sourceSize = Regex("""(\d{3,5})x(\d{3,5})""").find(videoLine)
             val encoderWidth = if (finalOutputWidth > 0) finalOutputWidth else sourceSize?.groupValues?.get(1)?.toIntOrNull() ?: 0
             val encoderHeight = if (finalOutputHeight > 0) finalOutputHeight else sourceSize?.groupValues?.get(2)?.toIntOrNull() ?: 0
@@ -743,7 +766,7 @@ object VobConversionEngine {
                     else ColorConversion.outputMetadataArgs(colorMode)
                 val pixelFormat = ColorConversion.outputPixelFormat(hdr10Output)
                 val profileArgs = if (hdr10Output) "-profile:v main10" else ""
-                val hdr10EncoderArgs = if (hdr10Output && encoder == "libx265") ColorConversion.hdr10EncoderArgs() else ""
+                val hdr10EncoderArgs = if (hdr10Output && encoder == "libx265") ColorConversion.hdr10EncoderArgs(hdr10ContentLight) else ""
                 val command = listOf(
                     "-y", "-hide_banner",
                     if (previewDurationSeconds in 1..300) "-ss ${previewStartSeconds.coerceAtLeast(0)}" else "",
@@ -824,6 +847,92 @@ object VobConversionEngine {
             ConversionResult(false, null,
                 "Falha ao converter: " + (error.localizedMessage ?: error.javaClass.simpleName),
                 diagnostics = diagnosticLog.appendLine("\n=== EXCEÇÃO ===").appendLine(error.javaClass.name).appendLine(error.stackTraceToString().takeLast(8000)).toString().takeLast(30000))
+        }
+    }
+
+    /**
+     * Measures the actual post-filter PQ signal before encoding. FFmpeg streams
+     * planar yuv444p10le through a named pipe so the app never stores a raw full
+     * video on disk or allocates a buffer for more than one frame.
+     *
+     * The same crop/scale/color filter chain is used by the final encode. Preview
+     * metadata is measured only over the selected preview interval; full exports
+     * are scanned from the selected start through the end of the source.
+     */
+    private suspend fun analyzeHdr10ContentLight(
+        context: Context,
+        input: File,
+        filterChain: String,
+        previewStartSeconds: Int,
+        previewDurationSeconds: Int
+    ): ColorConversion.Hdr10ContentLight = withContext(Dispatchers.IO) {
+        require(filterChain.isNotBlank()) { "A cadeia de filtros HDR10 está vazia." }
+        val seek = if (previewStartSeconds > 0) "-ss ${previewStartSeconds.coerceAtLeast(0)} " else ""
+        val preview = previewDurationSeconds in 1..300
+        val frameFilter = "$filterChain,format=yuv444p10le"
+        val filterArg = quote(frameFilter)
+
+        // Ask FFmpeg for the real post-filter dimensions; crops and aspect handling
+        // can make the encoded frame differ from the source dimensions.
+        val probeCommand = "-hide_banner -loglevel info ${seek}-i ${quote(input.absolutePath)} " +
+            "-vf $filterArg -frames:v 1 -an -f null -"
+        val probe = FFmpegKit.execute(probeCommand)
+        val probeLog = probe.allLogsAsString.orEmpty()
+        check(ReturnCode.isSuccess(probe.returnCode)) {
+            "Falha ao identificar as dimensões do sinal PQ: " +
+                probeLog.lineSequence().filter { it.contains("error", true) }.takeLast(3).joinToString(" ").take(500)
+        }
+        val outputVideoLine = probeLog.lineSequence().filter { it.contains("Video:", true) }.lastOrNull().orEmpty()
+        check(outputVideoLine.contains("yuv444p10le", true)) {
+            "O FFmpeg não confirmou a saída de análise yuv444p10le. Linha: $outputVideoLine"
+        }
+        val dimensions = Regex("""(\\d{2,5})x(\\d{2,5})""").find(outputVideoLine)
+            ?: error("Dimensões do quadro HDR10 não identificadas: $outputVideoLine")
+        val width = dimensions.groupValues[1].toInt()
+        val height = dimensions.groupValues[2].toInt()
+        val frameBytes = width.toLong() * height.toLong() * 6L
+        require(frameBytes in 1..(64L * 1024L * 1024L)) {
+            "Quadro de análise excede 64 MB (${width}x${height}); análise cancelada para proteger a memória."
+        }
+
+        val pipe = FFmpegKitConfig.registerNewFFmpegPipe(context.applicationContext)
+        check(!pipe.isNullOrBlank()) { "Não foi possível criar o canal rawvideo do FFmpeg." }
+        val completion = CompletableDeferred<FFmpegSession>()
+        val reader = async(Dispatchers.IO) {
+            FileInputStream(pipe).use { stream ->
+                ColorConversion.analyzePqBt2020Yuv444p10leStream(stream, width, height)
+            }
+        }
+        val durationArg = if (preview) "-t ${previewDurationSeconds.coerceAtMost(300)} " else ""
+        val command = "-hide_banner -loglevel error ${seek}-i ${quote(input.absolutePath)} " +
+            "-map 0:v:0 -vf $filterArg -an -sn -dn -fps_mode passthrough " +
+            "-pix_fmt yuv444p10le -f rawvideo $durationArg${quote(pipe)}"
+        val session = try {
+            FFmpegKit.executeAsync(command, { completed -> completion.complete(completed) }, { }, { })
+        } catch (error: Exception) {
+            FFmpegKitConfig.closeFFmpegPipe(pipe)
+            reader.cancel()
+            throw error
+        }
+        activeSession = session
+        try {
+            // Await FFmpeg first so a failed output setup cannot leave us waiting
+            // forever for a FIFO reader that never receives a writer.
+            val completed = completion.await()
+            check(ReturnCode.isSuccess(completed.returnCode)) {
+                val detail = completed.allLogsAsString.orEmpty().lineSequence()
+                    .filter { it.contains("error", true) || it.contains("failed", true) }
+                    .takeLast(4).joinToString(" ").take(700)
+                "FFmpeg não conseguiu analisar os quadros HDR10 (código ${completed.returnCode}). $detail"
+            }
+            val measured = reader.await()
+                ?: error("Nenhum quadro foi recebido durante a medição HDR10.")
+            measured
+        } finally {
+            if (activeSession?.sessionId == session.sessionId) activeSession = null
+            if (!completion.isCompleted) session.cancel()
+            FFmpegKitConfig.closeFFmpegPipe(pipe)
+            if (!reader.isCompleted) reader.cancel()
         }
     }
 
