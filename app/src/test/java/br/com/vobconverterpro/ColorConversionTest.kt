@@ -143,6 +143,36 @@ class ColorConversionTest {
         }
     }
 
+    @Test fun analyzesRawVideoStreamFrameByFrameAndHandlesShortReads() {
+        val oneFrame = ByteArray(2 * 2 * 6)
+        fun putSample(target: ByteArray, offset: Int, value: Int) {
+            target[offset] = (value and 0xff).toByte()
+            target[offset + 1] = ((value shr 8) and 0xff).toByte()
+        }
+        repeat(4) { pixel ->
+            putSample(oneFrame, pixel * 2, 509)
+            putSample(oneFrame, (4 + pixel) * 2, 512)
+            putSample(oneFrame, (8 + pixel) * 2, 512)
+        }
+        val twoFrames = oneFrame + oneFrame
+        val chunked = object : java.io.ByteArrayInputStream(twoFrames) {
+            override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
+                super.read(buffer, offset, minOf(length, 5))
+        }
+        val result = ColorConversion.analyzePqBt2020Yuv444p10leStream(chunked, 2, 2)
+        assertEquals(ColorConversion.Hdr10ContentLight(100, 100), result)
+    }
+
+    @Test fun rejectsTruncatedRawVideoStreamInsteadOfReturningPartialMetadata() {
+        val truncated = java.io.ByteArrayInputStream(ByteArray(23))
+        try {
+            ColorConversion.analyzePqBt2020Yuv444p10leStream(truncated, 2, 2)
+            throw AssertionError("Expected truncated frame to be rejected")
+        } catch (_: IllegalArgumentException) {
+            // A partial frame must never contribute CLL metadata.
+        }
+    }
+
     @Test fun contentLightAccumulatorUsesPeakPixelAndHighestFrameAverage() {
         val accumulator = ColorConversion.Hdr10ContentLightAccumulator()
         assertEquals(null, accumulator.result())
