@@ -85,9 +85,9 @@ class ColorConversionTest {
             max_pic_average_light_level 400 = 0000000110010000
         """.trimIndent()
         val staleContainerText = "x265 options: hdr10 / cll=0,0"
-        val values = ColorConversion.hdr10ContentLightValues("$trace\\n$staleContainerText")
+        val values = ColorConversion.hdr10ContentLightValues("$trace\n$staleContainerText")
         assertEquals(ColorConversion.Hdr10ContentLight(1000, 400), values)
-        val summary = ColorConversion.hdr10StaticMetadataSummary("$trace\\n$staleContainerText")
+        val summary = ColorConversion.hdr10StaticMetadataSummary("$trace\n$staleContainerText")
         assertTrue(summary.contains("MaxCLL/MaxFALL detectados (1000/400 nits)"))
     }
 
