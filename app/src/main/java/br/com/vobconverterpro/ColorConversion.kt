@@ -143,6 +143,56 @@ object ColorConversion {
         return pqBt2020RgbToLuminanceNits(red, green, blue)
     }
 
+    data class Hdr10FrameLuminance(val maxPixelNits: Double, val averageNits: Double)
+
+    // 16-bit lookup avoids three expensive PQ EOTF pow() calls for every video pixel.
+    private val pqLuminanceLookup: DoubleArray by lazy {
+        DoubleArray(65536) { index -> pqCodeToNits(index / 65535.0) }
+    }
+
+    /**
+     * Measures one planar yuv444p10le BT.2020/PQ frame.
+     * Input layout is Y plane, U plane, V plane; each sample is a little-endian
+     * 16-bit word whose low 10 bits contain the component code.
+     * Chroma must already be upsampled to 4:4:4 by FFmpeg.
+     * Returns absolute pixel peak and arithmetic mean of all pixel luminances.
+     */
+    fun analyzePqBt2020Yuv444p10leFrame(
+        frame: ByteArray,
+        width: Int,
+        height: Int
+    ): Hdr10FrameLuminance {
+        require(width > 0 && height > 0) { "Dimensões do quadro inválidas." }
+        val pixelsLong = width.toLong() * height.toLong()
+        require(pixelsLong <= Int.MAX_VALUE / 6) { "Quadro grande demais para análise em memória." }
+        val pixels = pixelsLong.toInt()
+        require(frame.size == pixels * 6) { "Tamanho de quadro yuv444p10le incompatível." }
+
+        fun sample(offset: Int): Int =
+            ((frame[offset].toInt() and 0xff) or
+                ((frame[offset + 1].toInt() and 0xff) shl 8)) and 0x03ff
+
+        var peak = 0.0
+        var sum = 0.0
+        for (pixel in 0 until pixels) {
+            val yCode = sample(pixel * 2)
+            val cbCode = sample((pixels + pixel) * 2)
+            val crCode = sample((pixels * 2 + pixel) * 2)
+            val y = (yCode - 64).toDouble() / 876.0
+            val cb = (cbCode - 512).toDouble() / 896.0
+            val cr = (crCode - 512).toDouble() / 896.0
+            val red = (y + 1.4746 * cr).coerceIn(0.0, 1.0)
+            val green = (y - 0.164553 * cb - 0.571353 * cr).coerceIn(0.0, 1.0)
+            val blue = (y + 1.8814 * cb).coerceIn(0.0, 1.0)
+            val luminance = 0.2627 * pqLuminanceLookup[(red * 65535.0).toInt()] +
+                0.6780 * pqLuminanceLookup[(green * 65535.0).toInt()] +
+                0.0593 * pqLuminanceLookup[(blue * 65535.0).toInt()]
+            if (luminance > peak) peak = luminance
+            sum += luminance
+        }
+        return Hdr10FrameLuminance(peak, sum / pixels.toDouble())
+    }
+
     /** Aggregates measured, already-linearized frame statistics into CTA-861.3 CLL values. */
     data class Hdr10ContentLight(val maxCllNits: Int, val maxFallNits: Int)
 
