@@ -74,14 +74,24 @@ object ColorConversion {
     fun hdr10ContentLightValues(probeLog: String): Hdr10ContentLight? {
         // Prefer trace_headers fields: container/encoder text may still contain
         // stale x265 option strings such as cll=0,0 even when the bitstream SEI differs.
-        val traceMaxCll = Regex(
-            """max_content_light_level\s*(?:=|:)?\s*(\d+)""",
-            RegexOption.IGNORE_CASE
-        ).find(probeLog)?.groupValues?.get(1)?.toIntOrNull()
-        val traceMaxFall = Regex(
-            """max_pic_average_light_level\s*(?:=|:)?\s*(\d+)""",
-            RegexOption.IGNORE_CASE
-        ).find(probeLog)?.groupValues?.get(1)?.toIntOrNull()
+        fun readTraceValue(field: String): Int? {
+            val line = Regex(
+                """$field[^\r\n]*""",
+                RegexOption.IGNORE_CASE
+            ).find(probeLog)?.value ?: return null
+            // trace_headers prints syntax values as binary after "="; for example:
+            // "max_content_light_level 1000 = 0000001111101000".
+            val binary = Regex("""=\s*([01]{8,16})\s*$""")
+                .find(line)?.groupValues?.get(1)?.toIntOrNull(2)
+            if (binary != null) return binary
+            // Some FFmpeg builds print only the decoded decimal value.
+            return Regex("""(?:=|:)\s*(\d+)""")
+                .find(line)?.groupValues?.get(1)?.toIntOrNull()
+                ?: Regex("""\s(\d+)\s*$""")
+                    .find(line)?.groupValues?.get(1)?.toIntOrNull()
+        }
+        val traceMaxCll = readTraceValue("max_content_light_level")
+        val traceMaxFall = readTraceValue("max_pic_average_light_level")
         if (traceMaxCll != null && traceMaxFall != null) {
             return Hdr10ContentLight(traceMaxCll, traceMaxFall)
         }
