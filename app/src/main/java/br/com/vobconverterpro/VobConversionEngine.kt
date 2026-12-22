@@ -797,6 +797,11 @@ object VobConversionEngine {
                     quote(output.absolutePath)
                 ).filter { it.isNotBlank() }.joinToString(" ")
                 diagnosticLog.appendLine("\n=== TENTATIVA COM $encoder ===")
+                    .appendLine("Modo de metadados HDR10: " + if (hdr10Output) {
+                        if (hdr10MetadataMode == ColorConversion.HDR10_METADATA_TEST_DEFAULTS) "TESTE FIXO (SIMULADO)"
+                        else "MEDIÇÃO REAL"
+                    } else "desativado")
+                    .appendLine("Parâmetros x265 HDR10: $hdr10EncoderArgs")
                     .appendLine("Sinalização HDR10 x265: " + if (hdr10Output && encoder == "libx265") "hdr10=1 habilitado" else "não aplicável")
                     .appendLine("Comando: " + command.replace(input.absolutePath, "<ARQUIVO_VOB_TEMPORARIO>").replace(output.absolutePath, "<MP4_TEMPORARIO>"))
                 val sourceDurationMs = parseDurationMillis(probeText)
@@ -1075,7 +1080,7 @@ object VobConversionEngine {
             return "Validação falhou: o codec de vídeo esperado ($videoCodec) não foi encontrado no arquivo $format."
         }
         if (hdr10Output) {
-            val metadataEvidence = "$log\\n$hdr10BitstreamProbe"
+            val metadataEvidence = "$hdr10BitstreamProbe\n$log"
             val contentLightSummary = ColorConversion.hdr10StaticMetadataSummary(metadataEvidence)
             val actualContentLight = ColorConversion.hdr10ContentLightValues(metadataEvidence)
             val expected = expectedHdr10ContentLight
