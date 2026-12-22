@@ -1,5 +1,7 @@
 package br.com.vobconverterpro
 
+import java.io.InputStream
+
 object ColorConversion {
     const val BT709_FROM_BT601 = "BT709_FROM_BT601"
 
@@ -191,6 +193,47 @@ object ColorConversion {
             sum += luminance
         }
         return Hdr10FrameLuminance(peak, sum / pixels.toDouble())
+    }
+
+    /**
+     * Reads a raw yuv444p10le stream one complete frame at a time.
+     * Handles short InputStream reads and rejects a truncated final frame instead
+     * of silently publishing metadata from an incomplete analysis.
+     */
+    fun analyzePqBt2020Yuv444p10leStream(
+        input: InputStream,
+        width: Int,
+        height: Int
+    ): Hdr10ContentLight? {
+        require(width > 0 && height > 0) { "Dimensões do vídeo inválidas para análise HDR10." }
+        val frameBytesLong = width.toLong() * height.toLong() * 6L
+        require(frameBytesLong in 1..(64L * 1024L * 1024L)) {
+            "Quadro yuv444p10le excede o limite seguro de 64 MB."
+        }
+        val frame = ByteArray(frameBytesLong.toInt())
+        val accumulator = Hdr10ContentLightAccumulator()
+        while (true) {
+            var offset = 0
+            while (offset < frame.size) {
+                val count = input.read(frame, offset, frame.size - offset)
+                if (count < 0) {
+                    if (offset == 0) return accumulator.result()
+                    throw IllegalArgumentException("Fluxo rawvideo terminou no meio de um quadro HDR10.")
+                }
+                if (count == 0) {
+                    val single = input.read()
+                    if (single < 0) {
+                        if (offset == 0) return accumulator.result()
+                        throw IllegalArgumentException("Fluxo rawvideo terminou no meio de um quadro HDR10.")
+                    }
+                    frame[offset++] = single.toByte()
+                } else {
+                    offset += count
+                }
+            }
+            val measured = analyzePqBt2020Yuv444p10leFrame(frame, width, height)
+            accumulator.addFrame(measured.maxPixelNits, measured.averageNits)
+        }
     }
 
     /** Aggregates measured, already-linearized frame statistics into CTA-861.3 CLL values. */
