@@ -4,6 +4,15 @@ import java.io.InputStream
 
 object ColorConversion {
     const val BT709_FROM_BT601 = "BT709_FROM_BT601"
+    const val HDR10_METADATA_MEASURED = "MEASURED"
+    const val HDR10_METADATA_TEST_DEFAULTS = "TEST_DEFAULTS"
+    const val HDR10_TEST_MAX_CLL_NITS = 1000
+    const val HDR10_TEST_MAX_FALL_NITS = 400
+
+    /** Explicitly synthetic CTA-861.3 values for encoder/MediaInfo validation only. */
+    fun hdr10TestContentLight(): Hdr10ContentLight =
+        Hdr10ContentLight(HDR10_TEST_MAX_CLL_NITS, HDR10_TEST_MAX_FALL_NITS)
+
 
     /**
      * Conservative SDR-to-HDR10 treatment. Avoids normalize because the
@@ -22,8 +31,9 @@ object ColorConversion {
     fun outputPixelFormat(hdr10: Boolean): String = if (hdr10) "yuv420p10le" else "yuv420p"
 
     /**
-     * Enable HDR10 signaling and, only when measured from every output frame,
-     * attach CTA-861.3 MaxCLL/MaxFALL values. Never guess content-light metadata.
+     * Enable HDR10 signaling and attach caller-selected CTA-861.3 MaxCLL/MaxFALL.
+     * Production mode supplies values measured from every output frame; test mode
+     * may explicitly supply the fixed synthetic profile and must label it as such.
      */
     fun hdr10EncoderArgs(contentLight: Hdr10ContentLight? = null): String {
         val measured = contentLight?.let {
