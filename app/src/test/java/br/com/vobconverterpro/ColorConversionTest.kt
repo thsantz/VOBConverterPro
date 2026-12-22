@@ -77,6 +77,22 @@ class ColorConversionTest {
         assertEquals(null, ColorConversion.parseSignalStats("sem metadados"))
     }
 
+    @Test fun pqEotfConvertsReferenceValuesToAbsoluteNits() {
+        assertEquals(0.0, ColorConversion.pqCodeToNits(0.0), 0.001)
+        assertEquals(0.1, ColorConversion.pqCodeToNits(0.149945), 0.01)
+        assertEquals(100.0, ColorConversion.pqCodeToNits(0.508078), 0.2)
+        assertEquals(1000.0, ColorConversion.pqCodeToNits(0.751827), 1.0)
+        assertEquals(10000.0, ColorConversion.pqCodeToNits(1.0), 0.01)
+    }
+
+    @Test fun contentLightAccumulatorUsesPeakPixelAndHighestFrameAverage() {
+        val accumulator = ColorConversion.Hdr10ContentLightAccumulator()
+        assertEquals(null, accumulator.result())
+        accumulator.addFrame(maxPixelNits = 420.2, frameAverageNits = 88.1)
+        accumulator.addFrame(maxPixelNits = 390.0, frameAverageNits = 102.4)
+        assertEquals(ColorConversion.Hdr10ContentLight(421, 103), accumulator.result())
+    }
+
     @Test fun outputMetadataMatchesBt709PixelMatrix() {
         assertEquals("-color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range tv",
             ColorConversion.outputMetadataArgs(ColorConversion.BT709_FROM_BT601))
