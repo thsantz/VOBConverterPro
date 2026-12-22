@@ -103,6 +103,28 @@ object ColorConversion {
         return 10000.0 * Math.pow(numerator / denominator, 1.0 / m1)
     }
 
+    /**
+     * Converts a 10-bit limited-range PQ component code (legal luma/RGB range 64..940)
+     * to the normalized ST 2084 signal domain. Values outside legal range are clamped.
+     * Use only when the decoded component is known to be 10-bit limited-range PQ.
+     */
+    fun pqLimited10CodeToNormalized(code: Int): Double =
+        ((code.coerceIn(64, 940) - 64).toDouble() / 876.0).coerceIn(0.0, 1.0)
+
+    /**
+     * Computes absolute BT.2020 luminance from normalized PQ-encoded R', G', B' values.
+     * Each channel is independently decoded with the ST 2084 EOTF before applying
+     * the BT.2020 non-constant-luminance coefficients. Inputs must be normalized [0,1].
+     */
+    fun pqBt2020RgbToLuminanceNits(red: Double, green: Double, blue: Double): Double {
+        require(listOf(red, green, blue).all { it.isFinite() && it in 0.0..1.0 }) {
+            "Componentes PQ RGB devem estar entre 0 e 1."
+        }
+        return 0.2627 * pqCodeToNits(red) +
+            0.6780 * pqCodeToNits(green) +
+            0.0593 * pqCodeToNits(blue)
+    }
+
     /** Aggregates measured, already-linearized frame statistics into CTA-861.3 CLL values. */
     data class Hdr10ContentLight(val maxCllNits: Int, val maxFallNits: Int)
 
