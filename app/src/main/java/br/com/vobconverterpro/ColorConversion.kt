@@ -15,14 +15,18 @@ object ColorConversion {
 
 
     /**
-     * Conservative SDR-to-HDR10 treatment. Avoids normalize because the
-     * bundled Android FFmpeg build rejects that filter at runtime on some inputs.
-     * Applies a predictable highlight/contrast lift before BT.2020/PQ encoding.
-     * This is not semantic AI and cannot restore clipped SDR detail.
+     * Brighter SDR-to-HDR10 mapping profile.
+     * The previous npl=203 mapping kept SDR reference white near 203 cd/m²;
+     * this profile maps SDR nominal white toward a 500 cd/m² PQ reference
+     * and lifts midtones gently. It is a display-referred SDR expansion,
+     * not recovered scene highlights or semantic AI.
+     * Avoid normalize: the bundled Android FFmpeg build rejects it on some inputs.
      */
+    const val SDR_HDR10_TARGET_NPL_NITS = 500
+
     fun sdrToHdr10Filter(): String =
-        "eq=contrast=1.16:brightness=0.035:saturation=1.08:gamma=1.04:eval=frame," +
-            "zscale=primariesin=709:transferin=709:matrixin=709:rangein=limited:primaries=2020:transfer=smpte2084:matrix=2020_ncl:range=limited:npl=203," +
+        "eq=contrast=1.10:brightness=0.025:saturation=1.05:gamma=0.92:eval=frame," +
+            "zscale=primariesin=709:transferin=709:matrixin=709:rangein=limited:primaries=2020:transfer=smpte2084:matrix=2020_ncl:range=limited:npl=$SDR_HDR10_TARGET_NPL_NITS," +
             "format=yuv420p10le"
 
     fun hdr10MetadataArgs(): String =
