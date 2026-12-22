@@ -59,7 +59,7 @@ object ColorConversion {
             ?: parsed?.groupValues?.get(4)?.toIntOrNull()
         val contentLight = when {
             maxCll != null && maxFall != null && maxCll > 0 && maxFall > 0 ->
-                "MaxCLL/MaxFALL detectados (\${maxCll}/\${maxFall} nits)"
+                "MaxCLL/MaxFALL detectados (${maxCll}/${maxFall} nits)"
             maxCll == 0 && maxFall == 0 ->
                 "MaxCLL/MaxFALL zerados (não medidos)"
             maxCll != null || maxFall != null ->
