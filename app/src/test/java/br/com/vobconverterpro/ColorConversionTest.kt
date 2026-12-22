@@ -34,6 +34,7 @@ class ColorConversionTest {
         assertEquals("yuv420p", ColorConversion.outputPixelFormat(false))
         assertTrue(ColorConversion.hdr10MetadataArgs().contains("bt2020"))
         assertTrue(ColorConversion.hdr10MetadataArgs().contains("smpte2084"))
+        assertEquals("-x265-params hdr10=1", ColorConversion.hdr10EncoderArgs())
         assertFalse("Do not invent mastering or content-light metadata",
             ColorConversion.hdr10MetadataArgs().contains("master-display") ||
                 ColorConversion.hdr10MetadataArgs().contains("max-cll"))
