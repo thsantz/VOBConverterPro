@@ -79,6 +79,18 @@ class ColorConversionTest {
         assertTrue(absent.contains("SMPTE ST 2086 ausente"))
         assertTrue(absent.contains("MaxCLL/MaxFALL ausentes"))
     }
+    @Test fun parsesActualHevcTraceHeadersAheadOfStaleContainerClL() {
+        val trace = """
+            max_content_light_level 1000 = 0000001111101000
+            max_pic_average_light_level 400 = 0000000110010000
+        """.trimIndent()
+        val staleContainerText = "x265 options: hdr10 / cll=0,0"
+        val values = ColorConversion.hdr10ContentLightValues("$trace\\n$staleContainerText")
+        assertEquals(ColorConversion.Hdr10ContentLight(1000, 400), values)
+        val summary = ColorConversion.hdr10StaticMetadataSummary("$trace\\n$staleContainerText")
+        assertTrue(summary.contains("MaxCLL/MaxFALL detectados (1000/400 nits)"))
+    }
+
     @Test fun parsesSignalStatsAsSourceLumaNotNits() {
         val stats = ColorConversion.parseSignalStats(
             "frame:0 lavfi.signalstats.YAVG=82.50 lavfi.signalstats.YMAX=219"
