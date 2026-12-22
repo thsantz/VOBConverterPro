@@ -21,8 +21,20 @@ object ColorConversion {
 
     fun outputPixelFormat(hdr10: Boolean): String = if (hdr10) "yuv420p10le" else "yuv420p"
 
-    /** Enable x265 HDR10 bitstream signaling without fabricating static mastering/light metadata. */
-    fun hdr10EncoderArgs(): String = "-x265-params hdr10=1"
+    /**
+     * Enable HDR10 signaling and, only when measured from every output frame,
+     * attach CTA-861.3 MaxCLL/MaxFALL values. Never guess content-light metadata.
+     */
+    fun hdr10EncoderArgs(contentLight: Hdr10ContentLight? = null): String {
+        val measured = contentLight?.let {
+            require(it.maxCllNits in 0..10000 && it.maxFallNits in 0..10000 &&
+                it.maxFallNits <= it.maxCllNits) {
+                "Metadados MaxCLL/MaxFALL medidos inválidos."
+            }
+            ":max-cll=${it.maxCllNits},${it.maxFallNits}"
+        }.orEmpty()
+        return "-x265-params hdr10=1$measured"
+    }
 
     /**
      * Some Android FFmpeg builds omit the HEVC profile label in their human-readable
