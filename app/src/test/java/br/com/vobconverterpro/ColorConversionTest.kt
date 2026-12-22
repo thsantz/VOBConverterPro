@@ -101,6 +101,22 @@ class ColorConversionTest {
         assertEquals(0.0, ColorConversion.pqBt2020RgbToLuminanceNits(0.0, 0.0, 0.0), 0.001)
     }
 
+    @Test fun pqBt2020LimitedYcbcrConvertsNeutral100NitSample() {
+        // 100-nit PQ code ~= 0.508078; 10-bit limited luma code ~= 509.
+        assertEquals(100.0,
+            ColorConversion.pqBt2020LimitedYcbcrToLuminanceNits(509, 512, 512),
+            0.8)
+    }
+
+    @Test fun pqBt2020LimitedYcbcrRejectsOutOfRangeSamples() {
+        try {
+            ColorConversion.pqBt2020LimitedYcbcrToLuminanceNits(1024, 512, 512)
+            throw AssertionError("Expected invalid 10-bit sample to be rejected")
+        } catch (_: IllegalArgumentException) {
+            // Expected: the decoder must supply valid 10-bit component codes.
+        }
+    }
+
     @Test fun contentLightAccumulatorUsesPeakPixelAndHighestFrameAverage() {
         val accumulator = ColorConversion.Hdr10ContentLightAccumulator()
         assertEquals(null, accumulator.result())
