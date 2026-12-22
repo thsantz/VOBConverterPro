@@ -125,6 +125,24 @@ object ColorConversion {
             0.0593 * pqCodeToNits(blue)
     }
 
+    /**
+     * Converts one 10-bit limited-range BT.2020 non-constant-luminance Y'CbCr sample
+     * into absolute luminance. Cb/Cr must already be reconstructed at this pixel
+     * (including the decoder's chroma upsampling); this helper does not decode frames.
+     */
+    fun pqBt2020LimitedYcbcrToLuminanceNits(yCode: Int, cbCode: Int, crCode: Int): Double {
+        require(yCode in 0..1023 && cbCode in 0..1023 && crCode in 0..1023) {
+            "Amostras YCbCr de 10 bits devem estar entre 0 e 1023."
+        }
+        val y = (yCode - 64).toDouble() / 876.0
+        val cb = (cbCode - 512).toDouble() / 896.0
+        val cr = (crCode - 512).toDouble() / 896.0
+        val red = (y + 1.4746 * cr).coerceIn(0.0, 1.0)
+        val green = (y - 0.164553 * cb - 0.571353 * cr).coerceIn(0.0, 1.0)
+        val blue = (y + 1.8814 * cb).coerceIn(0.0, 1.0)
+        return pqBt2020RgbToLuminanceNits(red, green, blue)
+    }
+
     /** Aggregates measured, already-linearized frame statistics into CTA-861.3 CLL values. */
     data class Hdr10ContentLight(val maxCllNits: Int, val maxFallNits: Int)
 
