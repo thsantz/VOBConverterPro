@@ -79,7 +79,7 @@ class ColorConversionTest {
 
     @Test fun pqEotfConvertsReferenceValuesToAbsoluteNits() {
         assertEquals(0.0, ColorConversion.pqCodeToNits(0.0), 0.001)
-        assertEquals(0.1, ColorConversion.pqCodeToNits(0.149945), 0.01)
+        assertEquals(1.0, ColorConversion.pqCodeToNits(0.149945), 0.01)
         assertEquals(100.0, ColorConversion.pqCodeToNits(0.508078), 0.2)
         assertEquals(1000.0, ColorConversion.pqCodeToNits(0.751827), 1.0)
         assertEquals(10000.0, ColorConversion.pqCodeToNits(1.0), 0.01)
