@@ -91,6 +91,17 @@ class ColorConversionTest {
         assertTrue(summary.contains("MaxCLL/MaxFALL detectados (1000/400 nits)"))
     }
 
+    @Test fun parsesTraceHeaderBinaryFieldsAsBinaryNotDecimal() {
+        val trace = """
+            max_content_light_level = 1111101000
+            max_pic_average_light_level = 110010000
+        """.trimIndent()
+        assertEquals(
+            ColorConversion.Hdr10ContentLight(1000, 400),
+            ColorConversion.hdr10ContentLightValues(trace)
+        )
+    }
+
     @Test fun parsesSignalStatsAsSourceLumaNotNits() {
         val stats = ColorConversion.parseSignalStats(
             "frame:0 lavfi.signalstats.YAVG=82.50 lavfi.signalstats.YMAX=219"
