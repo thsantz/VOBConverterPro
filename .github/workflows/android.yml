@@ -48,30 +48,29 @@ jobs:
           git fetch --depth=1 origin 32dfb2eb9b4ba48ee07e2e0876775bd20d152c0b
           git checkout FETCH_HEAD
           cd ..
-          cp native/ffmpegkit/android/libdvdread.sh ffmpegkit-source/android-8.1-lts/scripts/android/libdvdread.sh
-          cp native/ffmpegkit/android/libdvdnav.sh ffmpegkit-source/android-8.1-lts/scripts/android/libdvdnav.sh
+          install -m 0755 native/ffmpegkit/android/libdvdread.sh ffmpegkit-source/android-8.1-lts/scripts/android/libdvdread.sh
+          install -m 0755 native/ffmpegkit/android/libdvdnav.sh ffmpegkit-source/android-8.1-lts/scripts/android/libdvdnav.sh
 
       - name: Build FFmpegKit with libdvdread and libdvdnav
         working-directory: ffmpegkit-source/android-8.1-lts
-        env:
-          CUSTOM_LIBRARY_1_NAME: libdvdread
-          CUSTOM_LIBRARY_1_REPO: https://code.videolan.org/videolan/libdvdread.git
-          CUSTOM_LIBRARY_1_REPO_TAG: 6.1.3
-          CUSTOM_LIBRARY_1_PACKAGE_CONFIG_FILE_NAME: dvdread
-          CUSTOM_LIBRARY_1_FFMPEG_ENABLE_FLAG: libdvdread
-          CUSTOM_LIBRARY_1_LICENSE_FILE: COPYING
-          CUSTOM_LIBRARY_2_NAME: libdvdnav
-          CUSTOM_LIBRARY_2_REPO: https://code.videolan.org/videolan/libdvdnav.git
-          CUSTOM_LIBRARY_2_REPO_TAG: 6.1.1
-          CUSTOM_LIBRARY_2_PACKAGE_CONFIG_FILE_NAME: dvdnav
-          CUSTOM_LIBRARY_2_FFMPEG_ENABLE_FLAG: libdvdnav
-          CUSTOM_LIBRARY_2_LICENSE_FILE: COPYING
         run: |
-          set -euo pipefail
+          set -euxo pipefail
           ./android.sh --full --enable-gpl --enable-android-media-codec --enable-android-zlib \
             --disable-lib-gnutls --disable-lib-tesseract --disable-lib-leptonica \
             --disable-lib-srt --disable-lib-chromaprint \
-            --disable-arm-v7a --disable-arm-v7a-neon --disable-x86 --disable-x86-64
+            --disable-arm-v7a --disable-arm-v7a-neon --disable-x86 --disable-x86-64 \
+            --enable-custom-library-1-name=libdvdread \
+            --enable-custom-library-1-repo=https://code.videolan.org/videolan/libdvdread.git \
+            --enable-custom-library-1-repo-tag=6.1.3 \
+            --enable-custom-library-1-package-config-file-name=dvdread \
+            --enable-custom-library-1-ffmpeg-enable-flag=libdvdread \
+            --enable-custom-library-1-license-file=COPYING \
+            --enable-custom-library-2-name=libdvdnav \
+            --enable-custom-library-2-repo=https://code.videolan.org/videolan/libdvdnav.git \
+            --enable-custom-library-2-repo-tag=6.1.1 \
+            --enable-custom-library-2-package-config-file-name=dvdnav \
+            --enable-custom-library-2-ffmpeg-enable-flag=libdvdnav \
+            --enable-custom-library-2-license-file=COPYING
           grep -q '^#define CONFIG_DVDVIDEO_DEMUXER 1' src/ffmpeg/config.h
           test -s prebuilt/bundle-android-aar/ffmpeg-kit/ffmpeg-kit.aar
           mkdir -p "$GITHUB_WORKSPACE/app/libs"
