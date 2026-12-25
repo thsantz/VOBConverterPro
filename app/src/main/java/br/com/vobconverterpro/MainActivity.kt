@@ -593,6 +593,8 @@ private fun VobConverterApp() {
                     }
                 }
 
+                    DvdRipperPanel()
+
                     Card {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
