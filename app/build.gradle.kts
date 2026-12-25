@@ -12,16 +12,13 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
-        // TensorFlow Lite GPU delegate is preferred, with CPU fallback.
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = "17"
-    }
+    kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
 }
 dependencies {
@@ -36,16 +33,12 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("org.tensorflow:tensorflow-lite:2.17.0")
     implementation("org.tensorflow:tensorflow-lite-gpu:2.17.0")
-    // The GPU delegate API is a separate artifact in recent TensorFlow Lite releases.
     implementation("org.tensorflow:tensorflow-lite-gpu-api:2.17.0")
-
-    // Qualcomm AI Engine Direct delegate for Snapdragon Hexagon NPU.
     implementation("com.qualcomm.qti:qnn-runtime:2.34.0")
     implementation("com.qualcomm.qti:qnn-litert-delegate:2.34.0")
 
-    // FFmpegKit Full GPL: enables GPL encoders such as libx265 (HEVC).
-    // DVD Conversor Pro is distributed under GPL-3.0-or-later-compatible terms.
-    implementation("dev.ffmpegkit-maintained:ffmpeg-kit-full-gpl:8.1.9")
+    // Custom FFmpegKit AAR: FFmpeg n8.1.4 with dvdvideo + libdvdnav/libdvdread.
+    implementation(files("libs/ffmpeg-kit.aar"))
 
     testImplementation("junit:junit:4.13.2")
 }
