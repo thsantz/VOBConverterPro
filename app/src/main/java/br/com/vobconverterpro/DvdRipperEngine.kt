@@ -21,11 +21,33 @@ data class DvdDiscInfo(
 object DvdRipperEngine {
     private fun quote(value: String) = "'" + value.replace("'", "'\\''") + "'"
 
-    private fun stageInput(context: Context, uris: List<Uri>): File {
+    private fun displayName(context: Context, uri: Uri): String =
+        runCatching {
+            context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0).orEmpty() else "" }
+        }.getOrNull().orEmpty().ifBlank { uri.lastPathSegment.orEmpty() }
+
+    private fun stageInput(context: Context, uris: List<Uri>, isIso: Boolean): File {
         require(uris.isNotEmpty()) { "Selecione uma imagem ISO ou os arquivos VOB do título." }
+        val ordered = if (isIso || uris.size == 1) uris else {
+            val named = uris.map { it to displayName(context, it) }
+            val vobPattern = Regex("""(?i)^VTS_(\\d{2})_(\\d+)\\.VOB$""")
+            val parsed = named.map { (uri, name) -> Triple(uri, name, vobPattern.matchEntire(name)) }
+            require(parsed.all { it.third != null }) {
+                "Selecione somente arquivos VOB nomeados como VTS_XX_1.VOB, VTS_XX_2.VOB etc."
+            }
+            val groups = parsed.map { it.third!!.groupValues[1] }.distinct()
+            require(groups.size == 1) { "Os VOBs selecionados pertencem a conjuntos VTS diferentes." }
+            val sorted = parsed.sortedBy { it.third!!.groupValues[2].toInt() }
+            val parts = sorted.map { it.third!!.groupValues[2].toInt() }
+            require(parts.firstOrNull() == 1 && parts.zipWithNext().all { (a, b) -> b == a + 1 }) {
+                "Faltam partes sequenciais do VTS. Selecione VTS_XX_1.VOB, _2.VOB, _3.VOB... sem lacunas."
+            }
+            sorted.map { it.first }
+        }
         val output = File(context.cacheDir, "dvd_rip_source_${System.currentTimeMillis()}.bin")
         output.outputStream().buffered().use { sink ->
-            uris.forEach { uri ->
+            ordered.forEach { uri ->
                 context.contentResolver.openInputStream(uri)?.use { it.copyTo(sink) }
                     ?: error("Não foi possível ler um dos arquivos selecionados.")
             }
@@ -35,7 +57,7 @@ object DvdRipperEngine {
     }
 
     suspend fun inspect(context: Context, uris: List<Uri>, isIso: Boolean, title: Int): DvdDiscInfo {
-        val staged = stageInput(context, uris)
+        val staged = stageInput(context, uris, isIso)
         return try {
             val demuxers = FFmpegKit.execute("-hide_banner -demuxers").allLogsAsString.orEmpty()
             val dvdvideo = Regex("""\bdvdvideo\b""", RegexOption.IGNORE_CASE).containsMatchIn(demuxers)
@@ -69,7 +91,7 @@ object DvdRipperEngine {
         format: String, convert: Boolean
     ): File {
         require(endSeconds > startSeconds && startSeconds >= 0.0) { "Intervalo de capítulo inválido." }
-        val staged = stageInput(context, uris)
+        val staged = stageInput(context, uris, isIso)
         val normalized = format.uppercase()
         require(normalized in setOf("MKV", "MP4", "VOB")) { "Formato de saída inválido." }
         require(normalized != "VOB" || !convert) { "VOB preserva o fluxo original; desative a conversão." }
@@ -87,7 +109,10 @@ object DvdRipperEngine {
                 if (audioStream != null) append("-map 0:$audioStream ")
                 if (subtitleStream != null && normalized != "MP4") append("-map 0:$subtitleStream ")
             }
-            val codecs = if (convert) "-c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -sn" else "-c copy"
+            val codecs = if (convert) {
+                if (normalized == "MKV") "-c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -c:s copy"
+                else "-c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -sn"
+            } else "-c copy"
             val command = "-y -hide_banner -ss ${"%.3f".format(java.util.Locale.US, startSeconds)} $inputArgs -t ${"%.3f".format(java.util.Locale.US, endSeconds - startSeconds)} $maps $codecs -avoid_negative_ts make_zero ${quote(output.absolutePath)}"
             val session = FFmpegKit.execute(command)
             check(ReturnCode.isSuccess(session.returnCode) && output.exists() && output.length() > 0L) {
