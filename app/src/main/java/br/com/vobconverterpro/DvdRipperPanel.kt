@@ -154,6 +154,12 @@ fun DvdRipperPanel() {
                 }
                 Switch(checked = convert, onCheckedChange = { convert = it }, enabled = format != "VOB" && !busy)
             }
+            if (format == "MP4" && subtitle != null) {
+                Text("Atenção: legendas bitmap de DVD não são preservadas em MP4 nesta versão. Escolha MKV para manter a legenda selecionada.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+            if (format == "MKV" && convert && subtitle != null) {
+                Text("A legenda selecionada será copiada sem recodificação para o MKV.", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
+            }
             Button(onClick = {
                 val from = start.toDoubleOrNull() ?: 0.0
                 val to = end.toDoubleOrNull() ?: 0.0
