@@ -102,7 +102,43 @@ fun DvdRipperPanel() {
             }, enabled = uris.isNotEmpty() && !busy, modifier = Modifier.fillMaxWidth()) { Text("Analisar DVD / listar capítulos") }
 
             info?.let { disc ->
-                Text(disc.videoSummary.ifBlank { "Fluxo de vídeo não identificado" }, style = MaterialTheme.typography.bodySmall)
+                Text("INFORMAÇÕES TÉCNICAS DO DVD", style = MaterialTheme.typography.titleMedium)
+                ElevatedCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Sistema")
+                            Text(disc.videoSystem, style = MaterialTheme.typography.titleSmall)
+                        }
+                        HorizontalDivider()
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Resolução")
+                            Text(disc.resolution)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Proporção")
+                            Text(disc.aspectRatio)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Taxa de quadros")
+                            Text(disc.frameRate)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Varredura")
+                            Text(disc.scanType)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Codec de vídeo")
+                            Text(disc.videoCodec)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Padrão de cor")
+                            Text(disc.colorStandard)
+                        }
+                        Text(disc.videoSummary.ifBlank { "Fluxo de vídeo não identificado" }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                        Text("Duração: ${disc.durationSeconds.toLong()} s • ${disc.chapters.size} capítulos • ${disc.audio.size} áudios • ${disc.subtitles.size} legendas",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                }
                 if (disc.chapters.isNotEmpty()) {
                     var chapterExpanded by remember { mutableStateOf(false) }
                     ExposedDropdownMenuBox(expanded = chapterExpanded, onExpandedChange = { chapterExpanded = !chapterExpanded }) {
