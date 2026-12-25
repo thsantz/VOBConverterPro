@@ -9,7 +9,7 @@ import java.io.File
 data class DvdTrack(val index: Int, val kind: String, val language: String, val codec: String, val description: String) {
     val label: String get() = "Faixa $index • $language • $codec • $description"
 }
-data class DvdChapter(val number: Int, val startSeconds: Double, val endSeconds: Double) {
+data class DvdChapter(val number: Int, val startSeconds: Double, val endSeconds: Double, val previewPath: String? = null) {
     val label: String get() = "Capítulo $number • ${startSeconds.toLong()}s–${endSeconds.toLong()}s"
 }
 data class DvdDiscInfo(
@@ -85,31 +85,45 @@ object DvdRipperEngine {
                 .findAll(log).map { m ->
                     DvdTrack(m.groupValues[1].toInt(), m.groupValues[3].lowercase(), m.groupValues[2].ifBlank { "idioma não identificado" }, m.groupValues[4], m.groupValues[5].trim())
                 }.toList()
-            val chapters = Regex("""Chapter #\d+:(\d+): start ([0-9.]+), end ([0-9.]+)""")
+            val parsedChapters = Regex("""Chapter #\d+:(\d+): start ([0-9.]+), end ([0-9.]+)""")
                 .findAll(log).mapNotNull { m ->
                     val start = m.groupValues[2].toDoubleOrNull() ?: return@mapNotNull null
                     val end = m.groupValues[3].toDoubleOrNull() ?: return@mapNotNull null
                     DvdChapter(m.groupValues[1].toInt(), start, end)
                 }.toList()
+            val previewBatch = System.currentTimeMillis()
+            val chapters = parsedChapters.map { chapter ->
+                val midpoint = chapter.startSeconds + (chapter.endSeconds - chapter.startSeconds) / 2.0
+                val frame = File(context.cacheDir, "dvd_chapter_" + previewBatch + "_" + chapter.number + ".jpg")
+                val seek = "%.3f".format(java.util.Locale.US, midpoint)
+                val frameCommand = "-y -hide_banner -ss " + seek + " " + inputArgs + " -frames:v 1 -vf scale=320:-2 -q:v 5 " + quote(frame.absolutePath)
+                val frameSession = runCatching { FFmpegKit.execute(frameCommand) }.getOrNull()
+                if (frameSession != null && ReturnCode.isSuccess(frameSession.returnCode) && frame.exists() && frame.length() > 0L) {
+                    chapter.copy(previewPath = frame.absolutePath)
+                } else {
+                    frame.delete()
+                    chapter
+                }
+            }
             val videoLine = log.lineSequence().firstOrNull { it.contains("Video:") }.orEmpty()
-            val resolution = Regex("""(\\d{2,5})x(\\d{2,5})""").find(videoLine)?.value.orEmpty()
+            val resolution = Regex("""(\d{2,5})x(\d{2,5})""").find(videoLine)?.value.orEmpty()
             val height = resolution.substringAfter("x").toIntOrNull() ?: 0
-            val frameRate = Regex("""([0-9]+(?:\\.[0-9]+)?)\\s+fps""").find(videoLine)?.groupValues?.get(1)?.plus(" fps").orEmpty()
+            val frameRate = Regex("""([0-9]+(?:\.[0-9]+)?)\s+fps""").find(videoLine)?.groupValues?.get(1)?.plus(" fps").orEmpty()
             val fps = frameRate.substringBefore(" ").toDoubleOrNull() ?: 0.0
             val videoSystem = when {
                 height == 480 || (height in 470..490 && fps in 29.0..30.1) -> "NTSC"
                 height == 576 || (height in 570..580 && fps in 24.9..25.1) -> "PAL"
                 else -> "Não identificado"
             }
-            val aspectRatio = Regex("""DAR\\s+(\\d+:\\d+)""").find(videoLine)?.groupValues?.get(1)
-                ?: Regex("""(\\d{1,2}:\\d{1,2})""").find(videoLine)?.groupValues?.get(1)
+            val aspectRatio = Regex("""DAR\s+(\d+:\d+)""").find(videoLine)?.groupValues?.get(1)
+                ?: Regex("""(\d{1,2}:\d{1,2})""").find(videoLine)?.groupValues?.get(1)
                 ?: "Não identificado"
             val scanType = when {
-                Regex("""\\b(tff|top first|interlaced)\\b""", RegexOption.IGNORE_CASE).containsMatchIn(videoLine) -> "Entrelaçado"
-                Regex("""\\b(progressive|prog)\\b""", RegexOption.IGNORE_CASE).containsMatchIn(videoLine) -> "Progressivo"
+                Regex("""\b(tff|bff|top first|bottom first|interlaced)\b""", RegexOption.IGNORE_CASE).containsMatchIn(videoLine) -> "Entrelaçado"
+                Regex("""\b(progressive|prog)\b""", RegexOption.IGNORE_CASE).containsMatchIn(videoLine) -> "Progressivo"
                 else -> "Não identificado"
             }
-            val codec = Regex("""Video:\\s*([^,\\s]+)""").find(videoLine)?.groupValues?.get(1).orEmpty()
+            val codec = Regex("""Video:\s*([^,\s]+)""").find(videoLine)?.groupValues?.get(1).orEmpty()
             val color = when {
                 "bt601" in videoLine.lowercase() || "smpte170m" in videoLine.lowercase() -> "BT.601 / SMPTE 170M"
                 "bt709" in videoLine.lowercase() -> "BT.709"
