@@ -1,6 +1,11 @@
 package br.com.vobconverterpro
 
+import android.graphics.BitmapFactory
 import android.net.Uri
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.ContentScale
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -13,6 +18,22 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+
+@Composable
+private fun ChapterFrame(path: String?, modifier: Modifier = Modifier) {
+    val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(initialValue = null, path) {
+        value = if (path.isNullOrBlank()) null else withContext(Dispatchers.IO) {
+            runCatching { BitmapFactory.decodeFile(path)?.asImageBitmap() }.getOrNull()
+        }
+    }
+    if (bitmap != null) {
+        Image(bitmap = bitmap!!, contentDescription = "Frame do capítulo", modifier = modifier, contentScale = ContentScale.Crop)
+    } else {
+        Surface(modifier = modifier, color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.small) {
+            Box(contentAlignment = Alignment.Center) { Text("Sem frame", style = MaterialTheme.typography.labelSmall) }
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -145,12 +166,32 @@ fun DvdRipperPanel() {
                         OutlinedTextField(value = selectedChapter?.label ?: "Escolher capítulo", onValueChange = {}, readOnly = true, label = { Text("Capítulo") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(chapterExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth())
                         ExposedDropdownMenu(expanded = chapterExpanded, onDismissRequest = { chapterExpanded = false }) {
                             disc.chapters.forEach { chapter ->
-                                DropdownMenuItem(text = { Text(chapter.label) }, onClick = {
+                                DropdownMenuItem(text = {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    ChapterFrame(chapter.previewPath, Modifier.size(76.dp, 48.dp))
+                                    Column {
+                                        Text(chapter.label, style = MaterialTheme.typography.bodyMedium)
+                                        Text(if (chapter.previewPath != null) "Prévia do ponto médio" else "Prévia indisponível",
+                                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                                    }
+                                }
+                            }, onClick = {
                                     selectedChapter = chapter
                                     start = chapter.startSeconds.toInt().toString()
                                     end = chapter.endSeconds.toInt().toString()
                                     chapterExpanded = false
                                 })
+                            }
+                        }
+                    }
+                    selectedChapter?.let { chapter ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            ChapterFrame(chapter.previewPath, Modifier.size(132.dp, 82.dp))
+                            Column {
+                                Text("Frame do capítulo selecionado", style = MaterialTheme.typography.titleSmall)
+                                Text(chapter.label, style = MaterialTheme.typography.bodySmall)
+                                Text(if (chapter.previewPath != null) "Capturado do vídeo original" else "Não foi possível capturar este frame",
+                                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
                             }
                         }
                     }
