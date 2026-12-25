@@ -1,6 +1,10 @@
 package br.com.vobconverterpro
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.graphics.BitmapFactory
+import android.os.Build
+import android.widget.Toast
 import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.ui.layout.ContentScale
@@ -159,6 +163,82 @@ fun DvdRipperPanel() {
                         Text("Duração: ${disc.durationSeconds.toLong()} s • ${disc.chapters.size} capítulos • ${disc.audio.size} áudios • ${disc.subtitles.size} legendas",
                             style = MaterialTheme.typography.bodySmall)
                     }
+                }
+                OutlinedButton(
+                    onClick = {
+                        val appVersion = runCatching {
+                            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "não informada"
+                        }.getOrDefault("não disponível")
+                        val report = buildString {
+                            appendLine("DVD CONVERSOR PRO • RELATÓRIO DE DIAGNÓSTICO")
+                            appendLine("Data: " + java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", java.util.Locale.US).format(java.util.Date()))
+                            appendLine("App: " + appVersion)
+                            appendLine("Dispositivo: " + Build.MANUFACTURER + " " + Build.MODEL)
+                            appendLine("Android: " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")")
+                            appendLine()
+                            appendLine("[ORIGEM]")
+                            appendLine("Nome(s): " + sourceLabel)
+                            appendLine("Tipo: " + if (isIso) "Imagem ISO" else "Arquivo(s) VOB")
+                            appendLine("Quantidade de arquivos: " + uris.size)
+                            appendLine("Título selecionado: " + title)
+                            appendLine()
+                            appendLine("[VÍDEO]")
+                            appendLine("Sistema: " + disc.videoSystem)
+                            appendLine("Resolução: " + disc.resolution)
+                            appendLine("Proporção: " + disc.aspectRatio)
+                            appendLine("FPS: " + disc.frameRate)
+                            appendLine("Varredura: " + disc.scanType)
+                            appendLine("Codec: " + disc.videoCodec)
+                            appendLine("Padrão de cor: " + disc.colorStandard)
+                            appendLine("Resumo FFmpeg: " + disc.videoSummary)
+                            appendLine("Duração (segundos): " + disc.durationSeconds)
+                            appendLine()
+                            appendLine("[ÁUDIO]")
+                            appendLine("Quantidade: " + disc.audio.size)
+                            disc.audio.forEach { appendLine("- " + it.label) }
+                            appendLine()
+                            appendLine("[LEGENDAS]")
+                            appendLine("Quantidade: " + disc.subtitles.size)
+                            disc.subtitles.forEach { appendLine("- " + it.label) }
+                            appendLine()
+                            appendLine("[CAPÍTULOS]")
+                            appendLine("Quantidade: " + disc.chapters.size)
+                            disc.chapters.forEach { chapter ->
+                                val frameOk = !chapter.previewPath.isNullOrBlank() && File(chapter.previewPath).exists()
+                                appendLine("- " + chapter.label + " | frame: " + if (frameOk) "OK" else "indisponível")
+                            }
+                            appendLine("Capítulo selecionado: " + (selectedChapter?.label ?: "nenhum"))
+                            appendLine("Intervalo selecionado: " + start + "s até " + end + "s")
+                            appendLine()
+                            appendLine("[CONFIGURAÇÃO DE RIPAGEM]")
+                            appendLine("Formato: " + format)
+                            appendLine("Recodificar: " + if (convert) "sim" else "não (cópia direta)")
+                            appendLine("Áudio escolhido: " + (audio?.label ?: "nenhum"))
+                            appendLine("Legenda escolhida: " + (subtitle?.label ?: "nenhuma"))
+                            appendLine()
+                            appendLine("[CAPACIDADES]")
+                            appendLine("Demuxer dvdvideo disponível: " + disc.dvdVideoDemuxerAvailable)
+                            appendLine()
+                            appendLine("[LOG DE ANÁLISE FFmpeg]")
+                            appendLine(disc.probeLog
+                                .replace(Regex("""/data/user/\\d+/[^\\s]+"""), "<caminho privado do app>")
+                                .takeLast(12000))
+                            appendLine()
+                            appendLine("[MENSAGEM DO APP]")
+                            appendLine(message)
+                        }
+                        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        if (clipboard != null) {
+                            clipboard.setPrimaryClip(ClipData.newPlainText("Diagnóstico DVD Conversor Pro", report))
+                            Toast.makeText(context, "Relatório copiado! Cole aqui na conversa.", Toast.LENGTH_LONG).show()
+                        } else {
+                            Toast.makeText(context, "Não foi possível acessar a área de transferência.", Toast.LENGTH_LONG).show()
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy
+                ) {
+                    Text("Copiar relatório completo para enviar")
                 }
                 if (disc.chapters.isNotEmpty()) {
                     var chapterExpanded by remember { mutableStateOf(false) }
