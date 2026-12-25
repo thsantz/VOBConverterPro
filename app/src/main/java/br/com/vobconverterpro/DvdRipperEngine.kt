@@ -56,15 +56,23 @@ object DvdRipperEngine {
         return output
     }
 
+    private fun dvdVideoDemuxerAvailable(): Boolean {
+        val output = FFmpegKit.execute("-hide_banner -demuxers").allLogsAsString.orEmpty()
+        return Regex("""\bdvdvideo\b""", RegexOption.IGNORE_CASE).containsMatchIn(output)
+    }
+
+    private fun requireDvdVideoForIso(isIso: Boolean, available: Boolean) {
+        if (isIso) require(available) {
+            "ISO não copiada: este FFmpeg não possui o demuxer dvdvideo (libdvdnav/libdvdread). Nenhum dado foi movido para o cache. Use VOBs do mesmo VTS enquanto o suporte nativo a ISO não estiver disponível."
+        }
+    }
+
     suspend fun inspect(context: Context, uris: List<Uri>, isIso: Boolean, title: Int): DvdDiscInfo {
+        val dvdvideo = dvdVideoDemuxerAvailable()
+        requireDvdVideoForIso(isIso, dvdvideo)
         val staged = stageInput(context, uris, isIso)
         return try {
-            val demuxers = FFmpegKit.execute("-hide_banner -demuxers").allLogsAsString.orEmpty()
-            val dvdvideo = Regex("""\bdvdvideo\b""", RegexOption.IGNORE_CASE).containsMatchIn(demuxers)
             val inputArgs = if (isIso) {
-                require(dvdvideo) {
-                    "Esta versão do FFmpeg não inclui o demuxer dvdvideo. Não é seguro tratar uma ISO como vídeo comum. Importe os VOBs do título (VTS_XX_1.VOB, VTS_XX_2.VOB...) ou aguarde a inclusão do suporte a navegação DVD."
-                }
                 "-f dvdvideo -title ${title.coerceAtLeast(1)} -i ${quote(staged.absolutePath)}"
             } else "-i ${quote(staged.absolutePath)}"
             val log = FFmpegKit.execute("-hide_banner $inputArgs").allLogsAsString.orEmpty()
@@ -91,17 +99,15 @@ object DvdRipperEngine {
         format: String, convert: Boolean
     ): File {
         require(endSeconds > startSeconds && startSeconds >= 0.0) { "Intervalo de capítulo inválido." }
-        val staged = stageInput(context, uris, isIso)
         val normalized = format.uppercase()
         require(normalized in setOf("MKV", "MP4", "VOB")) { "Formato de saída inválido." }
         require(normalized != "VOB" || !convert) { "VOB preserva o fluxo original; desative a conversão." }
+        val dvdvideo = dvdVideoDemuxerAvailable()
+        requireDvdVideoForIso(isIso, dvdvideo)
+        val staged = stageInput(context, uris, isIso)
         val output = File(context.cacheDir, "dvd_rip_${System.currentTimeMillis()}.${normalized.lowercase()}")
         try {
             val inputArgs = if (isIso) {
-                val demuxers = FFmpegKit.execute("-hide_banner -demuxers").allLogsAsString.orEmpty()
-                require(Regex("""\bdvdvideo\b""", RegexOption.IGNORE_CASE).containsMatchIn(demuxers)) {
-                    "Demuxer dvdvideo indisponível nesta compilação do FFmpeg."
-                }
                 "-f dvdvideo -title ${title.coerceAtLeast(1)} -i ${quote(staged.absolutePath)}"
             } else "-i ${quote(staged.absolutePath)}"
             val maps = buildString {
