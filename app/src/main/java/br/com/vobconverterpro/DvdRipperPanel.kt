@@ -221,7 +221,7 @@ fun DvdRipperPanel() {
                             appendLine()
                             appendLine("[LOG DE ANÁLISE FFmpeg]")
                             appendLine(disc.probeLog
-                                .replace(Regex("""/data/user/\\d+/[^\\s]+"""), "<caminho privado do app>")
+                                .replace(Regex("""/data/user/\d+/[^\s]+"""), "<caminho privado do app>")
                                 .takeLast(12000))
                             appendLine()
                             appendLine("[MENSAGEM DO APP]")
