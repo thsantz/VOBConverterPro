@@ -38,7 +38,7 @@ object DvdRipperEngine {
         val staged = stageInput(context, uris)
         return try {
             val demuxers = FFmpegKit.execute("-hide_banner -demuxers").allLogsAsString.orEmpty()
-            val dvdvideo = Regex("""\\bdvdvideo\\b""", RegexOption.IGNORE_CASE).containsMatchIn(demuxers)
+            val dvdvideo = Regex("""\bdvdvideo\b""", RegexOption.IGNORE_CASE).containsMatchIn(demuxers)
             val inputArgs = if (isIso) {
                 require(dvdvideo) {
                     "Esta versão do FFmpeg não inclui o demuxer dvdvideo. Não é seguro tratar uma ISO como vídeo comum. Importe os VOBs do título (VTS_XX_1.VOB, VTS_XX_2.VOB...) ou aguarde a inclusão do suporte a navegação DVD."
@@ -46,13 +46,13 @@ object DvdRipperEngine {
                 "-f dvdvideo -title ${title.coerceAtLeast(1)} -i ${quote(staged.absolutePath)}"
             } else "-i ${quote(staged.absolutePath)}"
             val log = FFmpegKit.execute("-hide_banner $inputArgs").allLogsAsString.orEmpty()
-            val duration = Regex("""Duration:\\s*(\\d+):(\\d+):(\\d+(?:\\.\\d+)?)""")
+            val duration = Regex("""Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)""")
                 .find(log)?.let { it.groupValues[1].toDouble() * 3600 + it.groupValues[2].toDouble() * 60 + it.groupValues[3].toDouble() } ?: 0.0
-            val tracks = Regex("""Stream #0:(\\d+)(?:\\[[^]]+])?(?:\\(([^)]+)\\))?:\\s*(Video|Audio|Subtitle):\\s*([^,\\s]+),?([^\\r\\n]*)""", RegexOption.IGNORE_CASE)
+            val tracks = Regex("""Stream #0:(\d+)(?:\[[^]]+])?(?:\(([^)]+)\))?:\s*(Video|Audio|Subtitle):\s*([^,\s]+),?([^\r\n]*)""", RegexOption.IGNORE_CASE)
                 .findAll(log).map { m ->
                     DvdTrack(m.groupValues[1].toInt(), m.groupValues[3].lowercase(), m.groupValues[2].ifBlank { "idioma não identificado" }, m.groupValues[4], m.groupValues[5].trim())
                 }.toList()
-            val chapters = Regex("""Chapter #\\d+:(\\d+): start ([0-9.]+), end ([0-9.]+)""")
+            val chapters = Regex("""Chapter #\d+:(\d+): start ([0-9.]+), end ([0-9.]+)""")
                 .findAll(log).mapNotNull { m ->
                     val start = m.groupValues[2].toDoubleOrNull() ?: return@mapNotNull null
                     val end = m.groupValues[3].toDoubleOrNull() ?: return@mapNotNull null
@@ -77,7 +77,7 @@ object DvdRipperEngine {
         try {
             val inputArgs = if (isIso) {
                 val demuxers = FFmpegKit.execute("-hide_banner -demuxers").allLogsAsString.orEmpty()
-                require(Regex("""\\bdvdvideo\\b""", RegexOption.IGNORE_CASE).containsMatchIn(demuxers)) {
+                require(Regex("""\bdvdvideo\b""", RegexOption.IGNORE_CASE).containsMatchIn(demuxers)) {
                     "Demuxer dvdvideo indisponível nesta compilação do FFmpeg."
                 }
                 "-f dvdvideo -title ${title.coerceAtLeast(1)} -i ${quote(staged.absolutePath)}"
