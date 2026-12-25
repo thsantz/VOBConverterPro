@@ -1,4 +1,4 @@
-name: Android APK
+name: Android APK with native DVD-Video support
 on:
   push:
     branches: [ main ]
@@ -10,32 +10,97 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
     steps:
-      - name: Checkout
+      - name: Checkout app
         uses: actions/checkout@v4
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
-      - name: Install Android platform
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Install Android platform and native build tools
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          sudo apt-get update
+          sudo apt-get install -y autoconf automake libtool pkg-config curl git build-essential yasm nasm gperf texinfo bison ragel python3 unzip zip wget meson ninja-build doxygen autogen autopoint groff gtk-doc-tools libtasn1-bin
+
+      - name: Install Android NDK r27c
+        run: |
+          mkdir -p "$HOME/.ndk"
+          curl -fsSL https://dl.google.com/android/repository/android-ndk-r27c-linux.zip -o "$RUNNER_TEMP/ndk.zip"
+          unzip -q "$RUNNER_TEMP/ndk.zip" -d "$HOME/.ndk"
+          echo "ANDROID_NDK_ROOT=$HOME/.ndk/android-ndk-r27c" >> "$GITHUB_ENV"
+
+      - name: Fetch pinned FFmpegKit build source
+        run: |
+          git init ffmpegkit-source
+          cd ffmpegkit-source
+          git remote add origin https://github.com/ffmpegkit-maintained/ffmpeg.git
+          git fetch --depth=1 origin 32dfb2eb9b4ba48ee07e2e0876775bd20d152c0b
+          git checkout FETCH_HEAD
+          cd ..
+          cp native/ffmpegkit/android/libdvdread.sh ffmpegkit-source/android-8.1-lts/scripts/android/libdvdread.sh
+          cp native/ffmpegkit/android/libdvdnav.sh ffmpegkit-source/android-8.1-lts/scripts/android/libdvdnav.sh
+
+      - name: Build FFmpegKit with libdvdread and libdvdnav
+        working-directory: ffmpegkit-source/android-8.1-lts
+        env:
+          CUSTOM_LIBRARY_1_NAME: libdvdread
+          CUSTOM_LIBRARY_1_REPO: https://code.videolan.org/videolan/libdvdread.git
+          CUSTOM_LIBRARY_1_REPO_TAG: 6.1.3
+          CUSTOM_LIBRARY_1_PACKAGE_CONFIG_FILE_NAME: dvdread
+          CUSTOM_LIBRARY_1_FFMPEG_ENABLE_FLAG: libdvdread
+          CUSTOM_LIBRARY_1_LICENSE_FILE: COPYING
+          CUSTOM_LIBRARY_2_NAME: libdvdnav
+          CUSTOM_LIBRARY_2_REPO: https://code.videolan.org/videolan/libdvdnav.git
+          CUSTOM_LIBRARY_2_REPO_TAG: 6.1.1
+          CUSTOM_LIBRARY_2_PACKAGE_CONFIG_FILE_NAME: dvdnav
+          CUSTOM_LIBRARY_2_FFMPEG_ENABLE_FLAG: libdvdnav
+          CUSTOM_LIBRARY_2_LICENSE_FILE: COPYING
+        run: |
+          set -euo pipefail
+          ./android.sh --full --enable-gpl --enable-android-media-codec --enable-android-zlib \
+            --disable-lib-gnutls --disable-lib-tesseract --disable-lib-leptonica \
+            --disable-lib-srt --disable-lib-chromaprint \
+            --disable-arm-v7a --disable-arm-v7a-neon --disable-x86 --disable-x86-64
+          grep -q '^#define CONFIG_DVDVIDEO_DEMUXER 1' src/ffmpeg/config.h
+          test -s prebuilt/bundle-android-aar/ffmpeg-kit/ffmpeg-kit.aar
+          mkdir -p "$GITHUB_WORKSPACE/app/libs"
+          cp prebuilt/bundle-android-aar/ffmpeg-kit/ffmpeg-kit.aar "$GITHUB_WORKSPACE/app/libs/ffmpeg-kit.aar"
+
+      - name: Verify DVD-Video demuxer in delivered AAR
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ffmpeg-aar-check"
+          unzip -q app/libs/ffmpeg-kit.aar -d "$RUNNER_TEMP/ffmpeg-aar-check"
+          LIBAVFORMAT=$(find "$RUNNER_TEMP/ffmpeg-aar-check" -name 'libavformat.so' -print -quit)
+          test -n "$LIBAVFORMAT"
+          strings "$LIBAVFORMAT" | grep -q 'dvdvideo'
+          echo "Verified dvdvideo strings in the libavformat.so packaged in the AAR."
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+
       - name: Run unit tests
         run: gradle --no-daemon :app:testDebugUnitTest
+
       - name: Build debug APK
         run: gradle --no-daemon --info :app:assembleDebug
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: DVDConversorPro-debug
+          name: DVDConversorPro-dvdvideo-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
