@@ -31,7 +31,7 @@ object DvdRipperEngine {
         require(uris.isNotEmpty()) { "Selecione uma imagem ISO ou os arquivos VOB do título." }
         val ordered = if (isIso || uris.size == 1) uris else {
             val named = uris.map { it to displayName(context, it) }
-            val vobPattern = Regex("""(?i)^VTS_(\\d{2})_(\\d+)\\.VOB$""")
+            val vobPattern = Regex("""(?i)^VTS_(\d{2})_(\d+)\.VOB$""")
             val parsed = named.map { (uri, name) -> Triple(uri, name, vobPattern.matchEntire(name)) }
             require(parsed.all { it.third != null }) {
                 "Selecione somente arquivos VOB nomeados como VTS_XX_1.VOB, VTS_XX_2.VOB etc."
