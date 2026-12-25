@@ -1,0 +1,177 @@
+package br.com.vobconverterpro
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DvdRipperPanel() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var uris by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    var sourceLabel by remember { mutableStateOf("Nenhuma origem selecionada") }
+    var isIso by remember { mutableStateOf(false) }
+    var title by remember { mutableStateOf("1") }
+    var info by remember { mutableStateOf<DvdDiscInfo?>(null) }
+    var selectedChapter by remember { mutableStateOf<DvdChapter?>(null) }
+    var start by remember { mutableStateOf("0") }
+    var end by remember { mutableStateOf("600") }
+    var audio by remember { mutableStateOf<DvdTrack?>(null) }
+    var subtitle by remember { mutableStateOf<DvdTrack?>(null) }
+    var format by remember { mutableStateOf("MKV") }
+    var convert by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("Selecione uma imagem ISO ou os VOBs de um mesmo título.") }
+    var pendingFile by remember { mutableStateOf<File?>(null) }
+
+    val sourcePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { selected ->
+        if (selected.isNotEmpty()) {
+            uris = selected
+            val names = selected.map { uri ->
+                runCatching {
+                    context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                        ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+                }.getOrNull() ?: uri.lastPathSegment.orEmpty()
+            }
+            isIso = names.size == 1 && names.first().endsWith(".iso", true)
+            sourceLabel = names.joinToString(" + ")
+            info = null
+            message = if (isIso) "ISO selecionada. A leitura depende do suporte dvdvideo no FFmpeg desta versão." else "VOB selecionados. Escolha somente partes sequenciais do mesmo conjunto VTS."
+        }
+    }
+    val savePicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { destination ->
+        val file = pendingFile
+        if (destination != null && file != null) {
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openOutputStream(destination, "w")?.use { out -> file.inputStream().use { it.copyTo(out) } }
+                            ?: error("Não foi possível gravar no destino escolhido.")
+                    }
+                }
+                message = result.fold({ "Ripagem salva com sucesso: ${destination.lastPathSegment}" }, { "Falha ao salvar: ${it.localizedMessage}" })
+                file.delete()
+                pendingFile = null
+            }
+        } else {
+            file?.delete()
+            pendingFile = null
+        }
+    }
+
+    Card {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("💿 RIPAGEM DE DVD", style = MaterialTheme.typography.titleLarge)
+            Text("Extraia um título ou capítulo, selecione áudio e legenda e escolha entre cópia sem recodificação ou conversão.", style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick = { sourcePicker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth(), enabled = !busy) {
+                Text("Selecionar ISO ou arquivos VOB")
+            }
+            Text(sourceLabel, style = MaterialTheme.typography.bodySmall)
+            if (isIso) {
+                OutlinedTextField(value = title, onValueChange = { title = it.filter(Char::isDigit).take(2) }, label = { Text("Número do título DVD") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            }
+            Button(onClick = {
+                scope.launch {
+                    busy = true
+                    message = "Analisando títulos, capítulos, faixas e legendas..."
+                    val result = withContext(Dispatchers.IO) { runCatching { DvdRipperEngine.inspect(context, uris, isIso, title.toIntOrNull() ?: 1) } }
+                    result.onSuccess {
+                        info = it
+                        audio = it.audio.firstOrNull()
+                        subtitle = it.subtitles.firstOrNull()
+                        selectedChapter = it.chapters.firstOrNull()
+                        if (it.chapters.isNotEmpty()) {
+                            start = it.chapters.first().startSeconds.toInt().toString()
+                            end = it.chapters.first().endSeconds.toInt().toString()
+                        } else if (it.durationSeconds > 0) end = it.durationSeconds.toInt().toString()
+                        message = if (it.chapters.isEmpty()) "Fonte analisada. Nenhum capítulo foi identificado pelo FFmpeg; você pode informar o intervalo manualmente." else "Análise concluída: ${it.chapters.size} capítulo(s), ${it.audio.size} áudio(s), ${it.subtitles.size} legenda(s)."
+                    }.onFailure { message = it.localizedMessage ?: "Falha ao analisar a origem." }
+                    busy = false
+                }
+            }, enabled = uris.isNotEmpty() && !busy, modifier = Modifier.fillMaxWidth()) { Text("Analisar DVD / listar capítulos") }
+
+            info?.let { disc ->
+                Text(disc.videoSummary.ifBlank { "Fluxo de vídeo não identificado" }, style = MaterialTheme.typography.bodySmall)
+                if (disc.chapters.isNotEmpty()) {
+                    var chapterExpanded by remember { mutableStateOf(false) }
+                    ExposedDropdownMenuBox(expanded = chapterExpanded, onExpandedChange = { chapterExpanded = !chapterExpanded }) {
+                        OutlinedTextField(value = selectedChapter?.label ?: "Escolher capítulo", onValueChange = {}, readOnly = true, label = { Text("Capítulo") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(chapterExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth())
+                        ExposedDropdownMenu(expanded = chapterExpanded, onDismissRequest = { chapterExpanded = false }) {
+                            disc.chapters.forEach { chapter ->
+                                DropdownMenuItem(text = { Text(chapter.label) }, onClick = {
+                                    selectedChapter = chapter
+                                    start = chapter.startSeconds.toInt().toString()
+                                    end = chapter.endSeconds.toInt().toString()
+                                    chapterExpanded = false
+                                })
+                            }
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = start, onValueChange = { start = it.filter(Char::isDigit).take(6) }, label = { Text("Início (seg.)") }, modifier = Modifier.weight(1f), singleLine = true)
+                    OutlinedTextField(value = end, onValueChange = { end = it.filter(Char::isDigit).take(6) }, label = { Text("Fim (seg.)") }, modifier = Modifier.weight(1f), singleLine = true)
+                }
+                var audioExpanded by remember { mutableStateOf(false) }
+                ExposedDropdownMenuBox(expanded = audioExpanded, onExpandedChange = { audioExpanded = !audioExpanded }) {
+                    OutlinedTextField(value = audio?.label ?: "Sem áudio", onValueChange = {}, readOnly = true, label = { Text("Faixa de áudio") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(audioExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth())
+                    ExposedDropdownMenu(expanded = audioExpanded, onDismissRequest = { audioExpanded = false }) {
+                        DropdownMenuItem(text = { Text("Não incluir áudio") }, onClick = { audio = null; audioExpanded = false })
+                        disc.audio.forEach { track -> DropdownMenuItem(text = { Text(track.label) }, onClick = { audio = track; audioExpanded = false }) }
+                    }
+                }
+                var subtitleExpanded by remember { mutableStateOf(false) }
+                ExposedDropdownMenuBox(expanded = subtitleExpanded, onExpandedChange = { subtitleExpanded = !subtitleExpanded }) {
+                    OutlinedTextField(value = subtitle?.label ?: "Sem legenda", onValueChange = {}, readOnly = true, label = { Text("Legenda") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(subtitleExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth())
+                    ExposedDropdownMenu(expanded = subtitleExpanded, onDismissRequest = { subtitleExpanded = false }) {
+                        DropdownMenuItem(text = { Text("Não incluir legenda") }, onClick = { subtitle = null; subtitleExpanded = false })
+                        disc.subtitles.forEach { track -> DropdownMenuItem(text = { Text(track.label) }, onClick = { subtitle = track; subtitleExpanded = false }) }
+                    }
+                }
+            }
+            var formatExpanded by remember { mutableStateOf(false) }
+            ExposedDropdownMenuBox(expanded = formatExpanded, onExpandedChange = { formatExpanded = !formatExpanded }) {
+                OutlinedTextField(value = format, onValueChange = {}, readOnly = true, label = { Text("Formato de saída") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(formatExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth())
+                ExposedDropdownMenu(expanded = formatExpanded, onDismissRequest = { formatExpanded = false }) {
+                    listOf("MKV", "MP4", "VOB").forEach { value -> DropdownMenuItem(text = { Text(value) }, onClick = { format = value; if (value == "VOB") convert = false; formatExpanded = false }) }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Column(Modifier.weight(1f)) {
+                    Text("Converter / recodificar", style = MaterialTheme.typography.titleSmall)
+                    Text(if (convert) "H.264 + AAC • processamento mais lento" else "Cópia direta • sem perda geracional", style = MaterialTheme.typography.bodySmall)
+                }
+                Switch(checked = convert, onCheckedChange = { convert = it }, enabled = format != "VOB" && !busy)
+            }
+            Button(onClick = {
+                val from = start.toDoubleOrNull() ?: 0.0
+                val to = end.toDoubleOrNull() ?: 0.0
+                scope.launch {
+                    busy = true
+                    message = "Ripando trecho selecionado..."
+                    val result = withContext(Dispatchers.IO) {
+                        runCatching { DvdRipperEngine.rip(context, uris, isIso, title.toIntOrNull() ?: 1, from, to, audio?.index, subtitle?.index, format, convert) }
+                    }
+                    result.onSuccess { pendingFile = it; savePicker.launch(it.name); message = "Ripagem concluída. Escolha onde salvar o arquivo." }
+                        .onFailure { message = it.localizedMessage ?: "Falha na ripagem." }
+                    busy = false
+                }
+            }, enabled = info != null && !busy && (end.toDoubleOrNull() ?: 0.0) > (start.toDoubleOrNull() ?: 0.0), modifier = Modifier.fillMaxWidth()) {
+                if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Iniciar ripagem")
+            }
+            Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+            Text("Nota: a seleção ISO usa o demuxer dvdvideo. Se ele não estiver compilado no FFmpeg do app, a tela informa a limitação e não tenta extrair a ISO como se fosse um vídeo comum.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+        }
+    }
+}
