@@ -15,7 +15,10 @@ data class DvdChapter(val number: Int, val startSeconds: Double, val endSeconds:
 data class DvdDiscInfo(
     val durationSeconds: Double, val videoSummary: String, val audio: List<DvdTrack>,
     val subtitles: List<DvdTrack>, val chapters: List<DvdChapter>,
-    val dvdVideoDemuxerAvailable: Boolean, val probeLog: String
+    val dvdVideoDemuxerAvailable: Boolean, val probeLog: String,
+    val videoSystem: String, val resolution: String, val aspectRatio: String,
+    val frameRate: String, val scanType: String, val videoCodec: String,
+    val colorStandard: String
 )
 
 object DvdRipperEngine {
@@ -88,8 +91,35 @@ object DvdRipperEngine {
                     val end = m.groupValues[3].toDoubleOrNull() ?: return@mapNotNull null
                     DvdChapter(m.groupValues[1].toInt(), start, end)
                 }.toList()
-            DvdDiscInfo(duration, log.lineSequence().firstOrNull { it.contains("Video:") }?.trim().orEmpty(),
-                tracks.filter { it.kind == "audio" }, tracks.filter { it.kind == "subtitle" }, chapters, dvdvideo, log.takeLast(14000))
+            val videoLine = log.lineSequence().firstOrNull { it.contains("Video:") }.orEmpty()
+            val resolution = Regex("""(\\d{2,5})x(\\d{2,5})""").find(videoLine)?.value.orEmpty()
+            val height = resolution.substringAfter("x").toIntOrNull() ?: 0
+            val frameRate = Regex("""([0-9]+(?:\\.[0-9]+)?)\\s+fps""").find(videoLine)?.groupValues?.get(1)?.plus(" fps").orEmpty()
+            val fps = frameRate.substringBefore(" ").toDoubleOrNull() ?: 0.0
+            val videoSystem = when {
+                height == 480 || (height in 470..490 && fps in 29.0..30.1) -> "NTSC"
+                height == 576 || (height in 570..580 && fps in 24.9..25.1) -> "PAL"
+                else -> "Não identificado"
+            }
+            val aspectRatio = Regex("""DAR\\s+(\\d+:\\d+)""").find(videoLine)?.groupValues?.get(1)
+                ?: Regex("""(\\d{1,2}:\\d{1,2})""").find(videoLine)?.groupValues?.get(1)
+                ?: "Não identificado"
+            val scanType = when {
+                Regex("""\\b(tff|top first|interlaced)\\b""", RegexOption.IGNORE_CASE).containsMatchIn(videoLine) -> "Entrelaçado"
+                Regex("""\\b(progressive|prog)\\b""", RegexOption.IGNORE_CASE).containsMatchIn(videoLine) -> "Progressivo"
+                else -> "Não identificado"
+            }
+            val codec = Regex("""Video:\\s*([^,\\s]+)""").find(videoLine)?.groupValues?.get(1).orEmpty()
+            val color = when {
+                "bt601" in videoLine.lowercase() || "smpte170m" in videoLine.lowercase() -> "BT.601 / SMPTE 170M"
+                "bt709" in videoLine.lowercase() -> "BT.709"
+                "bt470bg" in videoLine.lowercase() -> "BT.470 BG"
+                else -> "Não identificado"
+            }
+            DvdDiscInfo(duration, videoLine.trim(),
+                tracks.filter { it.kind == "audio" }, tracks.filter { it.kind == "subtitle" }, chapters, dvdvideo, log.takeLast(14000),
+                videoSystem, resolution.ifBlank { "Não identificado" }, aspectRatio, frameRate.ifBlank { "Não identificado" },
+                scanType, codec.ifBlank { "Não identificado" }, color)
         } finally { staged.delete() }
     }
 
