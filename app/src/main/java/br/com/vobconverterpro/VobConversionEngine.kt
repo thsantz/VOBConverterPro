@@ -387,13 +387,20 @@ object VobConversionEngine {
             }
 
             val videoLine = probeText.lineSequence().firstOrNull { it.contains("Video:") }.orEmpty()
-            val ntscLike = videoLine.contains("720x480") &&
-                (videoLine.contains("29.97") || videoLine.contains("30000/1001"))
+            val sourceDimensions = Regex("""(\\d{3,5})x(\\d{3,5})""").find(videoLine)
+            val sourceWidthForCadence = sourceDimensions?.groupValues?.get(1)?.toIntOrNull() ?: 0
+            val sourceHeightForCadence = sourceDimensions?.groupValues?.get(2)?.toIntOrNull() ?: 0
+            // FFmpeg's displayed fps can be an estimated average (e.g. 29.83), not the MPEG nominal rate.
+            val displayedFps = Regex("""([0-9]+(?:\\.[0-9]+)?)\\s+fps""")
+                .find(videoLine)?.groupValues?.get(1)?.toDoubleOrNull()
+            val ntscLike = sourceWidthForCadence == 720 && sourceHeightForCadence == 480 &&
+                (displayedFps == null || displayedFps in 23.0..31.0 ||
+                    videoLine.contains("30000/1001") || videoLine.contains("24000/1001"))
             if (mode == "IVTC" && !ntscLike) {
                 input.delete()
                 return ConversionResult(false, null,
-                    "IVTC não iniciado: fonte não identificada claramente como NTSC 720x480 a aproximadamente 29,97 FPS.",
-                    mediaInfo)
+                    "IVTC requer uma fonte NTSC compatível (720x480); esta fonte não corresponde ao padrão esperado.",
+                    mediaInfo, diagnosticLog.toString().takeLast(30000))
             }
             val filters = mutableListOf<String>()
             if (hdr10Output) {
@@ -570,7 +577,7 @@ object VobConversionEngine {
             }
             // Restore cadence / remove interlacing before crop and color conversion.
             when (mode) {
-                "IVTC" -> filters.add("fieldmatch=order=auto:combmatch=full,yadif=deint=interlaced,decimate")
+                "IVTC" -> {\n                    filters.add("fieldmatch=order=auto:combmatch=full,yadif=deint=interlaced,decimate")\n                    mediaInfo += " • IVTC solicitado: recuperação de cadência cinematográfica 23,976 fps; diagnóstico de telecine registrado acima."\n                }
                 // Keep the source frame rate; send_field would double 29.97i to 59.94p.
                 "DEINTERLACE" -> filters.add("bwdif=mode=send_frame:parity=auto:deint=all")
             }
@@ -790,7 +797,7 @@ object VobConversionEngine {
                     if (previewDurationSeconds in 1..300) "-ss ${previewStartSeconds.coerceAtLeast(0)}" else "",
                     "-i", quote(input.absolutePath),
                     "-map 0:v:0", if (!audioEnabled) "-an" else if (audioStreamIndex == null) "-map 0:a:0?" else "-map 0:$audioStreamIndex?", "-c:v $encoder",
-                    rateOptions, profileArgs, hdr10EncoderArgs, "-pix_fmt $pixelFormat", colorMetadata, filter,
+                    rateOptions, profileArgs, hdr10EncoderArgs, "-pix_fmt $pixelFormat", colorMetadata, filter,\n                    if (mode == "IVTC") "-r 24000/1001" else "",
                     "-c:a $audioEncoder", when (normalizedAudioCodec) { "FLAC" -> "-compression_level 5"; "ALAC", "PCM_S24LE" -> ""; else -> "-b:a ${audioBitrateKbps}k" },
                     "-map_metadata 0", if (normalizedFormat == "MKV") "" else "-movflags +faststart",
                     if (previewDurationSeconds in 1..300) "-t $previewDurationSeconds" else "",
