@@ -7,6 +7,9 @@ import android.os.Build
 import android.widget.Toast
 import android.net.Uri
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.asImageBitmap
@@ -106,10 +109,50 @@ fun DvdRipperPanel() {
         }
     }
 
-    Card {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("💿 RIPAGEM DE DVD", style = MaterialTheme.typography.titleLarge)
-            Text("Extraia um título ou capítulo, selecione áudio e legenda e escolha entre cópia sem recodificação ou conversão.", style = MaterialTheme.typography.bodySmall)
+    Card(
+        shape = RoundedCornerShape(26.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                Modifier.fillMaxWidth()
+                    .background(
+                        Brush.linearGradient(listOf(Color(0xFF1B2942), Color(0xFF25365A), Color(0xFF14505C))),
+                        RoundedCornerShape(20.dp)
+                    )
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                Text(
+                    "DISC STUDIO  /  01",
+                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.8.sp),
+                    color = Color(0xFF8DEBFF)
+                )
+                Text(
+                    "Ripagem inteligente",
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                    ),
+                    color = Color.White
+                )
+                Text(
+                    "Extraia títulos e capítulos, confira os frames e controle áudio, legendas e processamento na mesma etapa.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFFD5E1F2)
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    listOf("ISO / DVD", "VOB", "OTG").forEach { label ->
+                        Surface(
+                            color = Color(0x3320D8F4),
+                            contentColor = Color(0xFFE6FAFF),
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Text(label, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp), style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = {
                     DvdAppDiagnostics.record(context, "AÇÃO: relatório completo solicitado")
