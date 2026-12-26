@@ -552,32 +552,37 @@ object VobConversionEngine {
                     "${index + 1}: ${(sampleFractions[index] * 100).toInt()}% = $cadence$fieldStats • $sequenceStats • $frameStats"
                 }.joinToString("\n")
                 mediaInfo += " • Relatório de análise (${sampleCount} trecho(s)): $sampleReport"
-                when {
-                    ntscLike && telecineHits >= strongMajority -> {
-                        filters.add("fieldmatch=order=auto:combmatch=full,yadif=deint=interlaced,decimate")
-                        mediaInfo += " • Padrão de campos repetidos compatível com telecine em ${telecineHits}/${sampleCount} amostras; IVTC automático aplicado"
-                    }
-                    interlaceHits >= strongMajority && telecineHits < strongMajority -> {
-                        filters.add("bwdif=mode=send_frame:parity=auto:deint=all")
-                        mediaInfo += " • Entrelaçamento consistente em ${interlaceHits}/${sampleCount} amostras; bwdif com saída por quadro aplicado"
-                    }
-                    interlaceHits >= mixedInterlaceThreshold && telecineHits < strongMajority -> {
-                        // Mixed titles can contain clean progressive scenes and combed interlaced scenes.
-                        // Deinterlace only frames marked interlaced, preserving progressive frames and source FPS.
-                        filters.add("bwdif=mode=send_frame:parity=auto:deint=interlaced")
-                        mediaInfo += " • Conteúdo misto; entrelaçamento em ${interlaceHits}/${sampleCount} amostras. Bwdif adaptativo aplicado somente a quadros marcados como entrelaçados, preservando o FPS."
-                    }
-                    progressiveHits >= strongMajority && telecineHits == 0 -> {
-                        mediaInfo += " • Progressivo em ${progressiveHits}/${sampleCount} amostras; nenhum filtro temporal aplicado"
-                    }
-                    else -> {
-                        mediaInfo += " • Conteúdo misto ou cadência incerta (telecine ${telecineHits}, entrelaçado ${interlaceHits}, progressivo ${progressiveHits} de ${sampleCount}); nenhum filtro automático aplicado para evitar alteração indevida"
+                if (mode == "AUTO_DETECT") {
+                    when {
+                        ntscLike && telecineHits >= strongMajority -> {
+                            filters.add("fieldmatch=order=auto:combmatch=full,yadif=deint=interlaced,decimate")
+                            mediaInfo += " • Padrão de campos repetidos compatível com telecine em ${telecineHits}/${sampleCount} amostras; IVTC automático aplicado"
+                        }
+                        interlaceHits >= strongMajority && telecineHits < strongMajority -> {
+                            filters.add("bwdif=mode=send_frame:parity=auto:deint=all")
+                            mediaInfo += " • Entrelaçamento consistente em ${interlaceHits}/${sampleCount} amostras; bwdif com saída por quadro aplicado"
+                        }
+                        interlaceHits >= mixedInterlaceThreshold && telecineHits < strongMajority -> {
+                            // Mixed titles can contain clean progressive scenes and combed interlaced scenes.
+                            // Deinterlace only frames marked interlaced, preserving progressive frames and source FPS.
+                            filters.add("bwdif=mode=send_frame:parity=auto:deint=interlaced")
+                            mediaInfo += " • Conteúdo misto; entrelaçamento em ${interlaceHits}/${sampleCount} amostras. Bwdif adaptativo aplicado somente a quadros marcados como entrelaçados, preservando o FPS."
+                        }
+                        progressiveHits >= strongMajority && telecineHits == 0 -> {
+                            mediaInfo += " • Progressivo em ${progressiveHits}/${sampleCount} amostras; nenhum filtro temporal aplicado"
+                        }
+                        else -> {
+                            mediaInfo += " • Conteúdo misto ou cadência incerta (telecine ${telecineHits}, entrelaçado ${interlaceHits}, progressivo ${progressiveHits} de ${sampleCount}); nenhum filtro automático aplicado para evitar alteração indevida"
+                        }
                     }
                 }
             }
             // Restore cadence / remove interlacing before crop and color conversion.
             when (mode) {
-                "IVTC" -> {\n                    filters.add("fieldmatch=order=auto:combmatch=full,yadif=deint=interlaced,decimate")\n                    mediaInfo += " • IVTC solicitado: recuperação de cadência cinematográfica 23,976 fps; diagnóstico de telecine registrado acima."\n                }
+                "IVTC" -> {
+                    filters.add("fieldmatch=order=auto:combmatch=full,yadif=deint=interlaced,decimate")
+                    mediaInfo += " • IVTC solicitado: recuperação de cadência cinematográfica 23,976 fps; diagnóstico de telecine registrado acima."
+                }
                 // Keep the source frame rate; send_field would double 29.97i to 59.94p.
                 "DEINTERLACE" -> filters.add("bwdif=mode=send_frame:parity=auto:deint=all")
             }
