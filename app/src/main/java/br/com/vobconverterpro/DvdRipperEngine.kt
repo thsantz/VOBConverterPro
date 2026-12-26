@@ -49,19 +49,35 @@ object DvdRipperEngine {
             sorted.map { it.first }
         }
         val output = File(context.cacheDir, "dvd_rip_source_${System.currentTimeMillis()}.bin")
+        DvdAppDiagnostics.record(context, "STAGING: início", "isIso=$isIso; quantidade=${ordered.size}; destino=${output.absolutePath}")
         output.outputStream().buffered().use { sink ->
-            ordered.forEach { uri ->
-                context.contentResolver.openInputStream(uri)?.use { it.copyTo(sink) }
-                    ?: error("Não foi possível ler um dos arquivos selecionados.")
+            ordered.forEachIndexed { index, uri ->
+                val name = displayName(context, uri)
+                DvdAppDiagnostics.record(context, "STAGING: lendo origem ${index + 1}/${ordered.size}", "nome=$name; uriScheme=${uri.scheme}; authority=${uri.authority}; uriPath=${uri.path}")
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    val copied = input.copyTo(sink)
+                    DvdAppDiagnostics.record(context, "STAGING: origem copiada", "nome=$name; bytes=$copied")
+                } ?: error("Não foi possível ler um dos arquivos selecionados.")
             }
         }
         require(output.length() > 0L) { "A origem selecionada está vazia." }
+        DvdAppDiagnostics.record(context, "STAGING: concluído", "arquivo=${output.absolutePath}; bytes=${output.length()}")
         return output
     }
 
-    private fun dvdVideoDemuxerAvailable(): Boolean {
-        val output = FFmpegKit.execute("-hide_banner -demuxers").allLogsAsString.orEmpty()
-        return Regex("""\bdvdvideo\b""", RegexOption.IGNORE_CASE).containsMatchIn(output)
+    private fun dvdVideoDemuxerAvailable(context: Context): Boolean {
+        val command = "-hide_banner -demuxers"
+        DvdAppDiagnostics.record(context, "FFMPEG: verificando demuxers", command)
+        val session = try {
+            FFmpegKit.execute(command)
+        } catch (error: Throwable) {
+            DvdAppDiagnostics.recordError(context, "FFmpegKit.execute ao listar demuxers (possível falha FFmpegKitConfig)", error)
+            throw error
+        }
+        val output = session.allLogsAsString.orEmpty()
+        val available = Regex("""\bdvdvideo\b""", RegexOption.IGNORE_CASE).containsMatchIn(output)
+        DvdAppDiagnostics.record(context, "FFMPEG: lista de demuxers concluída", "returnCode=${session.returnCode}; dvdvideo=$available; log=${output.takeLast(5000)}")
+        return available
     }
 
     private fun requireDvdVideoForIso(isIso: Boolean, available: Boolean) {
@@ -71,14 +87,24 @@ object DvdRipperEngine {
     }
 
     suspend fun inspect(context: Context, uris: List<Uri>, isIso: Boolean, title: Int): DvdDiscInfo {
-        val dvdvideo = dvdVideoDemuxerAvailable()
+        DvdAppDiagnostics.record(context, "DVD: análise solicitada", "isIso=$isIso; title=$title; fontes=${uris.size}")
+        val dvdvideo = dvdVideoDemuxerAvailable(context)
         requireDvdVideoForIso(isIso, dvdvideo)
         val staged = stageInput(context, uris, isIso)
         return try {
             val inputArgs = if (isIso) {
                 "-f dvdvideo -title ${title.coerceAtLeast(1)} -i ${quote(staged.absolutePath)}"
             } else "-i ${quote(staged.absolutePath)}"
-            val log = FFmpegKit.execute("-hide_banner $inputArgs").allLogsAsString.orEmpty()
+            val probeCommand = "-hide_banner $inputArgs"
+            DvdAppDiagnostics.record(context, "DVD: executando análise FFmpeg", "command=$probeCommand")
+            val probeSession = try {
+                FFmpegKit.execute(probeCommand)
+            } catch (error: Throwable) {
+                DvdAppDiagnostics.recordError(context, "execução FFmpeg da análise DVD", error)
+                throw error
+            }
+            val log = probeSession.allLogsAsString.orEmpty()
+            DvdAppDiagnostics.record(context, "DVD: análise FFmpeg retornou", "returnCode=${probeSession.returnCode}; log=${log.takeLast(10000)}")
             val duration = Regex("""Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)""")
                 .find(log)?.let { it.groupValues[1].toDouble() * 3600 + it.groupValues[2].toDouble() * 60 + it.groupValues[3].toDouble() } ?: 0.0
             val tracks = Regex("""Stream #0:(\d+)(?:\[[^]]+])?(?:\(([^)]+)\))?:\s*(Video|Audio|Subtitle):\s*([^,\s]+),?([^\r\n]*)""", RegexOption.IGNORE_CASE)
@@ -97,7 +123,11 @@ object DvdRipperEngine {
                 val frame = File(context.cacheDir, "dvd_chapter_" + previewBatch + "_" + chapter.number + ".jpg")
                 val seek = "%.3f".format(java.util.Locale.US, midpoint)
                 val frameCommand = "-y -hide_banner -ss " + seek + " " + inputArgs + " -frames:v 1 -vf scale=320:-2 -q:v 5 " + quote(frame.absolutePath)
-                val frameSession = runCatching { FFmpegKit.execute(frameCommand) }.getOrNull()
+                DvdAppDiagnostics.record(context, "DVD: captura de frame capítulo ${chapter.number}", "command=$frameCommand")
+                val frameSession = runCatching { FFmpegKit.execute(frameCommand) }
+                    .onFailure { DvdAppDiagnostics.recordError(context, "captura de frame capítulo ${chapter.number}", it) }
+                    .getOrNull()
+                DvdAppDiagnostics.record(context, "DVD: resultado do frame capítulo ${chapter.number}", "success=${frameSession?.returnCode}; file=${frame.absolutePath}; exists=${frame.exists()}")
                 if (frameSession != null && ReturnCode.isSuccess(frameSession.returnCode) && frame.exists() && frame.length() > 0L) {
                     chapter.copy(previewPath = frame.absolutePath)
                 } else {
@@ -130,11 +160,17 @@ object DvdRipperEngine {
                 "bt470bg" in videoLine.lowercase() -> "BT.470 BG"
                 else -> "Não identificado"
             }
+            DvdAppDiagnostics.record(context, "DVD: análise interpretada", "duration=$duration; chapters=${chapters.size}; audio=${tracks.count { it.kind == "audio" }}; subtitles=${tracks.count { it.kind == "subtitle" }}; video=$videoLine")
             DvdDiscInfo(duration, videoLine.trim(),
                 tracks.filter { it.kind == "audio" }, tracks.filter { it.kind == "subtitle" }, chapters, dvdvideo, log.takeLast(14000),
                 videoSystem, resolution.ifBlank { "Não identificado" }, aspectRatio, frameRate.ifBlank { "Não identificado" },
                 scanType, codec.ifBlank { "Não identificado" }, color)
-        } finally { staged.delete() }
+        } catch (error: Throwable) {
+            DvdAppDiagnostics.recordError(context, "análise DVD/ISO", error)
+            throw error
+        } finally {
+            DvdAppDiagnostics.record(context, "DVD: limpeza do arquivo temporário", "path=${staged.absolutePath}; deleted=${staged.delete()}")
+        }
     }
 
     suspend fun rip(
@@ -146,7 +182,8 @@ object DvdRipperEngine {
         val normalized = format.uppercase()
         require(normalized in setOf("MKV", "MP4", "VOB")) { "Formato de saída inválido." }
         require(normalized != "VOB" || !convert) { "VOB preserva o fluxo original; desative a conversão." }
-        val dvdvideo = dvdVideoDemuxerAvailable()
+        DvdAppDiagnostics.record(context, "DVD: ripagem solicitada", "isIso=$isIso; title=$title; start=$startSeconds; end=$endSeconds; format=$format; convert=$convert; audio=$audioStream; subtitle=$subtitleStream")
+        val dvdvideo = dvdVideoDemuxerAvailable(context)
         requireDvdVideoForIso(isIso, dvdvideo)
         val staged = stageInput(context, uris, isIso)
         val output = File(context.cacheDir, "dvd_rip_${System.currentTimeMillis()}.${normalized.lowercase()}")
@@ -164,14 +201,25 @@ object DvdRipperEngine {
                 else "-c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -sn"
             } else "-c copy"
             val command = "-y -hide_banner -ss ${"%.3f".format(java.util.Locale.US, startSeconds)} $inputArgs -t ${"%.3f".format(java.util.Locale.US, endSeconds - startSeconds)} $maps $codecs -avoid_negative_ts make_zero ${quote(output.absolutePath)}"
-            val session = FFmpegKit.execute(command)
+            DvdAppDiagnostics.record(context, "DVD: comando de ripagem", "command=$command; output=${output.absolutePath}")
+            val session = try {
+                FFmpegKit.execute(command)
+            } catch (error: Throwable) {
+                DvdAppDiagnostics.recordError(context, "execução FFmpeg da ripagem", error)
+                throw error
+            }
+            DvdAppDiagnostics.record(context, "DVD: FFmpeg terminou ripagem", "returnCode=${session.returnCode}; outputExists=${output.exists()}; bytes=${output.length()}; log=${session.allLogsAsString.orEmpty().takeLast(10000)}")
             check(ReturnCode.isSuccess(session.returnCode) && output.exists() && output.length() > 0L) {
                 "Ripagem falhou. Confira se o título/arquivo contém vídeo e se os codecs são compatíveis.\n${session.allLogsAsString.takeLast(5000)}"
             }
             return output
         } catch (error: Throwable) {
+            DvdAppDiagnostics.recordError(context, "ripagem DVD", error)
             output.delete()
             throw error
-        } finally { staged.delete() }
+        } finally {
+            DvdAppDiagnostics.record(context, "DVD: limpeza após ripagem", "staged=${staged.absolutePath}; output=${output.absolutePath}")
+            staged.delete()
+        }
     }
 }
