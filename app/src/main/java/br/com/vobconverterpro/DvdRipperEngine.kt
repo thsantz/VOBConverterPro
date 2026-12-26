@@ -225,16 +225,20 @@ object DvdRipperEngine {
                         )
                     }
                     val sampleLog = sample.allLogsAsString.orEmpty()
+                    val metadataFrameCount = sampleLog.split("lavfi.idet.repeated.current_frame=").size - 1
                     DvdAppDiagnostics.record(context, "DVD: pré-análise IVTC ${index + 1}/3",
                         "offset=$seek; returnCode=${sample.returnCode}; success=${ReturnCode.isSuccess(sample.returnCode)}; " +
-                            "framesRequested=180; metadataFrames=${(sampleLog.split("lavfi.idet.repeated.current_frame=").size - 1)}; " +
-                            "log=${sampleLog.takeLast(2200)}")
+                            "framesRequested=180; metadataFrames=$metadataFrameCount; log=${sampleLog.takeLast(2200)}")
                     check(ReturnCode.isSuccess(sample.returnCode)) {
                         val detail = sampleLog.lineSequence()
                             .filter { it.contains("error", true) || it.contains("failed", true) }
                             .toList().takeLast(3).joinToString(" ").take(500)
                         "Falha técnica na pré-análise IVTC do trecho ${index + 1}/3 (posição $seek s; " +
                             "código ${sample.returnCode}). A cadência não foi classificada e nenhum IVTC foi aplicado. $detail"
+                    }
+                    check(metadataFrameCount >= 90) {
+                        "A pré-análise IVTC do trecho ${index + 1}/3 terminou, mas retornou apenas $metadataFrameCount registros de campos; " +
+                            "eram necessários pelo menos 90 para avaliar a cadência. A análise é inconclusiva e a decimação não será aplicada."
                     }
                     CadenceDiagnostics.classifyTelecine3To2(sampleLog)
                 }
