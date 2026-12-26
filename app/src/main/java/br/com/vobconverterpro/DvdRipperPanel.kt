@@ -297,7 +297,7 @@ fun DvdRipperPanel() {
             ExposedDropdownMenuBox(expanded = formatExpanded, onExpandedChange = { formatExpanded = !formatExpanded }) {
                 OutlinedTextField(value = format, onValueChange = {}, readOnly = true, label = { Text("Formato de saída") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(formatExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth())
                 ExposedDropdownMenu(expanded = formatExpanded, onDismissRequest = { formatExpanded = false }) {
-                    listOf("MKV", "MP4", "VOB").forEach { value -> DropdownMenuItem(text = { Text(value) }, onClick = { format = value; if (value == "VOB") convert = false; formatExpanded = false }) }
+                    listOf("MKV", "MP4", "MOV", "VOB").forEach { value -> DropdownMenuItem(text = { Text(value) }, onClick = { format = value; if (value == "VOB") convert = false; formatExpanded = false }) }
                 }
             }
             ElevatedCard(Modifier.fillMaxWidth()) {
@@ -339,8 +339,8 @@ fun DvdRipperPanel() {
                     }
                 }
             }
-            if (format == "MP4" && subtitle != null) {
-                Text("Atenção: legendas bitmap de DVD não são preservadas em MP4 nesta versão. Escolha MKV para manter a legenda selecionada.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            if (format in setOf("MP4", "MOV") && subtitle != null) {
+                Text("Atenção: legendas bitmap de DVD não são preservadas em MP4/MOV nesta versão. Escolha MKV para manter a legenda selecionada.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
             if (format == "MKV" && convert && subtitle != null) {
                 Text("A legenda selecionada será copiada sem recodificação para o MKV.", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
