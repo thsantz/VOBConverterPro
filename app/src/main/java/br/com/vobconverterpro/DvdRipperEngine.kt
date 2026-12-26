@@ -181,7 +181,7 @@ object DvdRipperEngine {
     ): File {
         require(endSeconds > startSeconds && startSeconds >= 0.0) { "Intervalo de capítulo inválido." }
         val normalized = format.uppercase()
-        require(normalized in setOf("MKV", "MP4", "VOB")) { "Formato de saída inválido." }
+        require(normalized in setOf("MKV", "MP4", "MOV", "VOB")) { "Formato de saída inválido." }
         require(normalized != "VOB" || !convert) { "VOB preserva o fluxo original; desative a conversão." }
         DvdAppDiagnostics.record(context, "DVD: ripagem solicitada", "isIso=$isIso; title=$title; start=$startSeconds; end=$endSeconds; format=$format; convert=$convert; audio=$audioStream; subtitle=$subtitleStream")
         val dvdvideo = dvdVideoDemuxerAvailable(context)
@@ -195,7 +195,7 @@ object DvdRipperEngine {
             val maps = buildString {
                 append("-map 0:v:0 ")
                 if (audioStream != null) append("-map 0:$audioStream ")
-                if (subtitleStream != null && normalized != "MP4") append("-map 0:$subtitleStream ")
+                if (subtitleStream != null && normalized !in setOf("MP4", "MOV")) append("-map 0:$subtitleStream ")
             }
             require(codec in setOf("H264", "HEVC")) { "Codec de vídeo inválido." }
             require(quality in 16..35) { "CRF deve ficar entre 16 e 35." }
