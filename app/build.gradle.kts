@@ -39,6 +39,8 @@ dependencies {
 
     // Custom FFmpegKit AAR: FFmpeg n8.1.4 with dvdvideo + libdvdnav/libdvdread.
     implementation(files("libs/ffmpeg-kit.aar"))
+    // FFmpegKit Java API references this runtime class; the custom AAR has no Maven POM to supply it.
+    implementation("com.arthenica:smart-exception-java:0.2.1")
 
     testImplementation("junit:junit:4.13.2")
 }
