@@ -71,7 +71,8 @@ jobs:
             --enable-custom-library-2-package-config-file-name=dvdnav \
             --enable-custom-library-2-ffmpeg-enable-flag=libdvdnav \
             --enable-custom-library-2-license-file=COPYING
-          grep -q '^#define CONFIG_DVDVIDEO_DEMUXER 1' src/ffmpeg/config.h
+          test -s src/ffmpeg/config_components.h
+          grep -q '^#define CONFIG_DVDVIDEO_DEMUXER 1' src/ffmpeg/config_components.h
           test -s prebuilt/bundle-android-aar/ffmpeg-kit/ffmpeg-kit.aar
           mkdir -p "$GITHUB_WORKSPACE/app/libs"
           cp prebuilt/bundle-android-aar/ffmpeg-kit/ffmpeg-kit.aar "$GITHUB_WORKSPACE/app/libs/ffmpeg-kit.aar"
