@@ -176,7 +176,8 @@ object DvdRipperEngine {
     suspend fun rip(
         context: Context, uris: List<Uri>, isIso: Boolean, title: Int,
         startSeconds: Double, endSeconds: Double, audioStream: Int?, subtitleStream: Int?,
-        format: String, convert: Boolean
+        format: String, convert: Boolean, codec: String = "H264", quality: Int = 20,
+        resolution: String = "SOURCE", frameMode: String = "AUTO", audioBitrateKbps: Int = 192
     ): File {
         require(endSeconds > startSeconds && startSeconds >= 0.0) { "Intervalo de capítulo inválido." }
         val normalized = format.uppercase()
@@ -196,11 +197,29 @@ object DvdRipperEngine {
                 if (audioStream != null) append("-map 0:$audioStream ")
                 if (subtitleStream != null && normalized != "MP4") append("-map 0:$subtitleStream ")
             }
-            val codecs = if (convert) {
-                if (normalized == "MKV") "-c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -c:s copy"
-                else "-c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -sn"
-            } else "-c copy"
-            val command = "-y -hide_banner -ss ${"%.3f".format(java.util.Locale.US, startSeconds)} $inputArgs -t ${"%.3f".format(java.util.Locale.US, endSeconds - startSeconds)} $maps $codecs -avoid_negative_ts make_zero ${quote(output.absolutePath)}"
+            require(codec in setOf("H264", "HEVC")) { "Codec de vídeo inválido." }
+            require(quality in 16..35) { "CRF deve ficar entre 16 e 35." }
+            require(resolution in setOf("SOURCE", "720", "1080")) { "Resolução inválida." }
+            require(frameMode in setOf("AUTO", "IVTC", "DEINTERLACE", "KEEP")) { "Tratamento de quadros inválido." }
+            require(audioBitrateKbps in 64..448) { "Bitrate de áudio deve ficar entre 64 e 448 kbps." }
+            val filters = mutableListOf<String>()
+            if (convert) {
+                when (frameMode) {
+                    "IVTC" -> filters.add("fieldmatch=order=auto:combmatch=full,yadif=deint=interlaced,decimate")
+                    "DEINTERLACE", "AUTO" -> filters.add("yadif=mode=send_frame:parity=auto:deint=interlaced")
+                }
+                when (resolution) {
+                    "720" -> filters.add("scale=-2:720:flags=lanczos")
+                    "1080" -> filters.add("scale=-2:1080:flags=lanczos")
+                }
+            }
+            val filterArgs = if (filters.isNotEmpty()) "-vf ${quote(filters.joinToString(","))}" else ""
+            val videoEncoder = if (codec == "HEVC") "libx265" else "libx264"
+            val audioArgs = if (audioStream != null) "-c:a aac -b:a ${audioBitrateKbps}k" else "-an"
+            val subtitleArgs = if (normalized == "MKV" && subtitleStream != null) "-c:s copy" else "-sn"
+            val codecs = if (convert) "-c:v $videoEncoder -preset veryfast -crf $quality $audioArgs $subtitleArgs" else "-c copy"
+            val rateArgs = if (convert && frameMode == "IVTC") "-r 24000/1001" else ""
+            val command = "-y -hide_banner -ss ${"%.3f".format(java.util.Locale.US, startSeconds)} $inputArgs -t ${"%.3f".format(java.util.Locale.US, endSeconds - startSeconds)} $maps $filterArgs $codecs $rateArgs -avoid_negative_ts make_zero ${quote(output.absolutePath)}"
             DvdAppDiagnostics.record(context, "DVD: comando de ripagem", "command=$command; output=${output.absolutePath}")
             val session = try {
                 FFmpegKit.execute(command)
