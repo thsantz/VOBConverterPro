@@ -663,17 +663,29 @@ private fun VobConverterApp() {
                 }
 
                 Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(
+                            "02  /  CONVERSÃO DE ARQUIVOS",
+                            style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 1.8.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            "Monte seu fluxo de imagem, áudio e exportação.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Card {
                     Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("ETAPA 1 • ARQUIVO DE ORIGEM", style = MaterialTheme.typography.titleMedium)
+                        Text("01  /  ARQUIVO DE ORIGEM", style = MaterialTheme.typography.titleMedium)
                         Text(sourceName, style = MaterialTheme.typography.bodyLarge)
                         Button(onClick = { picker.launch(arrayOf("video/*", "application/octet-stream", "*/*")) }, modifier = Modifier.fillMaxWidth()) {
                             Text("Selecionar vídeo • VOB, MP4, MKV ou MOV")
                         }
                     }
                 }
-                Text("ETAPA 2 • PROCESSAMENTO DO VÍDEO", style = MaterialTheme.typography.titleMedium)
+                Text("02  /  PROCESSAMENTO DE VÍDEO", style = MaterialTheme.typography.titleMedium)
                 Card {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -722,7 +734,7 @@ private fun VobConverterApp() {
                         }
                     }
                 }
-                Text("ETAPA 3 • ÁUDIO DA FONTE", style = MaterialTheme.typography.titleMedium)
+                Text("03  /  ÁUDIO DA FONTE", style = MaterialTheme.typography.titleMedium)
                 Text("Selecione a faixa original e a qualidade do áudio que será mantido na conversão.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                 Card {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -777,7 +789,7 @@ private fun VobConverterApp() {
                         }
                     }
                 }
-                Text("ETAPA 4 • DESTINO DO ARQUIVO", style = MaterialTheme.typography.titleMedium)
+                Text("04  /  DESTINO DO ARQUIVO", style = MaterialTheme.typography.titleMedium)
                 Text("📁  PASTA DE DESTINO AUTOMÁTICA", style = MaterialTheme.typography.titleMedium)
                 Card {
                     Column(
@@ -1359,7 +1371,7 @@ private fun VobConverterApp() {
                 }
                 Card {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("ETAPA 5 • CONFIGURAÇÃO FINAL DE SAÍDA", style = MaterialTheme.typography.titleMedium)
+                        Text("05  /  CONFIGURAÇÃO FINAL DE SAÍDA", style = MaterialTheme.typography.titleMedium)
                         Text("Defina o formato, resolução, proporção, codecs e qualidade. A imagem será mantida inteira, sem ferramentas de corte ou esticamento.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
