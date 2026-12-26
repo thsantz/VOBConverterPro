@@ -22,7 +22,7 @@ object DvdAppDiagnostics {
                     file.writeText("=== LOG ROTACIONADO ===\n" + old.takeLast(300_000))
                 }
                 val timestamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS Z", Locale.US).format(Date())
-                file.appendText("[$timestamp] $stage" + if (detail.isBlank()) "" else " | $detail" + "\n")
+                file.appendText("[$timestamp] $stage" + if (detail.isBlank()) "" else " | $detail" + "\\n")
             }
         }
     }
