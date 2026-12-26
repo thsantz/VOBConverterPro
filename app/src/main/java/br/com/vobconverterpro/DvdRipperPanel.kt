@@ -326,7 +326,7 @@ fun DvdRipperPanel() {
                                 }
                             }
                             Text("TRATAMENTO DE QUADROS", style = MaterialTheme.typography.labelLarge)
-                            listOf("AUTO" to "Automático", "IVTC" to "IVTC 23,976", "DEINTERLACE" to "Desentrelaçar", "KEEP" to "Preservar").forEach { (value, label) ->
+                            listOf("AUTO" to "Desentrelaçar se necessário", "IVTC" to "IVTC 23,976", "DEINTERLACE" to "Desentrelaçar tudo", "KEEP" to "Preservar original").forEach { (value, label) ->
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     RadioButton(selected = frameMode == value, onClick = { frameMode = value })
                                     Text(label, style = MaterialTheme.typography.bodyMedium)
@@ -334,7 +334,7 @@ fun DvdRipperPanel() {
                             }
                             OutlinedTextField(value = quality, onValueChange = { quality = it.filter(Char::isDigit).take(2) }, label = { Text("CRF (16–35; menor = maior qualidade)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                             OutlinedTextField(value = audioBitrate, onValueChange = { audioBitrate = it.filter(Char::isDigit).take(3) }, label = { Text("Áudio AAC (kbps)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                            Text("IVTC deve ser usado somente em vídeo NTSC com telecine 3:2. Se não tiver certeza, mantenha Automático.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                            Text("O modo automático aplica desentrelaçamento apenas aos quadros identificados como entrelaçados; ele ainda não detecta pulldown 3:2. Use IVTC somente em NTSC telecinado.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                         }
                     }
                 }
