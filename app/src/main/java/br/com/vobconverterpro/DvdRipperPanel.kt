@@ -454,21 +454,49 @@ fun DvdRipperPanel() {
 
 @Composable
 private fun RipperSectionTitle(title: String, description: String) {
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp)
+    val sectionNumber = when (title) {
+        "Leitura do disco" -> "01"
+        "Perfil de processamento" -> "02"
+        "Codec de vídeo" -> "03"
+        "Resolução" -> "04"
+        "Movimento e cadência" -> "05"
+        "Codec de áudio" -> "06"
+        else -> "•"
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 3.dp),
+        horizontalArrangement = Arrangement.spacedBy(11.dp),
+        verticalAlignment = Alignment.Top
     ) {
-        Text(
-            title,
-            style = MaterialTheme.typography.titleSmall.copy(
-                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
-            ),
-            color = MaterialTheme.colorScheme.primary
-        )
-        Text(
-            description,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Surface(
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.13f),
+            shape = RoundedCornerShape(10.dp)
+        ) {
+            Text(
+                sectionNumber,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold
+                ),
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                ),
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
