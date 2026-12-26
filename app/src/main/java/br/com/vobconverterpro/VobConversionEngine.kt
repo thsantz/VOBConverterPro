@@ -840,6 +840,18 @@ object VobConversionEngine {
                         .appendLine(outputProbe.takeLast(10000))
                     val outputSummary = summarizeMedia(outputProbe)
                     diagnosticLog.appendLine("Resumo da saída: $outputSummary")
+                    if (mode == "IVTC") {
+                        val outputVideoLine = outputProbe.lineSequence().firstOrNull { it.contains("Video:") }.orEmpty()
+                        val outputFps = Regex("""([0-9]+(?:\.[0-9]+)?)\s+fps""")
+                            .find(outputVideoLine)?.groupValues?.get(1)?.toDoubleOrNull()
+                        diagnosticLog.appendLine("Validação de cadência IVTC: FPS detectado na saída = ${outputFps ?: "não identificado"}; esperado 23,976.")
+                        if (outputFps == null || outputFps !in 23.90..24.05) {
+                            lastError = "Validação IVTC falhou: a saída não confirmou 23,976 fps (detectado: ${outputFps ?: "desconhecido"})."
+                            diagnosticLog.appendLine(lastError)
+                            output.delete()
+                            continue
+                        }
+                    }
                     val validation = validateOutput(
                         outputProbe,
                         expectedDurationMs,
