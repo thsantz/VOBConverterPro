@@ -800,6 +800,7 @@ private fun VobConverterApp() {
                     }
                 }
                 }
+                }
                 StudioStepHeader("04", "Destino do arquivo", "Defina onde os resultados serão armazenados.")
                 Text("📁  PASTA DE DESTINO AUTOMÁTICA", style = MaterialTheme.typography.titleMedium)
                 Card {
