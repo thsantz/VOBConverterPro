@@ -1,7 +1,7 @@
 name: Android APK with native DVD-Video support
 on:
   push:
-    branches: [ main ]
+    branches: [ main, redesign/cinema-interface ]
   workflow_dispatch:
 permissions:
   contents: read
