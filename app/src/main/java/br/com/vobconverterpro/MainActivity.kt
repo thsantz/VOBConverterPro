@@ -1161,13 +1161,50 @@ private fun VobConverterApp() {
     
                 }
                 HorizontalDivider()
-                StudioStepHeader("05", "Movimento e cadência", "Detecção automática, IVTC e desentrelaçamento.")
-                FpsMode.entries.forEach { option ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected = fpsMode == option, onClick = { fpsMode = option })
-                        Column {
-                            Text(option.title)
-                            Text(option.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                Card {
+                    Column(
+                        Modifier.fillMaxWidth().padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        StudioStepHeader("05", "Movimento e cadência", "Escolha como tratar telecine, quadros entrelaçados e taxa de quadros.")
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("PERFIL DE MOVIMENTO ATIVO", style = MaterialTheme.typography.labelSmall)
+                                Text(fpsMode.title, style = MaterialTheme.typography.titleSmall)
+                                Text(fpsMode.description, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        FpsMode.entries.forEach { option ->
+                            val selected = fpsMode == option
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(
+                                        if (selected) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent,
+                                        RoundedCornerShape(12.dp)
+                                    )
+                                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(selected = selected, onClick = { fpsMode = option })
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(option.title, style = MaterialTheme.typography.titleSmall)
+                                    Text(option.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                }
+                                if (selected) {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                                        shape = RoundedCornerShape(50)
+                                    ) {
+                                        Text("ATIVO", Modifier.padding(horizontal = 9.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -1425,6 +1462,23 @@ private fun VobConverterApp() {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         StudioStepHeader("06", "Exportação final", "Contêiner, resolução, proporção, codecs e qualidade.")
                         Text("Defina o formato, resolução, proporção, codecs e qualidade. A imagem será mantida inteira, sem ferramentas de corte ou esticamento.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("RESUMO DA SAÍDA", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                Text(
+                                    "$outputFormat  •  ${if (losslessOutput) "SEM PERDAS" else videoCodec}  •  ${if (losslessOutput) "PCM / ALAC" else audioCodec}",
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                                Text(
+                                    "${if (outputGeometryEnabled) outputPreset.let { if (it == "SOURCE") "Resolução da fonte" else it.replace('_', ' ') } else "Geometria original"}  •  ${if (letterbox16x9Enabled) "Letterbox 4:3 → 16:9" else if (outputGeometryEnabled) outputAspect else "Proporção original"}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                            }
+                        }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text("Ativar resolução e proporção personalizadas")
