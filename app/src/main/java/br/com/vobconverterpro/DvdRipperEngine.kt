@@ -227,7 +227,7 @@ object DvdRipperEngine {
                     val sampleLog = sample.allLogsAsString.orEmpty()
                     DvdAppDiagnostics.record(context, "DVD: pré-análise IVTC ${index + 1}/3",
                         "offset=$seek; returnCode=${sample.returnCode}; success=${ReturnCode.isSuccess(sample.returnCode)}; " +
-                            "framesRequested=180; metadataFrames=${Regex("""lavfi\\.idet\\.repeated\\.current_frame=""").findAll(sampleLog).count()}; " +
+                            "framesRequested=180; metadataFrames=${(sampleLog.split("lavfi.idet.repeated.current_frame=").size - 1)}; " +
                             "log=${sampleLog.takeLast(2200)}")
                     check(ReturnCode.isSuccess(sample.returnCode)) {
                         val detail = sampleLog.lineSequence()
