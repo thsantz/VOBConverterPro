@@ -174,10 +174,21 @@ fun DvdRipperPanel() {
                     Toast.makeText(context, "Histórico de diagnóstico limpo.", Toast.LENGTH_SHORT).show()
                 }) { Text("Limpar") }
             }
-            OutlinedButton(onClick = { sourcePicker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth(), enabled = !busy) {
-                Text("Selecionar ISO ou arquivos VOB")
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF17243A))
+            ) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Text("ORIGEM DO PROJETO", style = MaterialTheme.typography.labelLarge, color = Color(0xFF8DEBFF))
+                    Text(sourceLabel, style = MaterialTheme.typography.bodyMedium)
+                    OutlinedButton(
+                        onClick = { sourcePicker.launch(arrayOf("*/*")) },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !busy
+                    ) { Text(if (uris.isEmpty()) "Selecionar ISO ou arquivos VOB" else "Trocar arquivos de origem") }
+                }
             }
-            Text(sourceLabel, style = MaterialTheme.typography.bodySmall)
             if (isIso) {
                 OutlinedTextField(value = title, onValueChange = { title = it.filter(Char::isDigit).take(2) }, label = { Text("Número do título DVD") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             }
@@ -208,7 +219,7 @@ fun DvdRipperPanel() {
             }, enabled = uris.isNotEmpty() && !busy, modifier = Modifier.fillMaxWidth()) { Text("Analisar DVD / listar capítulos") }
 
             info?.let { disc ->
-                Text("INFORMAÇÕES TÉCNICAS DO DVD", style = MaterialTheme.typography.titleMedium)
+                RipperSectionTitle("Leitura do disco", "Identificação técnica da fonte analisada.")
                 ElevatedCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -351,13 +362,13 @@ fun DvdRipperPanel() {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("PROCESSAMENTO DE VÍDEO", style = MaterialTheme.typography.titleSmall)
+                            RipperSectionTitle("Processamento de vídeo", if (convert) "Ajustes aplicados durante a ripagem." else "Cópia direta, sem recodificação.")
                             Text(if (convert) "Configurações aplicadas durante a própria ripagem." else "Cópia original sem recodificação.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                         }
                         Switch(checked = convert, onCheckedChange = { convert = it }, enabled = format != "VOB" && !busy)
                     }
                     if (convert) {
-                        Text("PERFIL DE PROCESSAMENTO", style = MaterialTheme.typography.labelLarge)
+                        RipperSectionTitle("Perfil de processamento", "Escolha uma base e personalize os detalhes quando necessário.")
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             FilterChip(selected = selectedProfile == "COMPAT", onClick = {
                                 selectedProfile = "COMPAT"; codec = "H264"; quality = "20"; resolution = "SOURCE"; frameMode = "AUTO"; audioCodec = "AAC"; audioBitrate = "192"
@@ -374,18 +385,18 @@ fun DvdRipperPanel() {
                             Text(if (advancedExpanded) "Ocultar ajustes avançados" else "Abrir ajustes avançados")
                         }
                         if (advancedExpanded) {
-                            Text("CODEC DE VÍDEO", style = MaterialTheme.typography.labelLarge)
+                            RipperSectionTitle("Codec de vídeo", "Equilíbrio entre compatibilidade, tamanho e qualidade.")
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 FilterChip(selected = codec == "H264", onClick = { codec = "H264"; selectedProfile = "CUSTOM" }, label = { Text("H.264") })
                                 FilterChip(selected = codec == "HEVC", onClick = { codec = "HEVC"; selectedProfile = "CUSTOM" }, label = { Text("HEVC") })
                             }
-                            Text("RESOLUÇÃO", style = MaterialTheme.typography.labelLarge)
+                            RipperSectionTitle("Resolução", "Mantenha a fonte ou escolha uma saída reduzida/ampliada.")
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf("SOURCE" to "Original", "720" to "720p", "1080" to "1080p").forEach { (value, label) ->
                                     FilterChip(selected = resolution == value, onClick = { resolution = value; selectedProfile = "CUSTOM" }, label = { Text(label) })
                                 }
                             }
-                            Text("TRATAMENTO DE QUADROS", style = MaterialTheme.typography.labelLarge)
+                            RipperSectionTitle("Movimento e cadência", "IVTC recupera a cadência cinematográfica quando o padrão 3:2 é confirmado.")
                             listOf("AUTO" to "Desentrelaçar se necessário", "IVTC" to "IVTC 23,976", "DEINTERLACE" to "Desentrelaçar tudo", "KEEP" to "Preservar original").forEach { (value, label) ->
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     RadioButton(selected = frameMode == value, onClick = { frameMode = value; selectedProfile = "CUSTOM" })
@@ -393,7 +404,7 @@ fun DvdRipperPanel() {
                                 }
                             }
                             OutlinedTextField(value = quality, onValueChange = { quality = it.filter(Char::isDigit).take(2); selectedProfile = "CUSTOM" }, label = { Text("CRF (16–35; menor = maior qualidade)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                            Text("CODEC DE ÁUDIO", style = MaterialTheme.typography.labelLarge)
+                            RipperSectionTitle("Codec de áudio", "Preserve a faixa original ou converta para AAC/AC3.")
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf("AAC", "AC3", "COPY").forEach { value ->
                                     FilterChip(selected = audioCodec == value, onClick = { audioCodec = value; selectedProfile = "CUSTOM" }, enabled = value != "COPY" || format in setOf("MKV", "MOV"), label = { Text(if (value == "COPY") "Original" else value) })
@@ -437,5 +448,27 @@ fun DvdRipperPanel() {
             Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
             Text("Nota: a seleção ISO usa o demuxer dvdvideo. Se ele não estiver compilado no FFmpeg do app, a tela informa a limitação e não tenta extrair a ISO como se fosse um vídeo comum.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
         }
+    }
+}
+
+
+@Composable
+private fun RipperSectionTitle(title: String, description: String) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Text(
+            title,
+            style = MaterialTheme.typography.titleSmall.copy(
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+            ),
+            color = MaterialTheme.colorScheme.primary
+        )
+        Text(
+            description,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
