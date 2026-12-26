@@ -67,6 +67,8 @@ import java.util.UUID
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        DvdAppDiagnostics.installCrashCapture(applicationContext)
+        DvdAppDiagnostics.record(applicationContext, "TELA: MainActivity.onCreate")
         setContent { VobConverterApp() }
     }
 }
@@ -76,6 +78,7 @@ class MainActivity : ComponentActivity() {
 private fun VobConverterApp() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { DvdAppDiagnostics.record(context, "TELA: VobConverterApp exibida") }
     var sources by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var sourceName by remember { mutableStateOf("Nenhum arquivo selecionado") }
     var bitrate by remember { mutableStateOf("6000") }
