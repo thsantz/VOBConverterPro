@@ -495,18 +495,18 @@ private fun VobConverterApp() {
 
     MaterialTheme(
         colorScheme = darkColorScheme(
-            primary = Color(0xFF65D7FF),
-            onPrimary = Color(0xFF062033),
-            secondary = Color(0xFFB69CFF),
-            onSecondary = Color(0xFF241447),
-            tertiary = Color(0xFF79E6C1),
-            background = Color(0xFF080D18),
-            surface = Color(0xFF111B2B),
-            surfaceVariant = Color(0xFF17263A),
-            onBackground = Color(0xFFF3F7FF),
-            onSurface = Color(0xFFF3F7FF),
-            onSurfaceVariant = Color(0xFFB7C8DD),
-            outline = Color(0xFF344A64)
+            primary = Color(0xFF72E2FF),
+            onPrimary = Color(0xFF061722),
+            secondary = Color(0xFFB9A4FF),
+            onSecondary = Color(0xFF1B1237),
+            tertiary = Color(0xFF82E6C2),
+            background = Color(0xFF070A12),
+            surface = Color(0xFF101725),
+            surfaceVariant = Color(0xFF182338),
+            onBackground = Color(0xFFF5F7FF),
+            onSurface = Color(0xFFF5F7FF),
+            onSurfaceVariant = Color(0xFFB7C5DA),
+            outline = Color(0xFF34445E)
         ),
         shapes = MaterialTheme.shapes.copy(
             small = RoundedCornerShape(12.dp),
@@ -530,79 +530,109 @@ private fun VobConverterApp() {
                     verticalArrangement = Arrangement.spacedBy(if (compactLayout) 12.dp else 16.dp)
                 ) {
                 Card(
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
+                    shape = RoundedCornerShape(30.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF11182A)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
                 ) {
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .background(
-                                Brush.linearGradient(listOf(Color(0xFF101C35), Color(0xFF263A63), Color(0xFF174B66))),
-                                shape = MaterialTheme.shapes.large
+                    Column(
+                        Modifier.fillMaxWidth().background(
+                            Brush.linearGradient(
+                                listOf(Color(0xFF11182A), Color(0xFF25264A), Color(0xFF0C4655))
                             )
-                            .padding(if (compactLayout) 18.dp else 26.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ).padding(if (compactLayout) 18.dp else 26.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        androidx.compose.foundation.Image(
-                            painter = painterResource(R.drawable.ic_launcher_foreground),
-                            contentDescription = "Logo DVD Conversor Pro",
-                            modifier = Modifier.size(if (compactLayout) 54.dp else if (wideLayout) 76.dp else 64.dp)
-                        )
-                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text(
-                                "DVD CONVERSOR PRO",
-                                style = MaterialTheme.typography.headlineMedium.copy(
-                                    fontSize = if (compactLayout) 19.sp else if (wideLayout) 28.sp else 23.sp,
-                                    letterSpacing = 1.1.sp
-                                ),
-                                color = Color(0xFFF3F7FF)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text(
+                                    "ESTÚDIO DE VÍDEO  /  DVD • VOB • ISO",
+                                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.5.sp),
+                                    color = Color(0xFF8DEBFF)
+                                )
+                                Text(
+                                    "DVD Conversor Pro",
+                                    style = MaterialTheme.typography.headlineMedium.copy(
+                                        fontSize = if (compactLayout) 25.sp else if (wideLayout) 34.sp else 29.sp,
+                                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                                        letterSpacing = (-0.5).sp
+                                    ),
+                                    color = Color(0xFFF7F8FF)
+                                )
+                                Text(
+                                    "Ripagem, conversão e restauração em um só lugar.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Color(0xFFD0D9F0)
+                                )
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            androidx.compose.foundation.Image(
+                                painter = painterResource(R.drawable.ic_launcher_foreground),
+                                contentDescription = "DVD Conversor Pro",
+                                modifier = Modifier.size(if (compactLayout) 62.dp else 82.dp)
                             )
-                            Text("CONVERSÃO • RESTAURAÇÃO • CONTROLE", style = MaterialTheme.typography.labelMedium, color = Color(0xFF9EDFFF))
-                            Text("VOB  →  MP4 / MKV / MOV", style = MaterialTheme.typography.bodyMedium, color = Color(0xFFD5E9FF))
                         }
-                    }
-                }
-
-                // Selos visuais dos formatos e recursos suportados
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    listOf(
-                        "💿" to "DVD / VOB",
-                        "🎞️" to "Vídeo",
-                        "🎵" to "Áudio",
-                        "✨" to "Upscale IA",
-                        "🔷" to "MP4",
-                        "🟣" to "MOV",
-                        "🟢" to "MKV"
-                    ).forEach { (symbol, label) ->
-                        Card(
-                            shape = RoundedCornerShape(50),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFF17263A)),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(symbol, style = MaterialTheme.typography.labelLarge)
-                                Text(label, style = MaterialTheme.typography.labelMedium, color = Color(0xFFD5E9FF))
+                            listOf(
+                                Triple("01", "RIPAGEM", "DVD / ISO"),
+                                Triple("02", "CONVERSÃO", "MP4 / MKV"),
+                                Triple("03", "RESTAURO", "IVTC / HDR")
+                            ).forEach { item ->
+                                Column(
+                                    Modifier.weight(1f)
+                                        .background(Color(0x33202F4A), RoundedCornerShape(16.dp))
+                                        .padding(horizontal = 10.dp, vertical = 11.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(item.first, color = Color(0xFF8DEBFF), style = MaterialTheme.typography.labelSmall)
+                                    Text(item.second, color = Color.White, style = MaterialTheme.typography.labelMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold))
+                                    Text(item.third, color = Color(0xFFC2CDE0), style = MaterialTheme.typography.labelSmall)
+                                }
                             }
                         }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                Modifier.size(8.dp).background(
+                                    if (converting) Color(0xFFFFC66D) else Color(0xFF82E6C2),
+                                    RoundedCornerShape(50)
+                                )
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                if (converting) "CONVERSÃO EM ANDAMENTO" else "AMBIENTE PRONTO PARA TRABALHAR",
+                                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.1.sp),
+                                color = Color(0xFFD9E6F8)
+                            )
+                            Spacer(Modifier.weight(1f))
+                            Text("DVD • CONVERSOR PRO", style = MaterialTheme.typography.labelSmall, color = Color(0xFFB6C6DC))
+                        }
                     }
                 }
 
+                Text(
+                    "CENTRAL DE MÍDIA",
+                    style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 2.sp),
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    "Escolha uma origem para começar a trabalhar.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("RIPAGEM DE DVD", style = MaterialTheme.typography.titleLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold))
+                        Text("ISO, disco conectado por OTG e arquivos VOB com seleção de título, capítulo, áudio e legenda.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     DvdRipperPanel()
 
                     Card {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text("🩺 CHECK-UP DO APARELHO", style = MaterialTheme.typography.titleSmall)
+                                Text("DIAGNÓSTICO DO SISTEMA", style = MaterialTheme.typography.titleSmall.copy(letterSpacing = 1.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold))
                                 Text(startupCheckStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                             }
                             if (runningStartupCheck) CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
