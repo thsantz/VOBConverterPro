@@ -678,14 +678,14 @@ private fun VobConverterApp() {
                     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Card {
                     Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("01  /  ARQUIVO DE ORIGEM", style = MaterialTheme.typography.titleMedium)
+                        StudioStepHeader("01", "Arquivo de origem", "Escolha os vídeos ou arquivos VOB que serão processados.")
                         Text(sourceName, style = MaterialTheme.typography.bodyLarge)
                         Button(onClick = { picker.launch(arrayOf("video/*", "application/octet-stream", "*/*")) }, modifier = Modifier.fillMaxWidth()) {
                             Text("Selecionar vídeo • VOB, MP4, MKV ou MOV")
                         }
                     }
                 }
-                Text("02  /  PROCESSAMENTO DE VÍDEO", style = MaterialTheme.typography.titleMedium)
+                StudioStepHeader("02", "Imagem e processamento", "Ajuste qualidade, enquadramento, limpeza e restauração.")
                 Card {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -734,7 +734,7 @@ private fun VobConverterApp() {
                         }
                     }
                 }
-                Text("03  /  ÁUDIO DA FONTE", style = MaterialTheme.typography.titleMedium)
+                StudioStepHeader("03", "Áudio da fonte", "Selecione a faixa e defina como ela será preservada.")
                 Text("Selecione a faixa original e a qualidade do áudio que será mantido na conversão.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                 Card {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -789,7 +789,7 @@ private fun VobConverterApp() {
                         }
                     }
                 }
-                Text("04  /  DESTINO DO ARQUIVO", style = MaterialTheme.typography.titleMedium)
+                StudioStepHeader("04", "Destino do arquivo", "Defina onde os resultados serão armazenados.")
                 Text("📁  PASTA DE DESTINO AUTOMÁTICA", style = MaterialTheme.typography.titleMedium)
                 Card {
                     Column(
@@ -1109,7 +1109,7 @@ private fun VobConverterApp() {
     
                 }
                 HorizontalDivider()
-                Text("🎞️  RESTAURAÇÃO DE FPS / ENTRELAÇAMENTO", style = MaterialTheme.typography.titleMedium)
+                StudioStepHeader("05", "Movimento e cadência", "Detecção automática, IVTC e desentrelaçamento.")
                 FpsMode.entries.forEach { option ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(selected = fpsMode == option, onClick = { fpsMode = option })
@@ -1371,7 +1371,7 @@ private fun VobConverterApp() {
                 }
                 Card {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("05  /  CONFIGURAÇÃO FINAL DE SAÍDA", style = MaterialTheme.typography.titleMedium)
+                        StudioStepHeader("06", "Exportação final", "Contêiner, resolução, proporção, codecs e qualidade.")
                         Text("Defina o formato, resolução, proporção, codecs e qualidade. A imagem será mantida inteira, sem ferramentas de corte ou esticamento.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
@@ -2445,4 +2445,35 @@ private fun decodeComparisonBitmap(file: File): Bitmap? {
             inPreferredConfig = Bitmap.Config.RGB_565
         }
     )
+}
+
+
+@Composable
+private fun StudioStepHeader(number: String, title: String, description: String) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF111C2D))
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier.size(38.dp)
+                    .background(
+                        Brush.linearGradient(listOf(Color(0xFF24617B), Color(0xFF594A83))),
+                        RoundedCornerShape(12.dp)
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(number, style = MaterialTheme.typography.labelLarge, color = Color.White)
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
 }
