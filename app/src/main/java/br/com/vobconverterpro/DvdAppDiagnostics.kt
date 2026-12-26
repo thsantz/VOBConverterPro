@@ -41,6 +41,12 @@ object DvdAppDiagnostics {
             previous?.uncaughtException(thread, error)
         }
         record(appContext, "INICIALIZAÇÃO", "app iniciou; Android=${Build.VERSION.RELEASE} API=${Build.VERSION.SDK_INT}; device=${Build.MANUFACTURER} ${Build.MODEL}; ABIs=${Build.SUPPORTED_ABIS.joinToString()}")
+        val configClass = runCatching { Class.forName("com.arthenica.ffmpegkit.FFmpegKitConfig"); "PRESENTE" }
+            .getOrElse {
+                recordError(appContext, "verificação de classe FFmpegKitConfig", it)
+                "FALHA: ${it.javaClass.name}: ${it.message}"
+            }
+        record(appContext, "FFmpegKitConfig: verificação de classe", configClass)
     }
 
     fun buildReport(context: Context): String {
