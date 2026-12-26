@@ -44,6 +44,7 @@ private fun ChapterFrame(path: String?, modifier: Modifier = Modifier) {
 fun DvdRipperPanel() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { DvdAppDiagnostics.record(context, "TELA: painel de ripagem DVD aberto") }
     var uris by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var sourceLabel by remember { mutableStateOf("Nenhuma origem selecionada") }
     var isIso by remember { mutableStateOf(false) }
@@ -62,6 +63,7 @@ fun DvdRipperPanel() {
 
     val sourcePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { selected ->
         if (selected.isNotEmpty()) {
+            DvdAppDiagnostics.record(context, "SELEÇÃO: arquivos escolhidos", "quantidade=${selected.size}; uris=${selected.joinToString { it.toString() }}")
             uris = selected
             val names = selected.map { uri ->
                 runCatching {
@@ -71,6 +73,7 @@ fun DvdRipperPanel() {
             }
             isIso = names.size == 1 && names.first().endsWith(".iso", true)
             sourceLabel = names.joinToString(" + ")
+            DvdAppDiagnostics.record(context, "SELEÇÃO: origem identificada", "nomes=${names.joinToString(" | ")}; isIso=${names.size == 1 && names.first().endsWith(".iso", true)}")
             info = null
             message = if (isIso) "ISO selecionada. A leitura depende do suporte dvdvideo no FFmpeg desta versão." else "VOB selecionados. Escolha somente partes sequenciais do mesmo conjunto VTS."
         }
@@ -99,6 +102,25 @@ fun DvdRipperPanel() {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("💿 RIPAGEM DE DVD", style = MaterialTheme.typography.titleLarge)
             Text("Extraia um título ou capítulo, selecione áudio e legenda e escolha entre cópia sem recodificação ou conversão.", style = MaterialTheme.typography.bodySmall)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = {
+                    DvdAppDiagnostics.record(context, "AÇÃO: relatório completo solicitado")
+                    val report = DvdAppDiagnostics.buildReport(context)
+                    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    if (clipboard != null) {
+                        clipboard.setPrimaryClip(ClipData.newPlainText("Relatório completo DVD Conversor Pro", report))
+                        Toast.makeText(context, "Relatório completo copiado. Cole aqui na conversa.", Toast.LENGTH_LONG).show()
+                        DvdAppDiagnostics.record(context, "RELATÓRIO: copiado para área de transferência", "chars=${report.length}")
+                    } else {
+                        Toast.makeText(context, "Não foi possível acessar a área de transferência.", Toast.LENGTH_LONG).show()
+                        DvdAppDiagnostics.record(context, "RELATÓRIO: falha ao acessar clipboard")
+                    }
+                }, modifier = Modifier.weight(1f)) { Text("Copiar relatório de tudo") }
+                OutlinedButton(onClick = {
+                    DvdAppDiagnostics.clear(context)
+                    Toast.makeText(context, "Histórico de diagnóstico limpo.", Toast.LENGTH_SHORT).show()
+                }) { Text("Limpar") }
+            }
             OutlinedButton(onClick = { sourcePicker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth(), enabled = !busy) {
                 Text("Selecionar ISO ou arquivos VOB")
             }
@@ -107,11 +129,13 @@ fun DvdRipperPanel() {
                 OutlinedTextField(value = title, onValueChange = { title = it.filter(Char::isDigit).take(2) }, label = { Text("Número do título DVD") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             }
             Button(onClick = {
+                DvdAppDiagnostics.record(context, "AÇÃO: botão analisar DVD pressionado", "origem=$sourceLabel; isIso=$isIso; title=$title")
                 scope.launch {
                     busy = true
                     message = "Analisando títulos, capítulos, faixas e legendas..."
                     val result = withContext(Dispatchers.IO) { runCatching { DvdRipperEngine.inspect(context, uris, isIso, title.toIntOrNull() ?: 1) } }
                     result.onSuccess {
+                        DvdAppDiagnostics.record(context, "UI: análise concluída", "chapters=${it.chapters.size}; audio=${it.audio.size}; subtitles=${it.subtitles.size}; system=${it.videoSystem}; resolution=${it.resolution}")
                         info = it
                         audio = it.audio.firstOrNull()
                         subtitle = it.subtitles.firstOrNull()
@@ -121,7 +145,11 @@ fun DvdRipperPanel() {
                             end = it.chapters.first().endSeconds.toInt().toString()
                         } else if (it.durationSeconds > 0) end = it.durationSeconds.toInt().toString()
                         message = if (it.chapters.isEmpty()) "Fonte analisada. Nenhum capítulo foi identificado pelo FFmpeg; você pode informar o intervalo manualmente." else "Análise concluída: ${it.chapters.size} capítulo(s), ${it.audio.size} áudio(s), ${it.subtitles.size} legenda(s)."
-                    }.onFailure { message = it.localizedMessage ?: "Falha ao analisar a origem." }
+                    }.onFailure {
+                        DvdAppDiagnostics.recordError(context, "UI recebeu falha na análise", it)
+                        message = it.localizedMessage ?: it.toString()
+                    }
+                    DvdAppDiagnostics.record(context, "UI: análise encerrada", "mensagem=$message")
                     busy = false
                 }
             }, enabled = uris.isNotEmpty() && !busy, modifier = Modifier.fillMaxWidth()) { Text("Analisar DVD / listar capítulos") }
@@ -318,6 +346,7 @@ fun DvdRipperPanel() {
                 Text("A legenda selecionada será copiada sem recodificação para o MKV.", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
             }
             Button(onClick = {
+                DvdAppDiagnostics.record(context, "AÇÃO: iniciar ripagem pressionado", "start=$start; end=$end; title=$title; format=$format; convert=$convert; audio=${audio?.index}; subtitle=${subtitle?.index}")
                 val from = start.toDoubleOrNull() ?: 0.0
                 val to = end.toDoubleOrNull() ?: 0.0
                 scope.launch {
@@ -326,8 +355,14 @@ fun DvdRipperPanel() {
                     val result = withContext(Dispatchers.IO) {
                         runCatching { DvdRipperEngine.rip(context, uris, isIso, title.toIntOrNull() ?: 1, from, to, audio?.index, subtitle?.index, format, convert) }
                     }
-                    result.onSuccess { pendingFile = it; savePicker.launch(it.name); message = "Ripagem concluída. Escolha onde salvar o arquivo." }
-                        .onFailure { message = it.localizedMessage ?: "Falha na ripagem." }
+                    result.onSuccess {
+                        DvdAppDiagnostics.record(context, "UI: ripagem concluída", "path=${it.absolutePath}; bytes=${it.length()}")
+                        pendingFile = it; savePicker.launch(it.name); message = "Ripagem concluída. Escolha onde salvar o arquivo."
+                    }.onFailure {
+                        DvdAppDiagnostics.recordError(context, "UI recebeu falha na ripagem", it)
+                        message = it.localizedMessage ?: it.toString()
+                    }
+                    DvdAppDiagnostics.record(context, "UI: ripagem encerrada", "mensagem=$message")
                     busy = false
                 }
             }, enabled = info != null && !busy && (end.toDoubleOrNull() ?: 0.0) > (start.toDoubleOrNull() ?: 0.0), modifier = Modifier.fillMaxWidth()) {
