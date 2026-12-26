@@ -57,6 +57,12 @@ fun DvdRipperPanel() {
     var subtitle by remember { mutableStateOf<DvdTrack?>(null) }
     var format by remember { mutableStateOf("MKV") }
     var convert by remember { mutableStateOf(false) }
+    var codec by remember { mutableStateOf("H264") }
+    var quality by remember { mutableStateOf("20") }
+    var resolution by remember { mutableStateOf("SOURCE") }
+    var frameMode by remember { mutableStateOf("AUTO") }
+    var audioBitrate by remember { mutableStateOf("192") }
+    var advancedExpanded by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("Selecione uma imagem ISO ou os VOBs de um mesmo título.") }
     var pendingFile by remember { mutableStateOf<File?>(null) }
@@ -294,12 +300,44 @@ fun DvdRipperPanel() {
                     listOf("MKV", "MP4", "VOB").forEach { value -> DropdownMenuItem(text = { Text(value) }, onClick = { format = value; if (value == "VOB") convert = false; formatExpanded = false }) }
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Column(Modifier.weight(1f)) {
-                    Text("Converter / recodificar", style = MaterialTheme.typography.titleSmall)
-                    Text(if (convert) "H.264 + AAC • processamento mais lento" else "Cópia direta • sem perda geracional", style = MaterialTheme.typography.bodySmall)
+            ElevatedCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("PROCESSAMENTO DE VÍDEO", style = MaterialTheme.typography.titleSmall)
+                            Text(if (convert) "Configurações aplicadas durante a própria ripagem." else "Cópia original sem recodificação.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                        }
+                        Switch(checked = convert, onCheckedChange = { convert = it }, enabled = format != "VOB" && !busy)
+                    }
+                    if (convert) {
+                        OutlinedButton(onClick = { advancedExpanded = !advancedExpanded }, modifier = Modifier.fillMaxWidth()) {
+                            Text(if (advancedExpanded) "Ocultar ajustes avançados" else "Abrir ajustes avançados")
+                        }
+                        if (advancedExpanded) {
+                            Text("CODEC DE VÍDEO", style = MaterialTheme.typography.labelLarge)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(selected = codec == "H264", onClick = { codec = "H264" }, label = { Text("H.264") })
+                                FilterChip(selected = codec == "HEVC", onClick = { codec = "HEVC" }, label = { Text("HEVC") })
+                            }
+                            Text("RESOLUÇÃO", style = MaterialTheme.typography.labelLarge)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("SOURCE" to "Original", "720" to "720p", "1080" to "1080p").forEach { (value, label) ->
+                                    FilterChip(selected = resolution == value, onClick = { resolution = value }, label = { Text(label) })
+                                }
+                            }
+                            Text("TRATAMENTO DE QUADROS", style = MaterialTheme.typography.labelLarge)
+                            listOf("AUTO" to "Automático", "IVTC" to "IVTC 23,976", "DEINTERLACE" to "Desentrelaçar", "KEEP" to "Preservar").forEach { (value, label) ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    RadioButton(selected = frameMode == value, onClick = { frameMode = value })
+                                    Text(label, style = MaterialTheme.typography.bodyMedium)
+                                }
+                            }
+                            OutlinedTextField(value = quality, onValueChange = { quality = it.filter(Char::isDigit).take(2) }, label = { Text("CRF (16–35; menor = maior qualidade)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(value = audioBitrate, onValueChange = { audioBitrate = it.filter(Char::isDigit).take(3) }, label = { Text("Áudio AAC (kbps)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            Text("IVTC deve ser usado somente em vídeo NTSC com telecine 3:2. Se não tiver certeza, mantenha Automático.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                        }
+                    }
                 }
-                Switch(checked = convert, onCheckedChange = { convert = it }, enabled = format != "VOB" && !busy)
             }
             if (format == "MP4" && subtitle != null) {
                 Text("Atenção: legendas bitmap de DVD não são preservadas em MP4 nesta versão. Escolha MKV para manter a legenda selecionada.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -315,7 +353,7 @@ fun DvdRipperPanel() {
                     busy = true
                     message = "Ripando trecho selecionado..."
                     val result = withContext(Dispatchers.IO) {
-                        runCatching { DvdRipperEngine.rip(context, uris, isIso, title.toIntOrNull() ?: 1, from, to, audio?.index, subtitle?.index, format, convert) }
+                        runCatching { DvdRipperEngine.rip(context, uris, isIso, title.toIntOrNull() ?: 1, from, to, audio?.index, subtitle?.index, format, convert, codec, quality.toIntOrNull() ?: 20, resolution, frameMode, audioBitrate.toIntOrNull() ?: 192) }
                     }
                     result.onSuccess {
                         DvdAppDiagnostics.record(context, "UI: ripagem concluída", "path=${it.absolutePath}; bytes=${it.length()}")
