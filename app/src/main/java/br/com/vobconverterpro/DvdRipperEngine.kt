@@ -213,13 +213,30 @@ object DvdRipperEngine {
                 }
                 val cadenceReports = sampleOffsets.mapIndexed { index, offset ->
                     val seek = "%.3f".format(java.util.Locale.US, offset)
-                    val sampleCommand = "-hide_banner -ss $seek $inputArgs -t 6 -vf idet,metadata=mode=print -frames:v 180 -an -f null -"
-                    val sample = FFmpegKit.execute(sampleCommand)
+                    val sampleCommand = "-hide_banner -loglevel info -ss $seek $inputArgs -t 6 -vf idet,metadata=mode=print -frames:v 180 -an -sn -dn -f null -"
+                    val sample = try {
+                        FFmpegKit.execute(sampleCommand)
+                    } catch (error: Throwable) {
+                        DvdAppDiagnostics.recordError(context, "pré-análise IVTC trecho ${index + 1}/3", error)
+                        throw IllegalStateException(
+                            "Não foi possível executar a pré-análise IVTC no trecho ${index + 1} (posição $seek s). " +
+                                "A conversão foi interrompida sem aplicar decimação.",
+                            error
+                        )
+                    }
                     val sampleLog = sample.allLogsAsString.orEmpty()
-                    val classification = CadenceDiagnostics.classifyTelecine3To2(sampleLog)
                     DvdAppDiagnostics.record(context, "DVD: pré-análise IVTC ${index + 1}/3",
-                        "offset=$seek; confirmed=${classification.first}; result=${classification.second}; log=${sampleLog.takeLast(1600)}")
-                    classification
+                        "offset=$seek; returnCode=${sample.returnCode}; success=${ReturnCode.isSuccess(sample.returnCode)}; " +
+                            "framesRequested=180; metadataFrames=${Regex("""lavfi\\.idet\\.repeated\\.current_frame=""").findAll(sampleLog).count()}; " +
+                            "log=${sampleLog.takeLast(2200)}")
+                    check(ReturnCode.isSuccess(sample.returnCode)) {
+                        val detail = sampleLog.lineSequence()
+                            .filter { it.contains("error", true) || it.contains("failed", true) }
+                            .toList().takeLast(3).joinToString(" ").take(500)
+                        "Falha técnica na pré-análise IVTC do trecho ${index + 1}/3 (posição $seek s; " +
+                            "código ${sample.returnCode}). A cadência não foi classificada e nenhum IVTC foi aplicado. $detail"
+                    }
+                    CadenceDiagnostics.classifyTelecine3To2(sampleLog)
                 }
                 val confirmed = cadenceReports.count { it.first }
                 require(confirmed >= 2) {
