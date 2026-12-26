@@ -394,7 +394,7 @@ object VobConversionEngine {
             val displayedFps = Regex("""([0-9]+(?:\\.[0-9]+)?)\\s+fps""")
                 .find(videoLine)?.groupValues?.get(1)?.toDoubleOrNull()
             val ntscLike = sourceWidthForCadence == 720 && sourceHeightForCadence == 480 &&
-                (displayedFps == null || displayedFps in 23.0..31.0 ||
+                (displayedFps == null || displayedFps in 28.0..31.0 ||
                     videoLine.contains("30000/1001") || videoLine.contains("24000/1001"))
             if (mode == "IVTC" && !ntscLike) {
                 input.delete()
@@ -512,14 +512,14 @@ object VobConversionEngine {
             val resolvedCanvas = OutputAspectGeometry.resolve(outputWidth, outputHeight, outputAspect, sourceDisplayRatio)
             val finalOutputWidth = resolvedCanvas.first
             val finalOutputHeight = resolvedCanvas.second
-            if (mode == "AUTO_DETECT") {
+            if (mode == "AUTO_DETECT" || mode == "IVTC") {
                 // Sample up to seven separated portions so one scene does not
                 // determine the cadence policy for an entire DVD title.
                 val durationMs = parseDurationMillis(probeText)
                 val sampleFractions = if (durationMs >= 45_000L) listOf(0.07, 0.21, 0.35, 0.50, 0.65, 0.79, 0.93) else listOf(0.0)
                 val sampleLogs = mutableListOf<String>()
                 sampleFractions.forEach { fraction ->
-                    if (cancelRequested) throw CancellationException("Análise automática cancelada.")
+                    if (cancelRequested) throw CancellationException("Análise de cadência cancelada.")
                     val seekSeconds = durationMs * fraction / 1000.0
                     val seek = if (seekSeconds > 0.0) "-ss ${String.format(java.util.Locale.US, "%.3f", seekSeconds)} " else ""
                     val sampleLog = FFmpegKit.execute(
