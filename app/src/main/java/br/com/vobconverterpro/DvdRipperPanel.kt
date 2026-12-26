@@ -63,6 +63,7 @@ fun DvdRipperPanel() {
     var frameMode by remember { mutableStateOf("AUTO") }
     var audioBitrate by remember { mutableStateOf("192") }
     var audioCodec by remember { mutableStateOf("AAC") }
+    var selectedProfile by remember { mutableStateOf("COMPAT") }
     var advancedExpanded by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("Selecione uma imagem ISO ou os VOBs de um mesmo título.") }
@@ -298,7 +299,7 @@ fun DvdRipperPanel() {
             ExposedDropdownMenuBox(expanded = formatExpanded, onExpandedChange = { formatExpanded = !formatExpanded }) {
                 OutlinedTextField(value = format, onValueChange = {}, readOnly = true, label = { Text("Formato de saída") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(formatExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth())
                 ExposedDropdownMenu(expanded = formatExpanded, onDismissRequest = { formatExpanded = false }) {
-                    listOf("MKV", "MP4", "MOV", "VOB").forEach { value -> DropdownMenuItem(text = { Text(value) }, onClick = { format = value; if (value == "VOB") convert = false; formatExpanded = false }) }
+                    listOf("MKV", "MP4", "MOV", "VOB").forEach { value -> DropdownMenuItem(text = { Text(value) }, onClick = { format = value; if (value == "VOB") convert = false; if (value == "MP4") audioCodec = "AAC"; formatExpanded = false }) }
                 }
             }
             ElevatedCard(Modifier.fillMaxWidth()) {
@@ -311,36 +312,49 @@ fun DvdRipperPanel() {
                         Switch(checked = convert, onCheckedChange = { convert = it }, enabled = format != "VOB" && !busy)
                     }
                     if (convert) {
+                        Text("PERFIL DE PROCESSAMENTO", style = MaterialTheme.typography.labelLarge)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            FilterChip(selected = selectedProfile == "COMPAT", onClick = {
+                                selectedProfile = "COMPAT"; codec = "H264"; quality = "20"; resolution = "SOURCE"; frameMode = "AUTO"; audioCodec = "AAC"; audioBitrate = "192"
+                            }, label = { Text("Compatível") })
+                            FilterChip(selected = selectedProfile == "QUALITY", onClick = {
+                                selectedProfile = "QUALITY"; codec = "HEVC"; quality = "18"; resolution = "1080"; frameMode = "AUTO"; audioCodec = "AAC"; audioBitrate = "256"
+                            }, label = { Text("Qualidade") })
+                            FilterChip(selected = selectedProfile == "SMALL", onClick = {
+                                selectedProfile = "SMALL"; codec = "HEVC"; quality = "26"; resolution = "720"; frameMode = "AUTO"; audioCodec = "AAC"; audioBitrate = "128"
+                            }, label = { Text("Compacto") })
+                        }
+                        Text("Os perfis preenchem as opções abaixo; você pode personalizar qualquer ajuste depois.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                         OutlinedButton(onClick = { advancedExpanded = !advancedExpanded }, modifier = Modifier.fillMaxWidth()) {
                             Text(if (advancedExpanded) "Ocultar ajustes avançados" else "Abrir ajustes avançados")
                         }
                         if (advancedExpanded) {
                             Text("CODEC DE VÍDEO", style = MaterialTheme.typography.labelLarge)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                FilterChip(selected = codec == "H264", onClick = { codec = "H264" }, label = { Text("H.264") })
-                                FilterChip(selected = codec == "HEVC", onClick = { codec = "HEVC" }, label = { Text("HEVC") })
+                                FilterChip(selected = codec == "H264", onClick = { codec = "H264"; selectedProfile = "CUSTOM" }, label = { Text("H.264") })
+                                FilterChip(selected = codec == "HEVC", onClick = { codec = "HEVC"; selectedProfile = "CUSTOM" }, label = { Text("HEVC") })
                             }
                             Text("RESOLUÇÃO", style = MaterialTheme.typography.labelLarge)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf("SOURCE" to "Original", "720" to "720p", "1080" to "1080p").forEach { (value, label) ->
-                                    FilterChip(selected = resolution == value, onClick = { resolution = value }, label = { Text(label) })
+                                    FilterChip(selected = resolution == value, onClick = { resolution = value; selectedProfile = "CUSTOM" }, label = { Text(label) })
                                 }
                             }
                             Text("TRATAMENTO DE QUADROS", style = MaterialTheme.typography.labelLarge)
                             listOf("AUTO" to "Desentrelaçar se necessário", "IVTC" to "IVTC 23,976", "DEINTERLACE" to "Desentrelaçar tudo", "KEEP" to "Preservar original").forEach { (value, label) ->
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    RadioButton(selected = frameMode == value, onClick = { frameMode = value })
+                                    RadioButton(selected = frameMode == value, onClick = { frameMode = value; selectedProfile = "CUSTOM" })
                                     Text(label, style = MaterialTheme.typography.bodyMedium)
                                 }
                             }
-                            OutlinedTextField(value = quality, onValueChange = { quality = it.filter(Char::isDigit).take(2) }, label = { Text("CRF (16–35; menor = maior qualidade)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(value = quality, onValueChange = { quality = it.filter(Char::isDigit).take(2); selectedProfile = "CUSTOM" }, label = { Text("CRF (16–35; menor = maior qualidade)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                             Text("CODEC DE ÁUDIO", style = MaterialTheme.typography.labelLarge)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf("AAC", "AC3", "COPY").forEach { value ->
-                                    FilterChip(selected = audioCodec == value, onClick = { audioCodec = value }, label = { Text(if (value == "COPY") "Original" else value) })
+                                    FilterChip(selected = audioCodec == value, onClick = { audioCodec = value; selectedProfile = "CUSTOM" }, enabled = value != "COPY" || format in setOf("MKV", "MOV"), label = { Text(if (value == "COPY") "Original" else value) })
                                 }
                             }
-                            OutlinedTextField(value = audioBitrate, onValueChange = { audioBitrate = it.filter(Char::isDigit).take(3) }, label = { Text("Bitrate AAC/AC3 (kbps)") }, singleLine = true, enabled = audioCodec != "COPY", modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(value = audioBitrate, onValueChange = { audioBitrate = it.filter(Char::isDigit).take(3); selectedProfile = "CUSTOM" }, label = { Text("Bitrate AAC/AC3 (kbps)") }, singleLine = true, enabled = audioCodec != "COPY", modifier = Modifier.fillMaxWidth())
                             Text("IVTC inteligente analisa três trechos antes de processar e só aplica a remoção 3:2 quando a cadência é confirmada em pelo menos dois. O modo automático atual trata apenas entrelaçamento.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                         }
                     }
@@ -353,7 +367,7 @@ fun DvdRipperPanel() {
                 Text("A legenda selecionada será copiada sem recodificação para o MKV.", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
             }
             Button(onClick = {
-                DvdAppDiagnostics.record(context, "AÇÃO: iniciar ripagem pressionado", "start=$start; end=$end; title=$title; format=$format; convert=$convert; audio=${audio?.index}; subtitle=${subtitle?.index}")
+                DvdAppDiagnostics.record(context, "AÇÃO: iniciar ripagem pressionado", "start=$start; end=$end; title=$title; format=$format; convert=$convert; profile=$selectedProfile; codec=$codec; crf=$quality; resolution=$resolution; frameMode=$frameMode; audioCodec=$audioCodec; audioBitrate=$audioBitrate; audio=${audio?.index}; subtitle=${subtitle?.index}")
                 val from = start.toDoubleOrNull() ?: 0.0
                 val to = end.toDoubleOrNull() ?: 0.0
                 scope.launch {
