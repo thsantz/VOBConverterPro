@@ -1868,24 +1868,45 @@ private fun VobConverterApp() {
                     ) { Text("CANCELAR PRÉVIA") }
                 }
                 if (converting) {
-                    if (totalMs > 0L) {
-                        LinearProgressIndicator(
-                            progress = { (processedMs.toFloat() / totalMs.toFloat()).coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Text("Progresso: ${(processedMs * 100L / totalMs.coerceAtLeast(1L)).coerceIn(0L, 100L)}%%  •  %.2f FPS".format(java.util.Locale.US, progressFps), color = MaterialTheme.colorScheme.secondary)
-                    } else {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                        Text("Preparando conversão…", color = MaterialTheme.colorScheme.secondary)
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            status = "Solicitando cancelamento..."
-                            activeWorkId?.let { runCatching { WorkManager.getInstance(context).cancelWorkById(UUID.fromString(it)) } }
-                        },
-                        modifier = Modifier.fillMaxWidth()
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF17243A)),
+                        shape = RoundedCornerShape(22.dp)
                     ) {
-                        Text("CANCELAR CONVERSÃO")
+                        Column(
+                            Modifier.fillMaxWidth().padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("PROCESSAMENTO ATIVO", style = MaterialTheme.typography.labelLarge, color = Color(0xFF8DEBFF))
+                                    Text("Sua mídia está sendo processada", style = MaterialTheme.typography.titleMedium)
+                                }
+                                CircularProgressIndicator(Modifier.size(30.dp), strokeWidth = 3.dp)
+                            }
+                            if (totalMs > 0L) {
+                                val percent = (processedMs * 100L / totalMs.coerceAtLeast(1L)).coerceIn(0L, 100L)
+                                Row(verticalAlignment = Alignment.Bottom) {
+                                    Text("$percent%", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
+                                    Spacer(Modifier.width(10.dp))
+                                    Text("%.2f FPS • %d / %d s".format(java.util.Locale.US, progressFps, processedMs / 1000L, totalMs / 1000L),
+                                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                LinearProgressIndicator(
+                                    progress = { (processedMs.toFloat() / totalMs.toFloat()).coerceIn(0f, 1f) },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            } else {
+                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                Text("Preparando decodificação e análise da mídia…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    status = "Solicitando cancelamento..."
+                                    activeWorkId?.let { runCatching { WorkManager.getInstance(context).cancelWorkById(UUID.fromString(it)) } }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("CANCELAR PROCESSAMENTO") }
+                        }
                     }
                 }
                 Text(status, style = MaterialTheme.typography.bodySmall)
@@ -1898,28 +1919,65 @@ private fun VobConverterApp() {
                         }
                     }, modifier = Modifier.fillMaxWidth()) { Text("SALVAR VÍDEO CONVERTIDO") }
                 }
-                Card {
-                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("🗂️  HISTÓRICO DE TRABALHOS", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
-                        Text("Até 40 trabalhos ficam registrados no aparelho, com estado, resultado e relatório técnico.", style = MaterialTheme.typography.bodySmall)
-                        OutlinedButton(onClick = { historyItems = ConversionHistoryStore.load(context) }, modifier = Modifier.fillMaxWidth()) {
-                            Text("ATUALIZAR HISTÓRICO")
-                        }
-                        if (historyItems.size > 12) {
-                            OutlinedButton(onClick = { showFullHistory = !showFullHistory }, modifier = Modifier.fillMaxWidth()) {
-                                Text(if (showFullHistory) "MOSTRAR MENOS" else "MOSTRAR TODOS OS ${historyItems.size} TRABALHOS")
+                Card(
+                    shape = RoundedCornerShape(24.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF111B2B))
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text("BIBLIOTECA DE TRABALHOS", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                Text("Histórico", style = MaterialTheme.typography.headlineSmall)
+                                Text("${historyItems.size} registros • armazenados neste aparelho", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            OutlinedButton(onClick = { historyItems = ConversionHistoryStore.load(context) }) {
+                                Text("ATUALIZAR")
                             }
                         }
-                        historyItems.take(if (showFullHistory) 40 else 12).forEach { item ->
-                            HorizontalDivider()
-                            Text(item.sourceName.ifBlank { "Trabalho ${item.id.take(8)}" }, style = MaterialTheme.typography.titleSmall)
-                            Text("${item.state} • ${item.message}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                            if (item.outputPath.isNotBlank() && File(item.outputPath).exists()) {
-                                OutlinedButton(onClick = {
-                                    pendingOutput = File(item.outputPath)
-                                    outputFormat = item.format
-                                    status = "Resultado recuperado do histórico. Toque em SALVAR VÍDEO CONVERTIDO."
-                                }, modifier = Modifier.fillMaxWidth()) { Text("RECUPERAR VÍDEO") }
+                        if (historyItems.isEmpty()) {
+                            Box(
+                                Modifier.fillMaxWidth().background(Color(0xFF182338), RoundedCornerShape(18.dp)).padding(22.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text("Ainda não há trabalhos", style = MaterialTheme.typography.titleMedium)
+                                    Text("As ripagens, conversões e prévias aparecerão aqui.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        } else {
+                            if (historyItems.size > 12) {
+                                TextButton(onClick = { showFullHistory = !showFullHistory }, modifier = Modifier.align(Alignment.End)) {
+                                    Text(if (showFullHistory) "MOSTRAR MENOS" else "VER TODOS OS ${historyItems.size} TRABALHOS")
+                                }
+                            }
+                            historyItems.take(if (showFullHistory) 40 else 12).forEach { item ->
+                                Card(
+                                    colors = CardDefaults.cardColors(containerColor = Color(0xFF19263A)),
+                                    shape = RoundedCornerShape(17.dp)
+                                ) {
+                                    Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Box(
+                                                Modifier.size(8.dp).background(
+                                                    if (item.state.contains("success", true) || item.state.contains("conclu", true)) Color(0xFF82E6C2) else if (item.state.contains("fail", true) || item.state.contains("erro", true)) Color(0xFFFF8A8A) else Color(0xFFFFC66D),
+                                                    RoundedCornerShape(50)
+                                                )
+                                            )
+                                            Spacer(Modifier.width(8.dp))
+                                            Text(item.state.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                                        }
+                                        Text(item.sourceName.ifBlank { "Trabalho ${item.id.take(8)}" }, style = MaterialTheme.typography.titleSmall)
+                                        Text(item.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("Formato: ${item.format}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                                        if (item.outputPath.isNotBlank() && File(item.outputPath).exists()) {
+                                            OutlinedButton(onClick = {
+                                                pendingOutput = File(item.outputPath)
+                                                outputFormat = item.format
+                                                status = "Resultado recuperado do histórico. Toque em SALVAR VÍDEO CONVERTIDO."
+                                            }, modifier = Modifier.fillMaxWidth()) { Text("RECUPERAR ARQUIVO") }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
