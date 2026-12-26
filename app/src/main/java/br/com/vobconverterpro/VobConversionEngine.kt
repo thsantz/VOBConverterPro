@@ -387,11 +387,11 @@ object VobConversionEngine {
             }
 
             val videoLine = probeText.lineSequence().firstOrNull { it.contains("Video:") }.orEmpty()
-            val sourceDimensions = Regex("""(\\d{3,5})x(\\d{3,5})""").find(videoLine)
+            val sourceDimensions = Regex("""(\d{3,5})x(\d{3,5})""").find(videoLine)
             val sourceWidthForCadence = sourceDimensions?.groupValues?.get(1)?.toIntOrNull() ?: 0
             val sourceHeightForCadence = sourceDimensions?.groupValues?.get(2)?.toIntOrNull() ?: 0
             // FFmpeg's displayed fps can be an estimated average (e.g. 29.83), not the MPEG nominal rate.
-            val displayedFps = Regex("""([0-9]+(?:\\.[0-9]+)?)\\s+fps""")
+            val displayedFps = Regex("""([0-9]+(?:\.[0-9]+)?)\s+fps""")
                 .find(videoLine)?.groupValues?.get(1)?.toDoubleOrNull()
             val ntscLike = sourceWidthForCadence == 720 && sourceHeightForCadence == 480 &&
                 (displayedFps == null || displayedFps in 28.0..31.0 ||
