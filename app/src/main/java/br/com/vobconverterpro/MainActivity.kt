@@ -735,6 +735,16 @@ private fun VobConverterApp() {
                     }
                 }
                 StudioStepHeader("03", "Áudio da fonte", "Selecione a faixa e defina como ela será preservada.")
+                Card {
+                    Column(
+                        Modifier.fillMaxWidth().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            "CONFIGURAÇÃO DA FAIXA",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
                 Text("Selecione a faixa original e a qualidade do áudio que será mantido na conversão.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                 Card {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -788,6 +798,7 @@ private fun VobConverterApp() {
                             )
                         }
                     }
+                }
                 }
                 StudioStepHeader("04", "Destino do arquivo", "Defina onde os resultados serão armazenados.")
                 Text("📁  PASTA DE DESTINO AUTOMÁTICA", style = MaterialTheme.typography.titleMedium)
