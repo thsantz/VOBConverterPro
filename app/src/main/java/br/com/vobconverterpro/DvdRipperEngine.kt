@@ -177,7 +177,8 @@ object DvdRipperEngine {
         context: Context, uris: List<Uri>, isIso: Boolean, title: Int,
         startSeconds: Double, endSeconds: Double, audioStream: Int?, subtitleStream: Int?,
         format: String, convert: Boolean, codec: String = "H264", quality: Int = 20,
-        resolution: String = "SOURCE", frameMode: String = "AUTO", audioBitrateKbps: Int = 192
+        resolution: String = "SOURCE", frameMode: String = "AUTO", audioBitrateKbps: Int = 192,
+        audioCodec: String = "AAC"
     ): File {
         require(endSeconds > startSeconds && startSeconds >= 0.0) { "Intervalo de capítulo inválido." }
         val normalized = format.uppercase()
@@ -202,6 +203,32 @@ object DvdRipperEngine {
             require(resolution in setOf("SOURCE", "720", "1080")) { "Resolução inválida." }
             require(frameMode in setOf("AUTO", "IVTC", "DEINTERLACE", "KEEP")) { "Tratamento de quadros inválido." }
             require(audioBitrateKbps in 64..448) { "Bitrate de áudio deve ficar entre 64 e 448 kbps." }
+            require(audioCodec in setOf("AAC", "AC3", "COPY")) { "Codec de áudio inválido." }
+            if (convert && frameMode == "IVTC") {
+                require(endSeconds - startSeconds >= 18.0) {
+                    "Trecho muito curto para confirmar telecine 3:2 com segurança. Selecione um trecho maior ou use o modo Automático."
+                }
+                val sampleOffsets = listOf(0.12, 0.50, 0.82).map { fraction ->
+                    startSeconds + ((endSeconds - startSeconds - 6.0).coerceAtLeast(0.0) * fraction)
+                }
+                val cadenceReports = sampleOffsets.mapIndexed { index, offset ->
+                    val seek = "%.3f".format(java.util.Locale.US, offset)
+                    val sampleCommand = "-hide_banner -ss $seek $inputArgs -t 6 -vf idet,metadata=mode=print -frames:v 180 -an -f null -"
+                    val sample = FFmpegKit.execute(sampleCommand)
+                    val sampleLog = sample.allLogsAsString.orEmpty()
+                    val classification = CadenceDiagnostics.classifyTelecine3To2(sampleLog)
+                    DvdAppDiagnostics.record(context, "DVD: pré-análise IVTC ${index + 1}/3",
+                        "offset=$seek; confirmed=${classification.first}; result=${classification.second}; log=${sampleLog.takeLast(1600)}")
+                    classification
+                }
+                val confirmed = cadenceReports.count { it.first }
+                require(confirmed >= 2) {
+                    "IVTC inteligente interrompido para proteger o vídeo: telecine 3:2 confirmado em apenas $confirmed/3 trechos. " +
+                        cadenceReports.mapIndexed { index, report -> "Trecho ${index + 1}: ${report.second}" }.joinToString(" | ") +
+                        ". Use Automático para preservar o movimento ou selecione um trecho NTSC realmente telecinado."
+                }
+                DvdAppDiagnostics.record(context, "DVD: IVTC autorizado", "cadenceConfirmed=$confirmed/3; outputRate=decimate natural")
+            }
             val filters = mutableListOf<String>()
             if (convert) {
                 when (frameMode) {
@@ -215,11 +242,16 @@ object DvdRipperEngine {
             }
             val filterArgs = if (filters.isNotEmpty()) "-vf ${quote(filters.joinToString(","))}" else ""
             val videoEncoder = if (codec == "HEVC") "libx265" else "libx264"
-            val audioArgs = if (audioStream != null) "-c:a aac -b:a ${audioBitrateKbps}k" else "-an"
+            val audioArgs = when {
+                audioStream == null -> "-an"
+                audioCodec == "COPY" -> "-c:a copy"
+                audioCodec == "AC3" -> "-c:a ac3 -b:a ${audioBitrateKbps}k"
+                else -> "-c:a aac -b:a ${audioBitrateKbps}k"
+            }
             val subtitleArgs = if (normalized == "MKV" && subtitleStream != null) "-c:s copy" else "-sn"
             val codecs = if (convert) "-c:v $videoEncoder -preset veryfast -crf $quality $audioArgs $subtitleArgs" else "-c copy"
-            val rateArgs = if (convert && frameMode == "IVTC") "-r 24000/1001" else ""
-            val command = "-y -hide_banner -ss ${"%.3f".format(java.util.Locale.US, startSeconds)} $inputArgs -t ${"%.3f".format(java.util.Locale.US, endSeconds - startSeconds)} $maps $filterArgs $codecs $rateArgs -avoid_negative_ts make_zero ${quote(output.absolutePath)}"
+            // decimate determines the recovered rate from actual cadence; never force -r.
+            val command = "-y -hide_banner -ss ${"%.3f".format(java.util.Locale.US, startSeconds)} $inputArgs -t ${"%.3f".format(java.util.Locale.US, endSeconds - startSeconds)} $maps $filterArgs $codecs -avoid_negative_ts make_zero ${quote(output.absolutePath)}"
             DvdAppDiagnostics.record(context, "DVD: comando de ripagem", "command=$command; output=${output.absolutePath}")
             val session = try {
                 FFmpegKit.execute(command)
