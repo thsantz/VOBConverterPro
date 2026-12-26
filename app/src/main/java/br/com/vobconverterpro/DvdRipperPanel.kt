@@ -62,6 +62,7 @@ fun DvdRipperPanel() {
     var resolution by remember { mutableStateOf("SOURCE") }
     var frameMode by remember { mutableStateOf("AUTO") }
     var audioBitrate by remember { mutableStateOf("192") }
+    var audioCodec by remember { mutableStateOf("AAC") }
     var advancedExpanded by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("Selecione uma imagem ISO ou os VOBs de um mesmo título.") }
@@ -333,8 +334,14 @@ fun DvdRipperPanel() {
                                 }
                             }
                             OutlinedTextField(value = quality, onValueChange = { quality = it.filter(Char::isDigit).take(2) }, label = { Text("CRF (16–35; menor = maior qualidade)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                            OutlinedTextField(value = audioBitrate, onValueChange = { audioBitrate = it.filter(Char::isDigit).take(3) }, label = { Text("Áudio AAC (kbps)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                            Text("O modo automático aplica desentrelaçamento apenas aos quadros identificados como entrelaçados; ele ainda não detecta pulldown 3:2. Use IVTC somente em NTSC telecinado.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                            Text("CODEC DE ÁUDIO", style = MaterialTheme.typography.labelLarge)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("AAC", "AC3", "COPY").forEach { value ->
+                                    FilterChip(selected = audioCodec == value, onClick = { audioCodec = value }, label = { Text(if (value == "COPY") "Original" else value) })
+                                }
+                            }
+                            OutlinedTextField(value = audioBitrate, onValueChange = { audioBitrate = it.filter(Char::isDigit).take(3) }, label = { Text("Bitrate AAC/AC3 (kbps)") }, singleLine = true, enabled = audioCodec != "COPY", modifier = Modifier.fillMaxWidth())
+                            Text("IVTC inteligente analisa três trechos antes de processar e só aplica a remoção 3:2 quando a cadência é confirmada em pelo menos dois. O modo automático atual trata apenas entrelaçamento.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                         }
                     }
                 }
@@ -353,7 +360,7 @@ fun DvdRipperPanel() {
                     busy = true
                     message = "Ripando trecho selecionado..."
                     val result = withContext(Dispatchers.IO) {
-                        runCatching { DvdRipperEngine.rip(context, uris, isIso, title.toIntOrNull() ?: 1, from, to, audio?.index, subtitle?.index, format, convert, codec, quality.toIntOrNull() ?: 20, resolution, frameMode, audioBitrate.toIntOrNull() ?: 192) }
+                        runCatching { DvdRipperEngine.rip(context, uris, isIso, title.toIntOrNull() ?: 1, from, to, audio?.index, subtitle?.index, format, convert, codec, quality.toIntOrNull() ?: 20, resolution, frameMode, audioBitrate.toIntOrNull() ?: 192, audioCodec) }
                     }
                     result.onSuccess {
                         DvdAppDiagnostics.record(context, "UI: ripagem concluída", "path=${it.absolutePath}; bytes=${it.length()}")
