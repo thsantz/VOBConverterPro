@@ -184,7 +184,7 @@ object DvdRipperEngine {
         val normalized = format.uppercase()
         require(normalized in setOf("MKV", "MP4", "MOV", "VOB")) { "Formato de saída inválido." }
         require(normalized != "VOB" || !convert) { "VOB preserva o fluxo original; desative a conversão." }
-        DvdAppDiagnostics.record(context, "DVD: ripagem solicitada", "isIso=$isIso; title=$title; start=$startSeconds; end=$endSeconds; format=$format; convert=$convert; audio=$audioStream; subtitle=$subtitleStream")
+        DvdAppDiagnostics.record(context, "DVD: ripagem solicitada", "isIso=$isIso; title=$title; start=$startSeconds; end=$endSeconds; format=$format; convert=$convert; videoCodec=$codec; crf=$quality; resolution=$resolution; frameMode=$frameMode; audioCodec=$audioCodec; audioBitrate=$audioBitrateKbps; audio=$audioStream; subtitle=$subtitleStream")
         val dvdvideo = dvdVideoDemuxerAvailable(context)
         requireDvdVideoForIso(isIso, dvdvideo)
         val staged = stageInput(context, uris, isIso)
