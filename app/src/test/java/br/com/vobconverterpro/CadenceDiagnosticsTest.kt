@@ -1,5 +1,6 @@
 package br.com.vobconverterpro
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -170,6 +171,13 @@ class CadenceDiagnosticsTest {
         assertTrue(result.contains("indisponível ou curta"))
     }
 
+    @Test
+    fun manualIvtcRequiresStrongMultiSampleConfirmation() {
+        assertEquals(6, CadenceDiagnostics.requiredTelecineSamples(7))
+        assertEquals(5, CadenceDiagnostics.requiredTelecineSamples(6))
+        assertEquals(1, CadenceDiagnostics.requiredTelecineSamples(1))
+        assertEquals(1, CadenceDiagnostics.requiredTelecineSamples(0))
+    }
     @Test
     fun stableFiveFrameRepeatCadenceIsRecognizedConservatively() {
         val sequence = List(90) { if (it % 5 == 0) "top" else "neither" }
