@@ -1,7 +1,7 @@
 name: Android APK with native DVD-Video support
 on:
   push:
-    branches: [ main, "redesign/**" ]
+    branches: [ main, "redesign/**", "fix/**" ]
   workflow_dispatch:
 permissions:
   contents: read
@@ -58,16 +58,16 @@ jobs:
           path = Path("ffmpegkit-source/android-8.1-lts/android.sh")
           source = path.read_text()
           old = '''    ./gradlew ffmpeg-kit-android-lib:clean ffmpeg-kit-android-lib:assembleRelease ffmpeg-kit-android-lib:testReleaseUnitTest 1>>"${BASEDIR}"/build.log 2>&1
-              if [ $? -ne 0 ]; then
-                echo -e "failed\\n"
-                exit 1
-              fi'''
+    if [ $? -ne 0 ]; then
+      echo -e "failed\\n"
+      exit 1
+    fi'''
           new = '''    if ! ./gradlew --no-daemon --stacktrace --info ffmpeg-kit-android-lib:clean ffmpeg-kit-android-lib:assembleRelease ffmpeg-kit-android-lib:testReleaseUnitTest 1>>"${BASEDIR}"/build.log 2>&1; then
-                echo -e "failed\\n"
-                echo "Gradle AAR packaging failure; recent build.log output follows:"
-                tail -n 240 "${BASEDIR}"/build.log || true
-                exit 1
-              fi'''
+      echo -e "failed\\n"
+      echo "Gradle AAR packaging failure; recent build.log output follows:"
+      tail -n 240 "${BASEDIR}"/build.log || true
+      exit 1
+    fi'''
           if old not in source:
               raise SystemExit("Could not locate the pinned FFmpegKit Gradle archive command; refusing to patch.")
           path.write_text(source.replace(old, new, 1))
