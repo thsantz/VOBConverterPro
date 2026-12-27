@@ -221,6 +221,9 @@ object AiVideoUpscaleEngine {
                     diagnosticLog.appendLine("Cadência IA: automático — bwdif adaptativo em quadros sinalizados; IVTC explícito disponível para DVD NTSC 29,97.")
                 }
                 "PRESERVE" -> diagnosticLog.appendLine("Cadência IA: FPS original preservado, sem filtro temporal.")
+                "FILM_23976_HYBRID" -> error(
+                    "O modo Filme 23,976 Híbrido ainda não pode ser combinado com o upscale neural por blocos. Desative o upscale por IA para usar a conversão híbrida sem alterar a cadência."
+                )
                 "IVTC" -> {
                     require(ntscDvdSource) {
                         "IVTC exige uma fonte DVD NTSC 720×480 a aproximadamente 29,97 FPS. A origem atual não atende a esses critérios; use Automático ou Manter FPS."
