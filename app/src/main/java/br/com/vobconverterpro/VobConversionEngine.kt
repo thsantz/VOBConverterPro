@@ -407,7 +407,7 @@ object VobConversionEngine {
             if (antiAliasingLevel != DvdAntiAliasing.OFF) {
                 val antiAliasingFilter = DvdAntiAliasing.resolveFilter(antiAliasingLevel, availableFilters)
                 if (antiAliasingFilter == null) {
-                    val message = "Tratamento MPEG solicitado, mas os filtros deblock/cas não estão disponíveis nesta compilação do FFmpeg."
+                    val message = "Limpeza DVD indisponível: esta compilação precisa dos filtros deblock, bilateral e cas."
                     diagnosticLog.appendLine("FALHA: $message")
                     input.delete()
                     return ConversionResult(false, null, message, mediaInfo, diagnosticLog.toString().takeLast(30000))
@@ -416,17 +416,17 @@ object VobConversionEngine {
                 val probe = FFmpegKit.execute(probeCommand)
                 val probeLog = probe.allLogsAsString.orEmpty()
                 diagnosticLog.appendLine("=== TESTE REAL ANTI-SERRILHADO ===")
-                    .appendLine("Nível: ${DvdAntiAliasing.label(antiAliasingLevel)} • filtros: deblock + CAS (nitidez adaptativa) • cadeia: $antiAliasingFilter")
+                    .appendLine("Nível: ${DvdAntiAliasing.label(antiAliasingLevel)} • cadeia: deblock + bilateral (luma) + CAS • $antiAliasingFilter")
                     .appendLine("Comando: " + probeCommand.replace(input.absolutePath, "<ARQUIVO_FONTE>"))
                     .appendLine(probeLog.takeLast(5000))
                 if (!ReturnCode.isSuccess(probe.returnCode)) {
-                    val message = "O filtro Anti-Serrilhado não passou no teste com a fonte real. Conversão interrompida."
+                    val message = "A limpeza DVD não passou no teste com a fonte real. Conversão interrompida."
                     diagnosticLog.appendLine("FALHA: $message")
                     input.delete()
                     return ConversionResult(false, null, message, mediaInfo, diagnosticLog.toString().takeLast(30000))
                 }
                 filters.add(antiAliasingFilter)
-                diagnosticLog.appendLine("CONFIRMADO: tratamento MPEG (deblock + CAS) validado na fonte real; sem desfoque global.")
+                diagnosticLog.appendLine("CONFIRMADO: deblock + bilateral de bordas na luminância + CAS passaram no teste com a fonte real.")
             }
             if (hdr10Output) {
                 val missing = listOf("eq", "zscale").filter { it !in availableFilters }
