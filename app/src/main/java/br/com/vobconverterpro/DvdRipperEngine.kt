@@ -186,7 +186,7 @@ object DvdRipperEngine {
                     duration <= 0.0 -> "O título selecionado não apresentou duração válida."
                     else -> "O título selecionado não apresentou uma faixa de vídeo reconhecível."
                 }
-                val errors = log.lineSequence().filter { it.contains("error", true) || it.contains("invalid", true) || it.contains("failed", true) }.takeLast(5).joinToString(" ").take(900)
+                val errors = log.lineSequence().filter { it.contains("error", true) || it.contains("invalid", true) || it.contains("failed", true) }.toList().takeLast(5).joinToString(" ").take(900)
                 error(detail + " Verifique o número do título DVD, a integridade da ISO ou a sequência dos arquivos VOB. A análise foi interrompida para evitar uma ripagem vazia. Detalhe: " + errors)
             }
             val resolution = Regex("""(\d{2,5})x(\d{2,5})""").find(videoLine)?.value.orEmpty()
