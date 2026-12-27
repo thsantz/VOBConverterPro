@@ -320,29 +320,6 @@ fun DvdRipperPanel() {
                     Text("Copiar relatório completo para enviar")
                 }
                 if (disc.chapters.isNotEmpty()) {
-                    var chapterExpanded by remember { mutableStateOf(false) }
-                    ExposedDropdownMenuBox(expanded = chapterExpanded, onExpandedChange = { chapterExpanded = !chapterExpanded }) {
-                        OutlinedTextField(value = selectedChapter?.label ?: "Escolher capítulo", onValueChange = {}, readOnly = true, label = { Text("Capítulo") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(chapterExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth())
-                        ExposedDropdownMenu(expanded = chapterExpanded, onDismissRequest = { chapterExpanded = false }) {
-                            disc.chapters.forEach { chapter ->
-                                DropdownMenuItem(text = {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    ChapterFrame(chapter.previewPath, Modifier.size(76.dp, 48.dp))
-                                    Column {
-                                        Text(chapter.label, style = MaterialTheme.typography.bodyMedium)
-                                        Text(if (chapter.previewPath != null) "Prévia do ponto médio" else "Prévia indisponível",
-                                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
-                                    }
-                                }
-                            }, onClick = {
-                                    selectedChapter = chapter
-                                    start = chapter.startSeconds.toInt().toString()
-                                    end = chapter.endSeconds.toInt().toString()
-                                    chapterExpanded = false
-                                })
-                            }
-                        }
-                    }
                     Text("NAVEGAR PELOS CAPÍTULOS", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                     LazyRow(
                         modifier = Modifier.fillMaxWidth(),
