@@ -2560,6 +2560,7 @@ internal enum class FpsMode(val title: String, val description: String) {
     AUTO_DETECT("Automático – detectar e remover artefatos", "Analisa até sete trechos distribuídos e mostra um relatório por trecho: aplica IVTC quando identifica cadência compatível com telecine; usa bwdif em fontes entrelaçadas e, em conteúdo misto, trata somente quadros marcados como entrelaçados."),
     PRESERVE("Manter FPS original (sem filtro)", "Preserva a imagem sem aplicar desentrelaçamento automático."),
     IVTC("IVTC – restaurar 23,976 FPS", "Para NTSC telecinado: reconstrói quadros e remove duplicados."),
+    FILM_23976_HYBRID("Filme 23,976 Híbrido", "Analisa janelas ao longo do título: restaura telecine 3:2, suaviza trechos NTSC de vídeo com interpolação por movimento e entrega uma saída CFR 23,976. Pode gerar artefatos em movimentos complexos.")
     DEINTERLACE("Desentrelaçar – manter movimento", "Força bwdif em todos os quadros para fontes entrelaçadas.")
 }
 
