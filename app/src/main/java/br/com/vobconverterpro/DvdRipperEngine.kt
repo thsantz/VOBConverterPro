@@ -2,6 +2,7 @@ package br.com.vobconverterpro
 
 import android.content.Context
 import android.net.Uri
+import android.os.StatFs
 import com.arthenica.ffmpegkit.FFmpegKit
 import com.arthenica.ffmpegkit.ReturnCode
 import java.io.File
@@ -48,21 +49,65 @@ object DvdRipperEngine {
             }
             sorted.map { it.first }
         }
-        val output = File(context.cacheDir, "dvd_rip_source_${System.currentTimeMillis()}.bin")
-        DvdAppDiagnostics.record(context, "STAGING: início", "isIso=$isIso; quantidade=${ordered.size}; destino=${output.absolutePath}")
-        output.outputStream().buffered().use { sink ->
-            ordered.forEachIndexed { index, uri ->
-                val name = displayName(context, uri)
-                DvdAppDiagnostics.record(context, "STAGING: lendo origem ${index + 1}/${ordered.size}", "nome=$name; uriScheme=${uri.scheme}; authority=${uri.authority}; uriPath=${uri.path}")
-                context.contentResolver.openInputStream(uri)?.use { input ->
-                    val copied = input.copyTo(sink)
-                    DvdAppDiagnostics.record(context, "STAGING: origem copiada", "nome=$name; bytes=$copied")
-                } ?: error("Não foi possível ler um dos arquivos selecionados.")
+        fun declaredSize(uri: Uri): Long? = runCatching {
+            context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)
+                ?.use { cursor ->
+                    val column = cursor.getColumnIndex(android.provider.OpenableColumns.SIZE)
+                    if (cursor.moveToFirst() && column >= 0 && !cursor.isNull(column)) cursor.getLong(column).takeIf { it >= 0L } else null
+                }
+        }.getOrNull()
+        val sizes = ordered.map { declaredSize(it) }
+        val knownTotal = if (sizes.all { it != null }) sizes.filterNotNull().sum() else null
+        val stat = StatFs(context.cacheDir.absolutePath)
+        val availableBefore = stat.availableBytes
+        val safetyReserve = 128L * 1024L * 1024L
+        DvdAppDiagnostics.record(context, "STAGING: pré-verificação de armazenamento",
+            "disponivel=${availableBefore}; tamanhoDeclarado=${knownTotal ?: "desconhecido"}; reservaSeguranca=$safetyReserve")
+        if (knownTotal != null) {
+            require(knownTotal <= availableBefore - safetyReserve) {
+                "Espaço insuficiente para preparar a origem: arquivo(s) somam ${knownTotal / (1024 * 1024)} MB, " +
+                    "mas há apenas ${(availableBefore / (1024 * 1024))} MB livres. Libere espaço ou selecione VOBs menores."
+            }
+        } else {
+            require(availableBefore > safetyReserve) {
+                "Pouco espaço livre no armazenamento temporário para preparar a origem. Libere espaço antes de continuar."
             }
         }
-        require(output.length() > 0L) { "A origem selecionada está vazia." }
-        DvdAppDiagnostics.record(context, "STAGING: concluído", "arquivo=${output.absolutePath}; bytes=${output.length()}")
-        return output
+        val output = File(context.cacheDir, "dvd_rip_source_${System.currentTimeMillis()}.bin")
+        DvdAppDiagnostics.record(context, "STAGING: início", "isIso=$isIso; quantidade=${ordered.size}; destino=${output.absolutePath}")
+        try {
+            output.outputStream().buffered().use { sink ->
+                val buffer = ByteArray(1024 * 1024)
+                ordered.forEachIndexed { index, uri ->
+                    val name = displayName(context, uri)
+                    DvdAppDiagnostics.record(context, "STAGING: lendo origem ${index + 1}/${ordered.size}",
+                        "nome=$name; uriScheme=${uri.scheme}; authority=${uri.authority}; uriPath=${uri.path}; tamanhoDeclarado=${sizes[index] ?: "desconhecido"}")
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        var copied = 0L
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            val freeNow = StatFs(context.cacheDir.absolutePath).availableBytes
+                            require(freeNow - count >= 64L * 1024L * 1024L) {
+                                "A cópia foi interrompida para proteger o armazenamento: restam ${freeNow / (1024 * 1024)} MB livres. " +
+                                    "Libere espaço e tente novamente."
+                            }
+                            sink.write(buffer, 0, count)
+                            copied += count
+                        }
+                        DvdAppDiagnostics.record(context, "STAGING: origem copiada", "nome=$name; bytes=$copied")
+                    } ?: error("Não foi possível ler um dos arquivos selecionados.")
+                }
+            }
+            require(output.length() > 0L) { "A origem selecionada está vazia." }
+            DvdAppDiagnostics.record(context, "STAGING: concluído",
+                "arquivo=${output.absolutePath}; bytes=${output.length()}; espacoLivreFinal=${StatFs(context.cacheDir.absolutePath).availableBytes}")
+            return output
+        } catch (error: Throwable) {
+            val deleted = output.delete()
+            DvdAppDiagnostics.recordError(context, "STAGING: falha ao preparar origem (temporário removido=$deleted)", error)
+            throw error
+        }
     }
 
     private fun dvdVideoDemuxerAvailable(context: Context): Boolean {
