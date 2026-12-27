@@ -533,7 +533,7 @@ object VobConversionEngine {
                 val interlaceHits = sampleLogs.count { detectInterlacing(it).first == true }
                 val progressiveHits = sampleLogs.count { detectInterlacing(it).first == false }
                 val sampleCount = sampleLogs.size
-                val strongMajority = if (sampleCount == 1) 1 else kotlin.math.ceil(sampleCount * 0.8).toInt()
+                val strongMajority = CadenceDiagnostics.requiredTelecineSamples(sampleCount)
                 // For mixed material, require at least two positive segments to reduce reactions to one noisy sample.
                 val mixedInterlaceThreshold = if (sampleCount == 1) 1 else maxOf(2, kotlin.math.ceil(sampleCount * 0.2).toInt())
                 val sampleReport = sampleLogs.mapIndexed { index, sample ->
@@ -552,6 +552,12 @@ object VobConversionEngine {
                     "${index + 1}: ${(sampleFractions[index] * 100).toInt()}% = $cadence$fieldStats • $sequenceStats • $frameStats"
                 }.joinToString("\n")
                 mediaInfo += " • Relatório de análise (${sampleCount} trecho(s)): $sampleReport"
+                if (mode == "IVTC" && telecineHits < strongMajority) {
+                    val message = "IVTC interrompido para proteger a imagem: cadência 3:2 confirmada em ${telecineHits}/${sampleCount} trechos; eram necessários ${strongMajority}/${sampleCount}. O material pode ser progressivo ou misto. Nenhuma decimação foi aplicada. Use Automático para preservar a cadência ou escolha Desentrelaçar se houver combing."
+                    diagnosticLog.appendLine(message)
+                    input.delete()
+                    return ConversionResult(false, null, message, mediaInfo, diagnosticLog.toString().takeLast(30000))
+                }
                 if (mode == "AUTO_DETECT") {
                     when {
                         ntscLike && telecineHits >= strongMajority -> {
@@ -581,7 +587,7 @@ object VobConversionEngine {
             when (mode) {
                 "IVTC" -> {
                     filters.add("fieldmatch=order=auto:combmatch=full,yadif=deint=interlaced,decimate")
-                    mediaInfo += " • IVTC solicitado: recuperação de cadência cinematográfica 23,976 fps; diagnóstico de telecine registrado acima."
+                    mediaInfo += " • IVTC aplicado após confirmação de cadência 3:2 em ${telecineHits}/${sampleLogs.size} trechos."
                 }
                 // Keep the source frame rate; send_field would double 29.97i to 59.94p.
                 "DEINTERLACE" -> filters.add("bwdif=mode=send_frame:parity=auto:deint=all")
@@ -803,7 +809,6 @@ object VobConversionEngine {
                     "-i", quote(input.absolutePath),
                     "-map 0:v:0", if (!audioEnabled) "-an" else if (audioStreamIndex == null) "-map 0:a:0?" else "-map 0:$audioStreamIndex?", "-c:v $encoder",
                     rateOptions, profileArgs, hdr10EncoderArgs, "-pix_fmt $pixelFormat", colorMetadata, filter,
-                    if (mode == "IVTC") "-r 24000/1001" else "",
                     "-c:a $audioEncoder", when (normalizedAudioCodec) { "FLAC" -> "-compression_level 5"; "ALAC", "PCM_S24LE" -> ""; else -> "-b:a ${audioBitrateKbps}k" },
                     "-map_metadata 0", if (normalizedFormat == "MKV") "" else "-movflags +faststart",
                     if (previewDurationSeconds in 1..300) "-t $previewDurationSeconds" else "",
