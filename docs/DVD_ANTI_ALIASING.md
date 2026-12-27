@@ -1,15 +1,19 @@
-# DVD MPEG Artifact Cleanup
+# DVD Edge and MPEG Cleanup
 
-The optional DVD cleanup pass no longer uses a global Gaussian blur. It targets MPEG block boundaries and then applies restrained contrast-adaptive sharpening.
+The optional DVD cleanup chain is designed to address two different defects without applying a frame-wide Gaussian blur:
+
+1. **MPEG blocking:** FFmpeg `deblock` targets block-boundary artifacts.
+2. **Small edge irregularities:** FFmpeg `bilateral` applies low-strength, edge-aware smoothing to the luma plane only.
+3. **Detail recovery:** FFmpeg `cas` applies restrained contrast-adaptive sharpening to luma.
 
 Profiles:
 - Off: preserve source pixels.
-- Light: weak 8x8 deblocking with subtle CAS recovery.
-- Advanced: standard-strength deblocking with moderate CAS.
-- Cinema: stronger deblocking and adaptive detail recovery; inspect grain-heavy scenes.
+- Light: weak deblocking, subtle bilateral luma smoothing, low CAS.
+- Advanced: stronger deblocking and moderate edge-aware luma smoothing.
+- Cinema: strongest available profile; inspect fine grain and textures.
 
-The pass is applied before scaling and remains independent from IVTC, deinterlacing, temporal cadence conversion, and color conversion. The selected chain is tested against the actual source before conversion. Both the main converter and DVD ripper use the same profiles.
+The filter chain is applied before output scaling and is available in both the main converter and DVD ripper. It remains independent from IVTC, deinterlacing, frame-rate conversion, and color processing.
 
-This is a conventional FFmpeg restoration pass, not AI reconstruction. It can reduce visible block boundaries, but cannot recreate detail already discarded by the MPEG encoder. Stronger settings may alter fine grain or texture, so compare a short sample before processing a full title.
+This is conventional FFmpeg processing, not AI reconstruction. The bilateral stage is edge-preserving, not a guarantee of eliminating every aliasing artifact; its effect must be judged on real DVD material. Stronger settings may still alter fine texture, so compare a short preview before converting a full title.
 
-The build workflow validates unit tests and packages a debug APK for installation testing.
+The app probes the selected source with the exact filter chain before starting conversion. It refuses the effect if any required filter is unavailable or if the source probe fails.
