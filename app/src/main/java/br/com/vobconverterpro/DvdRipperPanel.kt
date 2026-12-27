@@ -451,7 +451,23 @@ fun DvdRipperPanel() {
                     Text("Copiar resumo compacto")
                 }
                 if (disc.chapters.isNotEmpty()) {
-                    Text("NAVEGAR PELOS CAPÍTULOS", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("NAVEGAR PELOS CAPÍTULOS", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                            Text("${disc.chapters.size} capítulos • toque num cartão para definir o trecho da ripagem.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        TextButton(
+                            onClick = {
+                                selectedChapter = null
+                                start = (disc.chapters.firstOrNull()?.startSeconds ?: 0.0).toInt().toString()
+                                val fullEnd = disc.durationSeconds.takeIf { it > 0.0 }
+                                    ?: disc.chapters.lastOrNull()?.endSeconds ?: 0.0
+                                end = fullEnd.toInt().toString()
+                                DvdAppDiagnostics.record(context, "AÇÃO: seleção de capítulos limpa", "start=$start; end=$end")
+                            },
+                            enabled = selectedChapter != null && !busy
+                        ) { Text("Limpar seleção") }
+                    }
                     LazyRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -459,20 +475,43 @@ fun DvdRipperPanel() {
                     ) {
                         items(disc.chapters, key = { it.number }) { chapter ->
                             val selected = selectedChapter?.number == chapter.number
+                            val chapterDuration = (chapter.endSeconds - chapter.startSeconds).coerceAtLeast(0.0)
                             Card(
-                                modifier = Modifier.width(148.dp).clickable {
+                                modifier = Modifier.width(164.dp).clickable {
                                     selectedChapter = chapter
                                     start = chapter.startSeconds.toInt().toString()
                                     end = chapter.endSeconds.toInt().toString()
+                                    DvdAppDiagnostics.record(context, "AÇÃO: capítulo selecionado", "number=${chapter.number}; start=$start; end=$end")
                                 },
                                 colors = CardDefaults.cardColors(containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant),
-                                border = if (selected) androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null
+                                border = if (selected) androidx.compose.foundation.BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                             ) {
-                                Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    ChapterFrame(chapter.previewPath, Modifier.fillMaxWidth().height(76.dp))
+                                Column(Modifier.padding(9.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                    Box {
+                                        ChapterFrame(chapter.previewPath, Modifier.fillMaxWidth().height(88.dp))
+                                        Surface(
+                                            Modifier.align(Alignment.TopStart).padding(6.dp),
+                                            shape = RoundedCornerShape(7.dp),
+                                            color = Color(0xD914243A)
+                                        ) {
+                                            Text("CAP. ${chapter.number.toString().padStart(2, '0')}", modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp), color = Color.White, style = MaterialTheme.typography.labelSmall)
+                                        }
+                                        if (selected) {
+                                            Surface(
+                                                Modifier.align(Alignment.TopEnd).padding(6.dp),
+                                                shape = RoundedCornerShape(7.dp),
+                                                color = MaterialTheme.colorScheme.primary
+                                            ) {
+                                                Text("✓", modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelSmall)
+                                            }
+                                        }
+                                    }
                                     Text(chapter.label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
                                     Text("${chapterTimestamp(chapter.startSeconds)} – ${chapterTimestamp(chapter.endSeconds)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
-                                    Text(if (chapter.previewPath != null) "Prévia pronta" else "Prévia sob demanda", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Text(chapterTimestamp(chapterDuration), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
+                                        Text(if (chapter.previewPath != null) "PRÉVIA OK" else "SEM PRÉVIA", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                                    }
                                 }
                             }
                         }
