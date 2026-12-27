@@ -512,6 +512,23 @@ fun DvdRipperPanel() {
                     }
                 }
             }
+            val fromSeconds = start.toDoubleOrNull()
+            val toSeconds = end.toDoubleOrNull()
+            val durationSeconds = info?.durationSeconds ?: 0.0
+            val rangeError = when {
+                fromSeconds == null || toSeconds == null -> "Informe o início e o fim do trecho."
+                fromSeconds < 0.0 -> "O início não pode ser negativo."
+                toSeconds <= fromSeconds -> "O fim precisa ser maior que o início."
+                durationSeconds > 0.0 && toSeconds > durationSeconds + 1.0 ->
+                    "O fim ultrapassa a duração da fonte (" + chapterTimestamp(durationSeconds) + ")."
+                else -> null
+            }
+            if (rangeError != null) {
+                Text(rangeError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            } else {
+                Text("Intervalo válido • " + chapterTimestamp(fromSeconds ?: 0.0) + " até " + chapterTimestamp(toSeconds ?: 0.0),
+                    color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelSmall)
+            }
             Button(onClick = {
                 DvdAppDiagnostics.record(context, "AÇÃO: iniciar ripagem pressionado", "start=$start; end=$end; title=$title; format=$format; convert=$convert; profile=$selectedProfile; codec=$codec; crf=$quality; resolution=$resolution; frameMode=$frameMode; audioCodec=$audioCodec; audioBitrate=$audioBitrate; audio=${audio?.index}; subtitle=${subtitle?.index}")
                 val from = start.toDoubleOrNull() ?: 0.0
@@ -532,7 +549,7 @@ fun DvdRipperPanel() {
                     DvdAppDiagnostics.record(context, "UI: ripagem encerrada", "mensagem=$message")
                     busy = false
                 }
-            }, enabled = info != null && !busy && (end.toDoubleOrNull() ?: 0.0) > (start.toDoubleOrNull() ?: 0.0), modifier = Modifier.fillMaxWidth()) {
+            }, enabled = info != null && !busy && !previewBusy && rangeError == null, modifier = Modifier.fillMaxWidth()) {
                 if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Iniciar ripagem")
             }
             Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
