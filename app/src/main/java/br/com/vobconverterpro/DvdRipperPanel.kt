@@ -137,8 +137,16 @@ fun DvdRipperPanel() {
             isIso = names.size == 1 && names.first().endsWith(".iso", true)
             sourceLabel = names.joinToString(" + ")
             DvdAppDiagnostics.record(context, "SELEÇÃO: origem identificada", "nomes=${names.joinToString(" | ")}; isIso=${names.size == 1 && names.first().endsWith(".iso", true)}")
+            // Uma nova origem nunca pode herdar capítulos ou faixas do disco anterior.
             info = null
-            message = if (isIso) "ISO selecionada. A leitura depende do suporte dvdvideo no FFmpeg desta versão." else "VOB selecionados. Escolha somente partes sequenciais do mesmo conjunto VTS."
+            selectedChapter = null
+            audio = null
+            subtitle = null
+            title = "1"
+            start = "0"
+            end = "600"
+            DvdAppDiagnostics.record(context, "ESTADO: seleções antigas limpas após troca de origem", "capitulo=null; audio=null; subtitle=null; title=1; start=0; end=600")
+            message = if (isIso) "Nova ISO selecionada. Analise o disco para carregar títulos, capítulos e faixas." else "Novos VOBs selecionados. Escolha somente partes sequenciais do mesmo conjunto VTS e analise novamente."
         }
     }
     val savePicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { destination ->
