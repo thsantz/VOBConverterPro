@@ -330,7 +330,9 @@ object DvdRipperEngine {
             if (convert) {
                 when (frameMode) {
                     "IVTC" -> filters.add("fieldmatch=order=auto:combmatch=full,yadif=deint=interlaced,decimate")
-                    "DEINTERLACE", "AUTO" -> filters.add("yadif=mode=send_frame:parity=auto:deint=interlaced")
+                    "AUTO" -> filters.add("yadif=mode=send_frame:parity=auto:deint=interlaced")
+                    "DEINTERLACE" -> filters.add("yadif=mode=send_frame:parity=auto:deint=all")
+                    "KEEP" -> Unit
                 }
                 when (resolution) {
                     "720" -> filters.add("scale=-2:720:flags=lanczos")
