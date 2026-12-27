@@ -1148,8 +1148,9 @@ object VobConversionEngine {
         if (outputDurationMs <= 0L) {
             return "Validação falhou: não foi possível confirmar a duração do MP4."
         }
-        if (sourceDurationMs > 0L && outputDurationMs < sourceDurationMs * 0.90) {
-            return "Validação falhou: o MP4 parece incompleto (duração de saída menor que 90% da origem)."
+        val durationProblem = OutputDurationValidation.validate(sourceDurationMs, outputDurationMs)
+        if (durationProblem != null) {
+            return "Validação falhou: $durationProblem"
         }
         return null
     }
