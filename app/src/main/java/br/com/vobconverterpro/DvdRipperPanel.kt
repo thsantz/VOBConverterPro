@@ -746,7 +746,7 @@ fun DvdRipperPanel() {
                                     Text(label, style = MaterialTheme.typography.bodyMedium)
                                 }
                             }
-                            RipperSectionTitle("Anti-Serrilhado DVD", "Suaviza escadinhas em diagonais e curvas; não substitui IVTC nem desentrelaçamento.")
+                            RipperSectionTitle("Limpeza de artefatos MPEG", "Reduz blocos de compressão e recupera microcontraste. Não substitui IVTC ou desentrelaçamento para serrilhado de origem entrelaçada.")
                             listOf(DvdAntiAliasing.OFF, DvdAntiAliasing.LIGHT, DvdAntiAliasing.ADVANCED, DvdAntiAliasing.CINEMA).forEach { level ->
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     RadioButton(selected = antiAliasingLevel == level, onClick = { antiAliasingLevel = level; selectedProfile = "CUSTOM" })
