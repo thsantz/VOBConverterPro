@@ -799,7 +799,7 @@ private fun VobConverterApp() {
                                     value = DvdAntiAliasing.label(antiAliasingLevel),
                                     onValueChange = {},
                                     readOnly = true,
-                                    label = { Text("Intensidade do anti-serrilhado") },
+                                    label = { Text("Intensidade da limpeza MPEG") },
                                     supportingText = { Text(DvdAntiAliasing.description(antiAliasingLevel)) },
                                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(antiAliasingExpanded) },
                                     modifier = Modifier.menuAnchor().fillMaxWidth()
