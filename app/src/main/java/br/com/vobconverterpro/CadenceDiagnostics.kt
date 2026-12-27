@@ -165,11 +165,11 @@ internal object CadenceDiagnostics {
             "); " + periodicity + windowReport
     }
 
-    /** Require at least 80% of temporally separated samples to confirm telecine before IVTC. */
+    /** Require every separated temporal window to confirm telecine before title-wide decimation. */
     fun requiredTelecineSamples(sampleCount: Int): Int {
         if (sampleCount <= 0) return 1
         if (sampleCount == 1) return 1
-        return kotlin.math.ceil(sampleCount * 0.8).toInt().coerceAtMost(sampleCount)
+        return sampleCount
     }
 
     /** Conservative detector: repeated fields must form a stable 4/5-frame cadence in multiple windows. */
