@@ -2099,6 +2099,9 @@ private fun VobConverterApp() {
                         }
                     }, modifier = Modifier.fillMaxWidth()) { Text("SALVAR VÍDEO CONVERTIDO") }
                 }
+                val successfulHistoryCount = historyItems.count { it.state.contains("success", true) || it.state.contains("conclu", true) }
+                val failedHistoryCount = historyItems.count { it.state.contains("fail", true) || it.state.contains("erro", true) }
+                val activeHistoryCount = (historyItems.size - successfulHistoryCount - failedHistoryCount).coerceAtLeast(0)
                 Card(
                     shape = RoundedCornerShape(24.dp),
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF111B2B))
@@ -2112,6 +2115,24 @@ private fun VobConverterApp() {
                             }
                             OutlinedButton(onClick = { historyItems = ConversionHistoryStore.load(context) }) {
                                 Text("ATUALIZAR")
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(
+                                Triple("CONCLUÍDOS", successfulHistoryCount, Color(0xFF82E6C2)),
+                                Triple("COM FALHA", failedHistoryCount, Color(0xFFFF8A8A)),
+                                Triple("OUTROS", activeHistoryCount, Color(0xFFFFC66D))
+                            ).forEach { metric ->
+                                Surface(
+                                    modifier = Modifier.weight(1f),
+                                    color = Color(0xFF19263A),
+                                    shape = RoundedCornerShape(15.dp)
+                                ) {
+                                    Column(Modifier.padding(horizontal = 10.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text(metric.first, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                        Text(metric.second.toString(), style = MaterialTheme.typography.titleLarge, color = metric.third)
+                                    }
+                                }
                             }
                         }
                         if (historyItems.isEmpty()) {
