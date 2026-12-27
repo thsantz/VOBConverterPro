@@ -531,27 +531,14 @@ object VobConversionEngine {
                         "-hide_banner -loglevel info ${analysisSeek}-i ${quote(input.absolutePath)} -t $analysisLength -vf \"select='gt(scene,0.30)',showinfo\" -an -f null -"
                     ).allLogsAsString.orEmpty()
                 } else ""
-                val detectedCuts = if (sceneDetectionAvailable) {
-                    Regex("""pts_time:([0-9]+(?:\.[0-9]+)?)""")
-                        .findAll(sceneLog)
-                        .mapNotNull { it.groupValues[1].toDoubleOrNull()?.let { seconds -> (seconds * 1000.0).toLong() } }
-                        .filter { it >= 800L && it <= analysisDurationMs - 800L }
-                        .sorted()
-                        .fold(mutableListOf<Long>()) { acc, cut ->
-                            if (acc.isEmpty() || cut - acc.last() >= 1_000L) acc += cut
-                            acc
-                        }
-                } else mutableListOf()
-                val sceneBoundaries = (listOf(0L) + detectedCuts + analysisDurationMs).distinct().sorted()
-                val analysisIntervals = mutableListOf<Pair<Long, Long>>()
-                sceneBoundaries.zipWithNext().forEach { (sceneStart, sceneEnd) ->
-                    var cursor = sceneStart
-                    while (cursor < sceneEnd) {
-                        val next = minOf(cursor + windowSizeMs, sceneEnd)
-                        if (next > cursor) analysisIntervals += cursor to next
-                        cursor = next
-                    }
-                }
+                val scenePlan = HybridSceneBoundaryPlanner.plan(
+                    showInfoLog = sceneLog,
+                    durationMs = analysisDurationMs,
+                    sceneDetectionAvailable = sceneDetectionAvailable,
+                    maxWindowMs = windowSizeMs
+                )
+                val detectedCuts = scenePlan.cutsMs
+                val analysisIntervals = scenePlan.intervals.map { it.startMs to it.endMs }
                 diagnosticLog.appendLine("=== FILME 23,976 HÍBRIDO • ANÁLISE TEMPORAL ===")
                     .appendLine("Duração analisada: $analysisDurationMs ms • destino: ${HybridCadencePlanner.TARGET_FPS} fps CFR")
                     .appendLine("Detecção de cortes: ${if (sceneDetectionAvailable) "ativa" else "indisponível; fallback em blocos de 4 s"} • cortes aceitos: ${detectedCuts.size}")
