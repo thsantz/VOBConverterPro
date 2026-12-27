@@ -177,7 +177,7 @@ object DvdRipperEngine {
             val chapters = parsedChapters
             val videoLine = log.lineSequence().firstOrNull { it.contains("Video:") }.orEmpty()
             // FFmpeg may return a non-zero status for an input-only probe; validate stream metadata.
-            val hasVideoStream = videoLine.isNotBlank() && Regex("""Stream #0:\\d+.*Video:""", RegexOption.IGNORE_CASE).containsMatchIn(videoLine)
+            val hasVideoStream = videoLine.isNotBlank() && Regex("""Stream #0:\d+.*Video:""", RegexOption.IGNORE_CASE).containsMatchIn(videoLine)
             DvdAppDiagnostics.record(context, "DVD: validação estrutural da análise",
                 "duration=" + duration + "; hasVideoStream=" + hasVideoStream + "; videoLine=" + videoLine.take(1200))
             if (duration <= 0.0 || !hasVideoStream) {
