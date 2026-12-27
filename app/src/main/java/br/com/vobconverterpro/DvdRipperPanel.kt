@@ -337,8 +337,14 @@ fun DvdRipperPanel() {
                         selectedChapter = it.chapters.firstOrNull()
                         if (it.chapters.isNotEmpty()) {
                             start = it.chapters.first().startSeconds.toInt().toString()
-                            end = it.chapters.first().endSeconds.toInt().toString()
-                        } else if (it.durationSeconds > 0) end = it.durationSeconds.toInt().toString()
+                            val fullTitleEnd = it.durationSeconds.takeIf { duration -> duration > 0.0 }
+                                ?: it.chapters.last().endSeconds
+                            end = fullTitleEnd.toInt().toString()
+                            selectedChapter = null
+                        } else if (it.durationSeconds > 0) {
+                            start = "0"
+                            end = it.durationSeconds.toInt().toString()
+                        }
                         message = if (it.chapters.isEmpty()) "Fonte analisada. Nenhum capítulo foi identificado pelo FFmpeg; você pode informar o intervalo manualmente." else "Análise concluída: ${it.chapters.size} capítulo(s), ${it.audio.size} áudio(s), ${it.subtitles.size} legenda(s)."
                     }.onFailure {
                         DvdAppDiagnostics.recordError(context, "UI recebeu falha na análise", it)
@@ -511,6 +517,22 @@ fun DvdRipperPanel() {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = start, onValueChange = { start = it.filter(Char::isDigit).take(6) }, label = { Text("Início (seg.)") }, modifier = Modifier.weight(1f), singleLine = true)
                     OutlinedTextField(value = end, onValueChange = { end = it.filter(Char::isDigit).take(6) }, label = { Text("Fim (seg.)") }, modifier = Modifier.weight(1f), singleLine = true)
+                }
+                OutlinedButton(
+                    onClick = {
+                        start = (info?.chapters?.firstOrNull()?.startSeconds ?: 0.0).toInt().toString()
+                        val fullTitleEnd = info?.let { disc ->
+                            disc.durationSeconds.takeIf { duration -> duration > 0.0 }
+                                ?: disc.chapters.lastOrNull()?.endSeconds
+                        }
+                        if (fullTitleEnd != null) end = fullTitleEnd.toInt().toString()
+                        selectedChapter = null
+                        DvdAppDiagnostics.record(context, "AÇÃO: intervalo do título completo selecionado", "start=$start; end=$end")
+                    },
+                    enabled = info?.let { it.durationSeconds > 0.0 || it.chapters.isNotEmpty() } == true && !busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Usar título completo • ${chapterTimestamp(info?.durationSeconds ?: 0.0)}")
                 }
                 ElevatedCard(
                     modifier = Modifier.fillMaxWidth(),
