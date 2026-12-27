@@ -812,13 +812,16 @@ object VobConversionEngine {
                     "-y", "-hide_banner",
                     if (previewDurationSeconds in 1..300) "-ss ${previewStartSeconds.coerceAtLeast(0)}" else "",
                     "-i", quote(input.absolutePath),
-                    "-map 0:v:0", if (!audioEnabled) "-an" else if (audioStreamIndex == null) "-map 0:a:0?" else "-map 0:$audioStreamIndex?", "-c:v $encoder",
+                    "-map 0:v:0", IvtcTimestampPolicy.outputArgs(mode, filters).orEmpty(), if (!audioEnabled) "-an" else if (audioStreamIndex == null) "-map 0:a:0?" else "-map 0:$audioStreamIndex?", "-c:v $encoder",
                     rateOptions, profileArgs, hdr10EncoderArgs, "-pix_fmt $pixelFormat", colorMetadata, filter,
                     "-c:a $audioEncoder", when (normalizedAudioCodec) { "FLAC" -> "-compression_level 5"; "ALAC", "PCM_S24LE" -> ""; else -> "-b:a ${audioBitrateKbps}k" },
                     "-map_metadata 0", if (normalizedFormat == "MKV") "" else "-movflags +faststart",
                     if (previewDurationSeconds in 1..300) "-t $previewDurationSeconds" else "",
                     quote(output.absolutePath)
                 ).filter { it.isNotBlank() }.joinToString(" ")
+                if (IvtcTimestampPolicy.requiresPassthrough(mode, filters)) {
+                    diagnosticLog.appendLine("Sincronização IVTC: -fps_mode passthrough — preserva timestamps após fieldmatch/decimate; sem conversão CFR forçada.")
+                }
                 diagnosticLog.appendLine("\n=== TENTATIVA COM $encoder ===")
                     .appendLine("Modo de metadados HDR10: " + if (hdr10Output) {
                         if (hdr10MetadataMode == ColorConversion.HDR10_METADATA_TEST_DEFAULTS) "TESTE FIXO (SIMULADO)"
