@@ -487,7 +487,12 @@ fun DvdRipperPanel() {
                             RipperSectionTitle("Codec de áudio", "Preserve a faixa original ou converta para AAC/AC3.")
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf("AAC", "AC3", "COPY").forEach { value ->
-                                    FilterChip(selected = audioCodec == value, onClick = { audioCodec = value; selectedProfile = "CUSTOM" }, enabled = value != "COPY" || format in setOf("MKV", "MOV"), label = { Text(if (value == "COPY") "Original" else value) })
+                                    val compatible = when (format) {
+                                        "MP4" -> value == "AAC"
+                                        "MOV" -> value != "AC3"
+                                        else -> true
+                                    }
+                                    FilterChip(selected = audioCodec == value, onClick = { audioCodec = value; selectedProfile = "CUSTOM" }, enabled = compatible, label = { Text(if (value == "COPY") "Original" else value) })
                                 }
                             }
                             OutlinedTextField(value = audioBitrate, onValueChange = { audioBitrate = it.filter(Char::isDigit).take(3); selectedProfile = "CUSTOM" }, label = { Text("Bitrate AAC/AC3 (kbps)") }, singleLine = true, enabled = audioCodec != "COPY", modifier = Modifier.fillMaxWidth())
@@ -544,11 +549,24 @@ fun DvdRipperPanel() {
                     "O fim ultrapassa a duração da fonte (" + chapterTimestamp(durationSeconds) + ")."
                 else -> null
             }
+            val settingsError = when {
+                convert && (quality.toIntOrNull() ?: 0) !in 16..35 -> "CRF inválido: use um valor entre 16 e 35."
+                convert && audio != null && audioCodec != "COPY" && (audioBitrate.toIntOrNull() ?: 0) !in 64..448 ->
+                    "Bitrate de áudio inválido: use entre 64 e 448 kbps."
+                convert && format == "MP4" && audio != null && audioCodec != "AAC" ->
+                    "MP4 exige AAC para manter a compatibilidade do áudio."
+                convert && format == "MOV" && audio != null && audioCodec == "AC3" ->
+                    "AC3 foi desativado para MOV; escolha AAC ou áudio original."
+                else -> null
+            }
             if (rangeError != null) {
                 Text(rangeError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             } else {
                 Text("Intervalo válido • " + chapterTimestamp(fromSeconds ?: 0.0) + " até " + chapterTimestamp(toSeconds ?: 0.0),
                     color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelSmall)
+            }
+            if (settingsError != null) {
+                Text(settingsError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
             Button(onClick = {
                 DvdAppDiagnostics.record(context, "AÇÃO: iniciar ripagem pressionado", "start=$start; end=$end; title=$title; format=$format; convert=$convert; profile=$selectedProfile; codec=$codec; crf=$quality; resolution=$resolution; frameMode=$frameMode; audioCodec=$audioCodec; audioBitrate=$audioBitrate; audio=${audio?.index}; subtitle=${subtitle?.index}")
@@ -570,7 +588,7 @@ fun DvdRipperPanel() {
                     DvdAppDiagnostics.record(context, "UI: ripagem encerrada", "mensagem=$message")
                     busy = false
                 }
-            }, enabled = info != null && !busy && !previewBusy && rangeError == null, modifier = Modifier.fillMaxWidth()) {
+            }, enabled = info != null && !busy && !previewBusy && rangeError == null && settingsError == null, modifier = Modifier.fillMaxWidth()) {
                 if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Iniciar ripagem")
             }
             Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
