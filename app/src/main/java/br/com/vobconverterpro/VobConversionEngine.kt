@@ -577,11 +577,14 @@ object VobConversionEngine {
                     ).allLogsAsString.orEmpty()
                     val telecine = detectTelecine(sample)
                     val interlace = detectInterlacing(sample)
+                    // Prefer evidence measured inside this window. The container's
+                    // nominal/displayed 29.97 fps must never override a local
+                    // progressive classification (common in mixed DVD titles).
                     val classification = when {
                         telecine.first -> HybridCadencePlanner.WindowClass.FILM_32
                         interlace.first == true -> HybridCadencePlanner.WindowClass.VIDEO_2997
-                        displayedFps != null && displayedFps in 28.0..31.0 -> HybridCadencePlanner.WindowClass.VIDEO_2997
                         interlace.first == false -> HybridCadencePlanner.WindowClass.PROGRESSIVE
+                        displayedFps != null && displayedFps in 28.0..31.0 -> HybridCadencePlanner.WindowClass.VIDEO_2997
                         else -> HybridCadencePlanner.WindowClass.UNCERTAIN
                     }
                     val confidence = when (classification) {
