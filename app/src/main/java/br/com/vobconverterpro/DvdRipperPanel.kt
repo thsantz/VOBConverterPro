@@ -70,7 +70,8 @@ fun DvdRipperPanel() {
     var audioCodec by remember { mutableStateOf("AAC") }
     var selectedProfile by remember { mutableStateOf("COMPAT") }
     var advancedExpanded by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }\n    var previewBusy by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var previewBusy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("Selecione uma imagem ISO ou os VOBs de um mesmo título.") }
     var pendingFile by remember { mutableStateOf<File?>(null) }
 
