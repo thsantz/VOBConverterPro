@@ -33,7 +33,14 @@ import java.io.File
 
 private fun chapterTimestamp(seconds: Double): String {
     val total = seconds.toInt().coerceAtLeast(0)
-    return "%02d:%02d".format(java.util.Locale.US, total / 60, total % 60)
+    val hours = total / 3600
+    val minutes = (total % 3600) / 60
+    val remainingSeconds = total % 60
+    return if (hours > 0) {
+        "%02d:%02d:%02d".format(java.util.Locale.US, hours, minutes, remainingSeconds)
+    } else {
+        "%02d:%02d".format(java.util.Locale.US, minutes, remainingSeconds)
+    }
 }
 @Composable
 private fun ChapterFrame(path: String?, modifier: Modifier = Modifier) {
