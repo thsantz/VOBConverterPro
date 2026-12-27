@@ -7,6 +7,9 @@ import android.os.Build
 import android.widget.Toast
 import android.net.Uri
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Brush
@@ -28,6 +31,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
+private fun chapterTimestamp(seconds: Double): String {
+    val total = seconds.toInt().coerceAtLeast(0)
+    return "%02d:%02d".format(java.util.Locale.US, total / 60, total % 60)
+}
 @Composable
 private fun ChapterFrame(path: String?, modifier: Modifier = Modifier) {
     val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(initialValue = null, path) {
@@ -316,6 +323,32 @@ fun DvdRipperPanel() {
                                     end = chapter.endSeconds.toInt().toString()
                                     chapterExpanded = false
                                 })
+                            }
+                        }
+                    }
+                    Text("NAVEGAR PELOS CAPÍTULOS", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(vertical = 4.dp)
+                    ) {
+                        items(disc.chapters, key = { it.number }) { chapter ->
+                            val selected = selectedChapter?.number == chapter.number
+                            Card(
+                                modifier = Modifier.width(148.dp).clickable {
+                                    selectedChapter = chapter
+                                    start = chapter.startSeconds.toInt().toString()
+                                    end = chapter.endSeconds.toInt().toString()
+                                },
+                                colors = CardDefaults.cardColors(containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant),
+                                border = if (selected) androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null
+                            ) {
+                                Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    ChapterFrame(chapter.previewPath, Modifier.fillMaxWidth().height(76.dp))
+                                    Text(chapter.label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                                    Text("${chapterTimestamp(chapter.startSeconds)} – ${chapterTimestamp(chapter.endSeconds)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                                    Text(if (chapter.previewPath != null) "Prévia pronta" else "Prévia sob demanda", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                                }
                             }
                         }
                     }
