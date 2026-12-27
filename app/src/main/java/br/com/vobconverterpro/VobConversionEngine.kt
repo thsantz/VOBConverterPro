@@ -529,11 +529,16 @@ object VobConversionEngine {
                     diagnosticLog.appendLine("=== DETECÇÃO AUTOMÁTICA — AMOSTRA ${sampleLogs.size} ===")
                         .appendLine(sampleLog.takeLast(4500))
                 }
-                val telecineHits = if (ntscLike) sampleLogs.count { detectTelecine(it).first } else 0
-                val interlaceHits = sampleLogs.count { detectInterlacing(it).first == true }
-                val progressiveHits = sampleLogs.count { detectInterlacing(it).first == false }
-                val sampleCount = sampleLogs.size
-                val strongMajority = CadenceDiagnostics.requiredTelecineSamples(sampleCount)
+                val temporalDecision = NeuroIvtcAdvisor.analyze(sampleLogs, ntscLike)
+                val telecineHits = temporalDecision.telecineHits
+                val interlaceHits = temporalDecision.interlaceHits
+                val progressiveHits = temporalDecision.progressiveHits
+                val sampleCount = temporalDecision.sampleCount
+                val strongMajority = temporalDecision.requiredHits
+                diagnosticLog.appendLine("=== NEUROIVTC • DECISÃO TEMPORAL ===")
+                    .appendLine("Perfil: ${temporalDecision.profile} • confiança: ${temporalDecision.confidencePercent}%")
+                    .appendLine("Cadência 3:2: ${telecineHits}/${sampleCount} • entrelaçado: ${interlaceHits} • progressivo: ${progressiveHits}")
+                    .appendLine(temporalDecision.explanation)
                 // For mixed material, require at least two positive segments to reduce reactions to one noisy sample.
                 val mixedInterlaceThreshold = if (sampleCount == 1) 1 else maxOf(2, kotlin.math.ceil(sampleCount * 0.2).toInt())
                 val sampleReport = sampleLogs.mapIndexed { index, sample ->
