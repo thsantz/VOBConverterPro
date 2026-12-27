@@ -496,7 +496,7 @@ fun DvdRipperPanel() {
                                 }
                             }
                             OutlinedTextField(value = audioBitrate, onValueChange = { audioBitrate = it.filter(Char::isDigit).take(3); selectedProfile = "CUSTOM" }, label = { Text("Bitrate AAC/AC3 (kbps)") }, singleLine = true, enabled = audioCodec != "COPY", modifier = Modifier.fillMaxWidth())
-                            Text("IVTC inteligente analisa três trechos antes de processar e só aplica a remoção 3:2 quando a cadência é confirmada em pelo menos dois. O modo automático atual trata apenas entrelaçamento.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                            Text("Automático: desentrelaça apenas quadros detectados como entrelaçados. Desentrelaçar tudo: aplica o filtro a todos os quadros. Preservar original: não altera a cadência. IVTC: analisa três trechos e só remove o padrão 3:2 quando confirmado em pelo menos dois.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                         }
                     }
                 }
