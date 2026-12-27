@@ -522,11 +522,43 @@ fun DvdRipperPanel() {
                     }
                 }
             }
-            var formatExpanded by remember { mutableStateOf(false) }
-            ExposedDropdownMenuBox(expanded = formatExpanded, onExpandedChange = { formatExpanded = !formatExpanded }) {
-                OutlinedTextField(value = format, onValueChange = {}, readOnly = true, label = { Text("Formato de saída") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(formatExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth())
-                ExposedDropdownMenu(expanded = formatExpanded, onDismissRequest = { formatExpanded = false }) {
-                    listOf("MKV", "MP4", "MOV", "VOB").forEach { value -> DropdownMenuItem(text = { Text(value) }, onClick = { format = value; if (value == "VOB") convert = false; if (value == "MP4") audioCodec = "AAC"; formatExpanded = false }) }
+            ElevatedCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    RipperSectionTitle("Contêiner de saída", "Escolha como o vídeo e as faixas serão empacotados.")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        listOf("MKV", "MP4", "MOV", "VOB").forEach { value ->
+                            FilterChip(
+                                selected = format == value,
+                                onClick = {
+                                    format = value
+                                    if (value == "VOB") convert = false
+                                    if (value == "MP4") audioCodec = "AAC"
+                                },
+                                label = { Text(value) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                    Text(
+                        when (format) {
+                            "MKV" -> "Mais flexível: permite manter a legenda selecionada."
+                            "MP4" -> "Maior compatibilidade com dispositivos e players."
+                            "MOV" -> "Contêiner para fluxos de trabalho de edição."
+                            else -> "Cópia em VOB sem recodificação do fluxo original."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
                 }
             }
             ElevatedCard(Modifier.fillMaxWidth()) {
