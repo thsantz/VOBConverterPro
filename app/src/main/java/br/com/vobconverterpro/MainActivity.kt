@@ -1254,15 +1254,41 @@ private fun VobConverterApp() {
                         }
                     }
                 }
-                OutlinedTextField(
-                    value = previewStartInput,
-                    onValueChange = { value -> if (value.isEmpty() || value.all { it.isDigit() }) previewStartInput = value },
-                    label = { Text("Começar prévia no segundo") },
-                    supportingText = { Text("Ex.: 0 começa no início; 120 começa aos 2 minutos. A conversão completa sempre começa do início.") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedButton(
+                Card {
+                    Column(
+                        Modifier.fillMaxWidth().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text("PRÉ-VISUALIZAÇÃO", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                Text("Teste as configurações antes de exportar", style = MaterialTheme.typography.titleSmall)
+                            }
+                            Surface(
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Text("15 SEG", Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                        Text(
+                            if (sources.isEmpty()) "Selecione uma fonte para liberar a prévia."
+                            else if (previewingVideo) "Renderizando uma amostra com os ajustes atuais."
+                            else if (aiUpscale) "Amostra neural IMDN_RTC • confirme o resultado antes da conversão completa."
+                            else "Amostra rápida com os ajustes atuais de imagem, áudio e cadência.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                        OutlinedTextField(
+                            value = previewStartInput,
+                            onValueChange = { value -> if (value.isEmpty() || value.all { it.isDigit() }) previewStartInput = value },
+                            label = { Text("Posição inicial da prévia (segundos)") },
+                            supportingText = { Text("0 = início do vídeo • 120 = 2 minutos. A conversão completa sempre começa do início.") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedButton(
                     onClick = {
                         val kbps = if (bitrate == "custom") customBitrate.toIntOrNull() else bitrate.toIntOrNull()
                         val inputUris = sources
@@ -1503,6 +1529,8 @@ private fun VobConverterApp() {
                         modifier = Modifier.fillMaxWidth()
                     )
                     Text("Progresso: ${(processedMs * 100L / totalMs.coerceAtLeast(1L)).coerceIn(0L, 100L)}%%  •  %.2f FPS".format(java.util.Locale.US, progressFps), color = MaterialTheme.colorScheme.secondary)
+                }
+                    }
                 }
                 Card {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
