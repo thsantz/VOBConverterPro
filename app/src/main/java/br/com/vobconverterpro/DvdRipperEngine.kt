@@ -264,12 +264,22 @@ object DvdRipperEngine {
                 if (audioStream != null) append("-map 0:$audioStream ")
                 if (subtitleStream != null && normalized !in setOf("MP4", "MOV")) append("-map 0:$subtitleStream ")
             }
-            require(codec in setOf("H264", "HEVC")) { "Codec de vídeo inválido." }
-            require(quality in 16..35) { "CRF deve ficar entre 16 e 35." }
-            require(resolution in setOf("SOURCE", "720", "1080")) { "Resolução inválida." }
-            require(frameMode in setOf("AUTO", "IVTC", "DEINTERLACE", "KEEP")) { "Tratamento de quadros inválido." }
-            require(audioBitrateKbps in 64..448) { "Bitrate de áudio deve ficar entre 64 e 448 kbps." }
             require(audioCodec in setOf("AAC", "AC3", "COPY")) { "Codec de áudio inválido." }
+            if (convert) {
+                require(codec in setOf("H264", "HEVC")) { "Codec de vídeo inválido." }
+                require(quality in 16..35) { "CRF deve ficar entre 16 e 35." }
+                require(resolution in setOf("SOURCE", "720", "1080")) { "Resolução inválida." }
+                require(frameMode in setOf("AUTO", "IVTC", "DEINTERLACE", "KEEP")) { "Tratamento de quadros inválido." }
+                if (audioStream != null && audioCodec != "COPY") {
+                    require(audioBitrateKbps in 64..448) { "Bitrate de áudio deve ficar entre 64 e 448 kbps." }
+                }
+                require(normalized != "MP4" || audioStream == null || audioCodec == "AAC") {
+                    "MP4 exige AAC para manter a compatibilidade do áudio."
+                }
+                require(normalized != "MOV" || audioStream == null || audioCodec != "AC3") {
+                    "AC3 não é aceito no perfil MOV desta versão; escolha AAC ou áudio original."
+                }
+            }
             if (convert && frameMode == "IVTC") {
                 require(endSeconds - startSeconds >= 18.0) {
                     "Trecho muito curto para confirmar telecine 3:2 com segurança. Selecione um trecho maior ou use o modo Automático."
