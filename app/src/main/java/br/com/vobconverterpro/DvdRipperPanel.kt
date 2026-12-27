@@ -336,7 +336,7 @@ fun DvdRipperPanel() {
                         subtitle = it.subtitles.firstOrNull()
                         selectedChapter = it.chapters.firstOrNull()
                         if (it.chapters.isNotEmpty()) {
-                            start = it.chapters.first().startSeconds.toInt().toString()
+                            start = "0"
                             val fullTitleEnd = it.durationSeconds.takeIf { duration -> duration > 0.0 }
                                 ?: it.chapters.last().endSeconds
                             end = fullTitleEnd.toInt().toString()
@@ -459,7 +459,7 @@ fun DvdRipperPanel() {
                         TextButton(
                             onClick = {
                                 selectedChapter = null
-                                start = (disc.chapters.firstOrNull()?.startSeconds ?: 0.0).toInt().toString()
+                                start = "0"
                                 val fullEnd = disc.durationSeconds.takeIf { it > 0.0 }
                                     ?: disc.chapters.lastOrNull()?.endSeconds ?: 0.0
                                 end = fullEnd.toInt().toString()
@@ -559,7 +559,7 @@ fun DvdRipperPanel() {
                 }
                 OutlinedButton(
                     onClick = {
-                        start = (info?.chapters?.firstOrNull()?.startSeconds ?: 0.0).toInt().toString()
+                        start = "0"
                         val fullTitleEnd = info?.let { disc ->
                             disc.durationSeconds.takeIf { duration -> duration > 0.0 }
                                 ?: disc.chapters.lastOrNull()?.endSeconds
