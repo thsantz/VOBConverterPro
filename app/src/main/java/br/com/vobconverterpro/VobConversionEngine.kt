@@ -880,6 +880,18 @@ object VobConversionEngine {
                         output.delete()
                         continue
                     }
+                    if (IvtcTimestampPolicy.requiresPassthrough(mode, filters)) {
+                        val ivtcDurationProblem = OutputDurationValidation.validateIvtc(
+                            expectedDurationMs, parseDurationMillis(outputProbe)
+                        )
+                        if (ivtcDurationProblem != null) {
+                            lastError = ivtcDurationProblem
+                            diagnosticLog.appendLine("=== VALIDAÇÃO ESTRITA DA LINHA DO TEMPO IVTC FALHOU ===")
+                                .appendLine(ivtcDurationProblem)
+                            output.delete()
+                            continue
+                        }
+                    }
                     // Persist a terminal 100% progress event even when MediaCodec
                     // does not emit usable FFmpeg statistics during the encode.
                     onProgress(expectedDurationMs, expectedDurationMs, 0.0)
