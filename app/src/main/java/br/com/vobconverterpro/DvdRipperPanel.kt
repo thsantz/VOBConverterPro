@@ -481,6 +481,37 @@ fun DvdRipperPanel() {
             if (format == "MKV" && convert && subtitle != null) {
                 Text("A legenda selecionada será copiada sem recodificação para o MKV.", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
             }
+            RipperSectionTitle("Resumo da extração", "Confira o que será gerado antes de iniciar a ripagem.")
+            ElevatedCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("FONTE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                        Text(if (isIso) "DVD • ISO" else "VOB • ARQUIVOS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    }
+                    Text(sourceLabel.ifBlank { "Nenhuma fonte selecionada" }, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
+                    HorizontalDivider()
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Trecho", color = MaterialTheme.colorScheme.secondary)
+                        Text("${chapterTimestamp(start.toDoubleOrNull() ?: 0.0)} – ${chapterTimestamp(end.toDoubleOrNull() ?: 0.0)}", style = MaterialTheme.typography.titleSmall)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Contêiner", color = MaterialTheme.colorScheme.secondary)
+                        Text(format, style = MaterialTheme.typography.titleSmall)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Vídeo", color = MaterialTheme.colorScheme.secondary)
+                        Text(if (!convert) "Cópia original" else "$codec • ${resolution} • CRF $quality", style = MaterialTheme.typography.titleSmall)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Cadência", color = MaterialTheme.colorScheme.secondary)
+                        Text(if (convert) frameMode else "Original", style = MaterialTheme.typography.titleSmall)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Áudio / legenda", color = MaterialTheme.colorScheme.secondary)
+                        Text("${if (audio == null) "sem áudio" else audio!!.label} • ${if (subtitle == null) "sem legenda" else subtitle!!.label}", style = MaterialTheme.typography.bodySmall, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
             Button(onClick = {
                 DvdAppDiagnostics.record(context, "AÇÃO: iniciar ripagem pressionado", "start=$start; end=$end; title=$title; format=$format; convert=$convert; profile=$selectedProfile; codec=$codec; crf=$quality; resolution=$resolution; frameMode=$frameMode; audioCodec=$audioCodec; audioBitrate=$audioBitrate; audio=${audio?.index}; subtitle=${subtitle?.index}")
                 val from = start.toDoubleOrNull() ?: 0.0
