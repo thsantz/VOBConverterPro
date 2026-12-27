@@ -393,20 +393,40 @@ fun DvdRipperPanel() {
                     OutlinedTextField(value = start, onValueChange = { start = it.filter(Char::isDigit).take(6) }, label = { Text("Início (seg.)") }, modifier = Modifier.weight(1f), singleLine = true)
                     OutlinedTextField(value = end, onValueChange = { end = it.filter(Char::isDigit).take(6) }, label = { Text("Fim (seg.)") }, modifier = Modifier.weight(1f), singleLine = true)
                 }
-                var audioExpanded by remember { mutableStateOf(false) }
-                ExposedDropdownMenuBox(expanded = audioExpanded, onExpandedChange = { audioExpanded = !audioExpanded }) {
-                    OutlinedTextField(value = audio?.label ?: "Sem áudio", onValueChange = {}, readOnly = true, label = { Text("Faixa de áudio") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(audioExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth())
-                    ExposedDropdownMenu(expanded = audioExpanded, onDismissRequest = { audioExpanded = false }) {
-                        DropdownMenuItem(text = { Text("Não incluir áudio") }, onClick = { audio = null; audioExpanded = false })
-                        disc.audio.forEach { track -> DropdownMenuItem(text = { Text(track.label) }, onClick = { audio = track; audioExpanded = false }) }
+                ElevatedCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        RipperSectionTitle("Áudio", "Escolha a faixa original que será extraída junto com o vídeo.")
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            item {
+                                FilterChip(selected = audio == null, onClick = { audio = null }, label = { Text("Sem áudio") })
+                            }
+                            items(disc.audio) { track ->
+                                FilterChip(
+                                    selected = audio?.index == track.index,
+                                    onClick = { audio = track },
+                                    label = { Text("${track.language} • ${track.codec}") }
+                                )
+                            }
+                        }
+                        Text(audio?.label ?: "Nenhuma faixa de áudio será incluída.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                     }
                 }
-                var subtitleExpanded by remember { mutableStateOf(false) }
-                ExposedDropdownMenuBox(expanded = subtitleExpanded, onExpandedChange = { subtitleExpanded = !subtitleExpanded }) {
-                    OutlinedTextField(value = subtitle?.label ?: "Sem legenda", onValueChange = {}, readOnly = true, label = { Text("Legenda") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(subtitleExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth())
-                    ExposedDropdownMenu(expanded = subtitleExpanded, onDismissRequest = { subtitleExpanded = false }) {
-                        DropdownMenuItem(text = { Text("Não incluir legenda") }, onClick = { subtitle = null; subtitleExpanded = false })
-                        disc.subtitles.forEach { track -> DropdownMenuItem(text = { Text(track.label) }, onClick = { subtitle = track; subtitleExpanded = false }) }
+                ElevatedCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        RipperSectionTitle("Legendas", "Selecione uma faixa ou mantenha o arquivo sem legendas.")
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            item {
+                                FilterChip(selected = subtitle == null, onClick = { subtitle = null }, label = { Text("Sem legenda") })
+                            }
+                            items(disc.subtitles) { track ->
+                                FilterChip(
+                                    selected = subtitle?.index == track.index,
+                                    onClick = { subtitle = track },
+                                    label = { Text("${track.language} • ${track.codec}") }
+                                )
+                            }
+                        }
+                        Text(subtitle?.label ?: "Nenhuma legenda será incluída.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                     }
                 }
             }
