@@ -536,7 +536,21 @@ fun DvdRipperPanel() {
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Áudio", color = MaterialTheme.colorScheme.secondary)
-                        Text((audio?.language ?: "Nenhum") + if (convert) " • $audioCodec" + if (audioCodec == "COPY") "" else " $audioBitrate kbps" else " • original", style = MaterialTheme.typography.bodySmall, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1f))
+                        Text(
+                            buildString {
+                                append(audio?.language ?: "Nenhum")
+                                if (convert) {
+                                    append(" • ")
+                                    append(audioCodec)
+                                    if (audioCodec != "COPY") append(" $audioBitrate kbps")
+                                } else {
+                                    append(" • original")
+                                }
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Legenda", color = MaterialTheme.colorScheme.secondary)
