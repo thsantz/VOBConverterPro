@@ -20,8 +20,6 @@ class NeuroIvtcSamplingPlanTest {
     @Test fun unknownDurationStartsAtBeginning() {
         assertEquals(listOf(0.0), NeuroIvtcSamplingPlan.fractions(0L))
     }
-}
-
     @Test fun positionsAreAbsoluteAndMatchFractions() {
         assertEquals(listOf(3_150L, 9_450L, 15_750L, 22_500L, 29_250L, 35_550L, 41_850L),
             NeuroIvtcSamplingPlan.positionsMs(45_000L))
@@ -31,3 +29,4 @@ class NeuroIvtcSamplingPlanTest {
         assertEquals("01:02:05", NeuroIvtcSamplingPlan.formatPosition(3_725_000L))
         assertEquals("00:12", NeuroIvtcSamplingPlan.formatPosition(12_000L))
     }
+}
