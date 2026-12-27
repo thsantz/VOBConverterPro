@@ -532,7 +532,7 @@ object VobConversionEngine {
                     ).allLogsAsString.orEmpty()
                 } else ""
                 val detectedCuts = if (sceneDetectionAvailable) {
-                    Regex("""pts_time:([0-9]+(?:\\.[0-9]+)?)""")
+                    Regex("""pts_time:([0-9]+(?:\.[0-9]+)?)""")
                         .findAll(sceneLog)
                         .mapNotNull { it.groupValues[1].toDoubleOrNull()?.let { seconds -> (seconds * 1000.0).toLong() } }
                         .filter { it >= 800L && it <= analysisDurationMs - 800L }
