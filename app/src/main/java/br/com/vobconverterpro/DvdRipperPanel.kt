@@ -320,15 +320,39 @@ fun DvdRipperPanel() {
                     ) { Text(if (uris.isEmpty()) "Selecionar ISO ou arquivos VOB" else "Trocar arquivos de origem") }
                 }
             }
+            val validDvdTitle = title.toIntOrNull()?.takeIf { it in 1..99 }
             if (isIso) {
-                OutlinedTextField(value = title, onValueChange = { title = it.filter(Char::isDigit).take(2) }, label = { Text("Número do título DVD") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { value ->
+                        val next = value.filter(Char::isDigit).take(2)
+                        if (next != title) {
+                            title = next
+                            info = null
+                            selectedChapter = null
+                            audio = null
+                            subtitle = null
+                            message = "Título alterado. Analise novamente para atualizar capítulos e faixas."
+                            DvdAppDiagnostics.record(context, "EDIÇÃO: título ISO alterado", "title=$next; análise anterior invalidada")
+                        }
+                    },
+                    label = { Text("Número do título DVD (1–99)") },
+                    supportingText = { Text(if (validDvdTitle == null) "Informe um número de título entre 1 e 99." else "A análise será refeita para o título selecionado.") },
+                    isError = validDvdTitle == null,
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
             Button(onClick = {
+                if (isIso && validDvdTitle == null) {
+                    message = "Número de título inválido. Informe um valor entre 1 e 99."
+                    return@Button
+                }
                 DvdAppDiagnostics.record(context, "AÇÃO: botão analisar DVD pressionado", "origem=$sourceLabel; isIso=$isIso; title=$title")
                 scope.launch {
                     busy = true
                     message = "Analisando títulos, capítulos, faixas e legendas..."
-                    val result = withContext(Dispatchers.IO) { runCatching { DvdRipperEngine.inspect(context, uris, isIso, title.toIntOrNull() ?: 1) } }
+                    val result = withContext(Dispatchers.IO) { runCatching { DvdRipperEngine.inspect(context, uris, isIso, validDvdTitle ?: 1) } }
                     result.onSuccess {
                         DvdAppDiagnostics.record(context, "UI: análise concluída", "chapters=${it.chapters.size}; audio=${it.audio.size}; subtitles=${it.subtitles.size}; system=${it.videoSystem}; resolution=${it.resolution}")
                         info = it
@@ -353,7 +377,7 @@ fun DvdRipperPanel() {
                     DvdAppDiagnostics.record(context, "UI: análise encerrada", "mensagem=$message")
                     busy = false
                 }
-            }, enabled = uris.isNotEmpty() && !busy, modifier = Modifier.fillMaxWidth()) { Text("Analisar DVD / listar capítulos") }
+            }, enabled = uris.isNotEmpty() && !busy && (!isIso || validDvdTitle != null), modifier = Modifier.fillMaxWidth()) { Text("Analisar DVD / listar capítulos") }
 
             info?.let { disc ->
                 RipperSectionTitle("Identificação do DVD", "Visão geral do título encontrado • confira antes de escolher os capítulos.")
