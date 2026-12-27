@@ -56,4 +56,30 @@ internal object HybridCadencePlanner {
             } else "bwdif=mode=send_frame:parity=auto:deint=interlaced,fps=$TARGET_FPS"
             Processing.CFR_RESAMPLE, Processing.SAFE_FALLBACK -> "fps=$TARGET_FPS"
         }
+
+    /** Builds a per-segment video graph; the caller maps [vout] and preserves source audio separately. */
+    fun buildFilterComplex(
+        segments: List<Segment>,
+        trailingFilters: List<String> = emptyList(),
+        motionSmoothingEnabled: Boolean = true
+    ): String {
+        require(segments.isNotEmpty()) { "Nenhum segmento híbrido foi planejado." }
+        val graph = mutableListOf<String>()
+        segments.forEachIndexed { index, segment ->
+            val start = segment.startMs / 1000.0
+            val end = segment.endMs / 1000.0
+            val startText = String.format(java.util.Locale.US, "%.3f", start)
+            val endText = String.format(java.util.Locale.US, "%.3f", end)
+            graph += "[0:v:0]trim=start=$startText:end=$endText,setpts=PTS-STARTPTS,${filterFor(segment.processing, motionSmoothingEnabled)}[hybrid$index]"
+        }
+        val inputs = segments.indices.joinToString("") { "[hybrid$it]" }
+        graph += "${inputs}concat=n=${segments.size}:v=1:a=0[hybrid_joined]"
+        val tail = trailingFilters.filter { it.isNotBlank() }
+        if (tail.isEmpty()) {
+            graph += "[hybrid_joined]fps=$TARGET_FPS,format=yuv420p[vout]"
+        } else {
+            graph += "[hybrid_joined]${(tail + "fps=$TARGET_FPS" + "format=yuv420p").joinToString(",")}[vout]"
+        }
+        return graph.joinToString(";")
+    }
 }
