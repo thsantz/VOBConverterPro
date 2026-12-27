@@ -555,7 +555,7 @@ object VobConversionEngine {
                     val fieldStats = parseIdetFieldStats(sample)
                     val sequenceStats = CadenceDiagnostics.summarizeRepeatedFieldSequence(sample)
                     val frameStats = CadenceDiagnostics.summarizeFrameClassification(sample)
-                    "${index + 1}: ${(sampleFractions[index] * 100).toInt()}% = $cadence$fieldStats • $sequenceStats • $frameStats"
+                    "${index + 1}: ${NeuroIvtcSamplingPlan.formatPosition(samplePositionsMs[index])} (${(sampleFractions[index] * 100).toInt()}%) = $cadence$fieldStats • $sequenceStats • $frameStats"
                 }.joinToString("\n")
                 mediaInfo += " • Relatório de análise (${sampleCount} trecho(s)): $sampleReport"
                 if (mode == "IVTC" && telecineHits < strongMajority) {
