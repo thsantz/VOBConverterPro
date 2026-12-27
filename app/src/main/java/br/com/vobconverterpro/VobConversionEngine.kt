@@ -404,6 +404,7 @@ object VobConversionEngine {
                     mediaInfo, diagnosticLog.toString().takeLast(30000))
             }
             val filters = mutableListOf<String>()
+            var dvdCleanupFilter: String? = null
             if (antiAliasingLevel != DvdAntiAliasing.OFF) {
                 val antiAliasingFilter = DvdAntiAliasing.resolveFilter(antiAliasingLevel, availableFilters)
                 if (antiAliasingFilter == null) {
@@ -425,7 +426,7 @@ object VobConversionEngine {
                     input.delete()
                     return ConversionResult(false, null, message, mediaInfo, diagnosticLog.toString().takeLast(30000))
                 }
-                filters.add(antiAliasingFilter)
+                dvdCleanupFilter = antiAliasingFilter
                 diagnosticLog.appendLine("CONFIRMADO: deblock + bilateral de bordas na luminância + CAS passaram no teste com a fonte real.")
             }
             if (hdr10Output) {
@@ -694,6 +695,9 @@ object VobConversionEngine {
                 // Keep the source frame rate; send_field would double 29.97i to 59.94p.
                 "DEINTERLACE" -> filters.add("bwdif=mode=send_frame:parity=auto:deint=all")
             }
+            // Apply spatial cleanup only after cadence reconstruction, so it cannot
+            // soften fields before fieldmatch/IVTC analyzes their original detail.
+            dvdCleanupFilter?.let { filters.add(it) }
             val resolvedManualCrop = if (manualCrop?.startsWith("P:") == true) {
                 val parts = manualCrop.split(':')
                 val dimensions = Regex("""(\d{3,5})x(\d{3,5})""").find(videoLine)
