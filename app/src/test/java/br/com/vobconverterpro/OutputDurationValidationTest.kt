@@ -2,6 +2,7 @@ package br.com.vobconverterpro
 
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OutputDurationValidationTest {
@@ -14,15 +15,15 @@ class OutputDurationValidationTest {
     fun rejectsAcceleratedOutputWithShorterTimeline() {
         val error = OutputDurationValidation.validate(268_400L, 215_000L)
         assertNotNull(error)
-        assert(error!!.contains("mais curta"))
-        assert(error.contains("alteração de velocidade"))
+        assertTrue(error!!.contains("mais curta"))
+        assertTrue(error.contains("alteração de velocidade"))
     }
 
     @Test
     fun rejectsSlowerOutputWithLongerTimeline() {
         val error = OutputDurationValidation.validate(268_400L, 330_000L)
         assertNotNull(error)
-        assert(error!!.contains("mais longa"))
+        assertTrue(error!!.contains("mais longa"))
     }
 
     @Test
