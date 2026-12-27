@@ -46,6 +46,14 @@ class NeuroIvtcAdvisorTest {
         assertEquals(NeuroIvtcAdvisor.Profile.MIXED, result.profile)
         assertFalse(result.mayApplyIvtc)
     }
+    @Test fun oneNonFilmWindowBlocksTitleWideIvtc() {
+        val result = NeuroIvtcAdvisor.analyze(
+            List(6) { filmSample() } + progressiveSample(), true
+        )
+        assertFalse(result.mayApplyIvtc)
+        assertEquals(7, result.requiredHits)
+        assertEquals(6, result.telecineHits)
+    }
     @Test fun interlacedVideoIsNeverMisclassifiedAsFilm() {
         val result = NeuroIvtcAdvisor.analyze(List(7) { interlacedSample() }, true)
         assertEquals(NeuroIvtcAdvisor.Profile.INTERLACED_VIDEO, result.profile)
