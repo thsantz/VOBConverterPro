@@ -107,6 +107,7 @@ fun DvdRipperPanel() {
     var quality by remember { mutableStateOf("20") }
     var resolution by remember { mutableStateOf("SOURCE") }
     var frameMode by remember { mutableStateOf("AUTO") }
+    var antiAliasingLevel by remember { mutableStateOf(DvdAntiAliasing.OFF) }
     var audioBitrate by remember { mutableStateOf("192") }
     var audioCodec by remember { mutableStateOf("AAC") }
     var selectedProfile by remember { mutableStateOf("COMPAT") }
@@ -745,6 +746,16 @@ fun DvdRipperPanel() {
                                     Text(label, style = MaterialTheme.typography.bodyMedium)
                                 }
                             }
+                            RipperSectionTitle("Anti-Serrilhado DVD", "Suaviza escadinhas em diagonais e curvas; não substitui IVTC nem desentrelaçamento.")
+                            listOf(DvdAntiAliasing.OFF, DvdAntiAliasing.LIGHT, DvdAntiAliasing.ADVANCED, DvdAntiAliasing.CINEMA).forEach { level ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    RadioButton(selected = antiAliasingLevel == level, onClick = { antiAliasingLevel = level; selectedProfile = "CUSTOM" })
+                                    Column {
+                                        Text(DvdAntiAliasing.label(level), style = MaterialTheme.typography.bodyMedium)
+                                        if (antiAliasingLevel == level) Text(DvdAntiAliasing.description(level), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                    }
+                                }
+                            }
                             OutlinedTextField(value = quality, onValueChange = { quality = it.filter(Char::isDigit).take(2); selectedProfile = "CUSTOM" }, label = { Text("CRF (16–35; menor = maior qualidade)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                             RipperSectionTitle("Codec de áudio", "Preserve a faixa original ou converta para AAC/AC3.")
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -862,14 +873,14 @@ fun DvdRipperPanel() {
                 Text(settingsError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
             Button(onClick = {
-                DvdAppDiagnostics.record(context, "AÇÃO: iniciar ripagem pressionado", "start=$start; end=$end; title=$title; format=$format; convert=$convert; profile=$selectedProfile; codec=$codec; crf=$quality; resolution=$resolution; frameMode=$frameMode; audioCodec=$audioCodec; audioBitrate=$audioBitrate; audio=${audio?.index}; subtitle=${subtitle?.index}")
+                DvdAppDiagnostics.record(context, "AÇÃO: iniciar ripagem pressionado", "start=$start; end=$end; title=$title; format=$format; convert=$convert; profile=$selectedProfile; codec=$codec; crf=$quality; resolution=$resolution; frameMode=$frameMode; antiAliasing=$antiAliasingLevel; audioCodec=$audioCodec; audioBitrate=$audioBitrate; audio=${audio?.index}; subtitle=${subtitle?.index}")
                 val from = start.toDoubleOrNull() ?: 0.0
                 val to = end.toDoubleOrNull() ?: 0.0
                 scope.launch {
                     busy = true
                     message = "Ripando trecho selecionado..."
                     val result = withContext(Dispatchers.IO) {
-                        runCatching { DvdRipperEngine.rip(context, uris, isIso, title.toIntOrNull() ?: 1, from, to, audio?.index, subtitle?.index, format, convert, codec, quality.toIntOrNull() ?: 20, resolution, frameMode, audioBitrate.toIntOrNull() ?: 192, audioCodec) }
+                        runCatching { DvdRipperEngine.rip(context, uris, isIso, title.toIntOrNull() ?: 1, from, to, audio?.index, subtitle?.index, format, convert, codec, quality.toIntOrNull() ?: 20, resolution, frameMode, audioBitrate.toIntOrNull() ?: 192, audioCodec, antiAliasingLevel) }
                     }
                     result.onSuccess {
                         DvdAppDiagnostics.record(context, "UI: ripagem concluída", "path=${it.absolutePath}; bytes=${it.length()}")
