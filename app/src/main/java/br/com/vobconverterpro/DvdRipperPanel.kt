@@ -227,41 +227,58 @@ fun DvdRipperPanel() {
             }, enabled = uris.isNotEmpty() && !busy, modifier = Modifier.fillMaxWidth()) { Text("Analisar DVD / listar capítulos") }
 
             info?.let { disc ->
-                RipperSectionTitle("Leitura do disco", "Identificação técnica da fonte analisada.")
+                RipperSectionTitle("Identificação do DVD", "Visão geral do título encontrado • confira antes de escolher os capítulos.")
                 ElevatedCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Sistema")
-                            Text(disc.videoSystem, style = MaterialTheme.typography.titleSmall)
+                    Column(
+                        Modifier.fillMaxWidth().background(
+                            Brush.linearGradient(listOf(Color(0xFF14243A), Color(0xFF101725), Color(0xFF20203A)))
+                        ).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text("FONTE ANALISADA", style = MaterialTheme.typography.labelSmall, color = Color(0xFF72E2FF), letterSpacing = 1.2.sp)
+                                Text(sourceLabel.substringAfterLast('/').take(48).ifBlank { "DVD • Título $title" }, style = MaterialTheme.typography.titleMedium, color = Color.White)
+                                Text("Título $title • ${if (isIso) "Imagem ISO" else "Arquivos VOB"}", style = MaterialTheme.typography.bodySmall, color = Color(0xFFB9C7D8))
+                            }
+                            Surface(shape = RoundedCornerShape(14.dp), color = Color(0xFF263B55)) {
+                                Text(disc.videoSystem, modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp), color = Color(0xFF72E2FF), style = MaterialTheme.typography.labelLarge)
+                            }
                         }
-                        HorizontalDivider()
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Resolução")
-                            Text(disc.resolution)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(
+                                "DURAÇÃO" to chapterTimestamp(disc.durationSeconds),
+                                "CAPÍTULOS" to disc.chapters.size.toString(),
+                                "ÁUDIOS" to disc.audio.size.toString(),
+                                "LEGENDAS" to disc.subtitles.size.toString()
+                            ).forEach { metric ->
+                                Surface(Modifier.weight(1f), shape = RoundedCornerShape(12.dp), color = Color(0xFF202D40)) {
+                                    Column(Modifier.padding(vertical = 10.dp, horizontal = 7.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text(metric.second, style = MaterialTheme.typography.titleSmall, color = Color.White)
+                                        Text(metric.first, style = MaterialTheme.typography.labelSmall, color = Color(0xFF9FB1C8), maxLines = 1)
+                                    }
+                                }
+                            }
                         }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Proporção")
-                            Text(disc.aspectRatio)
+                        Text("VÍDEO", style = MaterialTheme.typography.labelSmall, color = Color(0xFF72E2FF), letterSpacing = 1.sp)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(disc.resolution, disc.aspectRatio, disc.frameRate).filter { it.isNotBlank() }.forEach { value ->
+                                Surface(shape = RoundedCornerShape(50), color = Color(0xFF263B55)) {
+                                    Text(value, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), color = Color.White, style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
                         }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Taxa de quadros")
-                            Text(disc.frameRate)
+                        Text(
+                            listOf(disc.videoCodec, disc.scanType, disc.colorStandard).filter { it.isNotBlank() }.joinToString(" • ").ifBlank { "Características do vídeo não identificadas" },
+                            style = MaterialTheme.typography.bodySmall, color = Color(0xFFB9C7D8)
+                        )
+                        HorizontalDivider(color = Color(0xFF34465D))
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(disc.videoSummary.ifBlank { "Fluxo de vídeo detectado; detalhes limitados." }, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = Color(0xFFB9C7D8))
+                            Surface(shape = RoundedCornerShape(50), color = if (disc.dvdVideoDemuxerAvailable) Color(0xFF173D38) else Color(0xFF49351F)) {
+                                Text(if (disc.dvdVideoDemuxerAvailable) "DVD-Video OK" else "Modo compatível", modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp), color = if (disc.dvdVideoDemuxerAvailable) Color(0xFF82E6C2) else Color(0xFFFFD18A), style = MaterialTheme.typography.labelSmall)
+                            }
                         }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Varredura")
-                            Text(disc.scanType)
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Codec de vídeo")
-                            Text(disc.videoCodec)
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Padrão de cor")
-                            Text(disc.colorStandard)
-                        }
-                        Text(disc.videoSummary.ifBlank { "Fluxo de vídeo não identificado" }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
-                        Text("Duração: ${disc.durationSeconds.toLong()} s • ${disc.chapters.size} capítulos • ${disc.audio.size} áudios • ${disc.subtitles.size} legendas",
-                            style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 OutlinedButton(
