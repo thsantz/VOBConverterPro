@@ -25,9 +25,9 @@ internal object HybridSceneBoundaryPlanner {
         require(maxWindowMs > 0L)
         require(minEdgeMs >= 0L && minCutSpacingMs > 0L)
         val cuts = if (sceneDetectionAvailable) {
-            Regex("""pts_time:([0-9]+(?:\\.[0-9]+)?)""")
+            Regex("""pts_time:([0-9]+(?:\.[0-9]+)?)""")
                 .findAll(showInfoLog)
-                .mapNotNull { it.groupValues[1].toDoubleOrNull()?.takeIf(Double::isFinite)?.let { seconds -> (seconds * 1000.0).toLong() } }
+                .mapNotNull { it.groupValues[1].toDoubleOrNull()?.takeIf { it.isFinite() }?.let { seconds -> (seconds * 1000.0).toLong() } }
                 .filter { it >= minEdgeMs && it <= durationMs - minEdgeMs }
                 .sorted()
                 .fold(mutableListOf<Long>()) { accepted, cut ->
