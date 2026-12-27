@@ -539,9 +539,13 @@ object VobConversionEngine {
             val finalOutputHeight = resolvedCanvas.second
             var hybridSegments: List<HybridCadencePlanner.Segment> = emptyList()
             if (mode == "FILM_23976_HYBRID") {
-                require(ntscLike) {
-                    "O modo Filme 23,976 Híbrido requer uma fonte NTSC 720×480. A fonte atual não corresponde ao padrão esperado."
-                }
+                // Hybrid cadence analysis operates on decoded timestamps, not
+                // container dimensions. DVD-derived MP4/MKV files may be resized.
+                diagnosticLog.appendLine(
+                    "Fonte para análise híbrida: " + sourceWidthForCadence + "x" +
+                        sourceHeightForCadence + " • FPS informado=" + (displayedFps ?: "desconhecido") +
+                        " • análise local por janela habilitada."
+                )
                 val previewOffsetMs = if (previewDurationSeconds in 1..300) previewStartSeconds.coerceAtLeast(0).toLong() * 1000L else 0L
                 val remainingMs = (sourceDurationMs - previewOffsetMs).coerceAtLeast(0L)
                 val analysisDurationMs = if (previewDurationSeconds in 1..300) minOf(previewDurationSeconds * 1000L, remainingMs) else remainingMs
