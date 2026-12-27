@@ -33,6 +33,16 @@ object DvdRipperEngine {
 
     private fun stageInput(context: Context, uris: List<Uri>, isIso: Boolean): File {
         require(uris.isNotEmpty()) { "Selecione uma imagem ISO ou os arquivos VOB do título." }
+        val sourceNames = uris.map { displayName(context, it) }
+        if (isIso) {
+            require(uris.size == 1 && sourceNames.single().endsWith(".iso", ignoreCase = true)) {
+                "A origem ISO deve ser um único arquivo com extensão .iso."
+            }
+        } else {
+            require(sourceNames.all { it.endsWith(".vob", ignoreCase = true) }) {
+                "A origem selecionada não é VOB. Escolha somente arquivos com extensão .VOB ou uma imagem .ISO."
+            }
+        }
         val ordered = if (isIso || uris.size == 1) uris else {
             val named = uris.map { it to displayName(context, it) }
             val vobPattern = Regex("""(?i)^VTS_(\d{2})_(\d+)\.VOB$""")
