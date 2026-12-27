@@ -47,7 +47,8 @@ internal object NeuroIvtcAdvisor {
         val progressiveHits = sampleLogs.count { interlacingResult(it) == false }
         val required = CadenceDiagnostics.requiredTelecineSamples(sampleLogs.size)
         val profile = when {
-            ntscLike && telecineHits >= required -> Profile.FILM_32
+            // One temporal window cannot establish a title-wide cadence reliably.
+            ntscLike && sampleLogs.size >= 2 && telecineHits >= required -> Profile.FILM_32
             interlaceHits >= required -> Profile.INTERLACED_VIDEO
             interlaceHits > 0 && progressiveHits > 0 -> Profile.MIXED
             progressiveHits >= required -> Profile.PROGRESSIVE
