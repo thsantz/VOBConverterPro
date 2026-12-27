@@ -289,6 +289,7 @@ object VobConversionEngine {
         cropEnabled: Boolean = true,
         simpleCleanup: Boolean = false,
         simpleCleanupLevel: String = SimpleVideoCleanup.BALANCED,
+        antiAliasingLevel: String = DvdAntiAliasing.OFF,
         previewDurationSeconds: Int = 0,
         previewStartSeconds: Int = 0,
         hdr10MetadataMode: String = ColorConversion.HDR10_METADATA_MEASURED,
@@ -403,6 +404,30 @@ object VobConversionEngine {
                     mediaInfo, diagnosticLog.toString().takeLast(30000))
             }
             val filters = mutableListOf<String>()
+            if (antiAliasingLevel != DvdAntiAliasing.OFF) {
+                val antiAliasingFilter = DvdAntiAliasing.resolveFilter(antiAliasingLevel, availableFilters)
+                if (antiAliasingFilter == null) {
+                    val message = "Anti-Serrilhado solicitado, mas gblur/unsharp não estão disponíveis nesta compilação do FFmpeg."
+                    diagnosticLog.appendLine("FALHA: $message")
+                    input.delete()
+                    return ConversionResult(false, null, message, mediaInfo, diagnosticLog.toString().takeLast(30000))
+                }
+                val probeCommand = "-hide_banner -i ${quote(input.absolutePath)} -vf ${quote(antiAliasingFilter)} -frames:v 2 -an -f null -"
+                val probe = FFmpegKit.execute(probeCommand)
+                val probeLog = probe.allLogsAsString.orEmpty()
+                diagnosticLog.appendLine("=== TESTE REAL ANTI-SERRILHADO ===")
+                    .appendLine("Nível: ${DvdAntiAliasing.label(antiAliasingLevel)} • filtro: $antiAliasingFilter")
+                    .appendLine("Comando: " + probeCommand.replace(input.absolutePath, "<ARQUIVO_FONTE>"))
+                    .appendLine(probeLog.takeLast(5000))
+                if (!ReturnCode.isSuccess(probe.returnCode)) {
+                    val message = "O filtro Anti-Serrilhado não passou no teste com a fonte real. Conversão interrompida."
+                    diagnosticLog.appendLine("FALHA: $message")
+                    input.delete()
+                    return ConversionResult(false, null, message, mediaInfo, diagnosticLog.toString().takeLast(30000))
+                }
+                filters.add(antiAliasingFilter)
+                diagnosticLog.appendLine("CONFIRMADO: anti-serrilhado validado na fonte real.")
+            }
             if (hdr10Output) {
                 val missing = listOf("eq", "zscale").filter { it !in availableFilters }
                 if (missing.isNotEmpty()) {
