@@ -365,11 +365,11 @@ object DvdRipperEngine {
                     val available = SimpleVideoCleanup.availableFilterNames(filterSession.allLogsAsString.orEmpty())
                     val antiAliasingFilter = DvdAntiAliasing.resolveFilter(antiAliasingLevel, available)
                     requireNotNull(antiAliasingFilter) {
-                        "Tratamento MPEG indisponível: esta compilação do FFmpeg não contém deblock e cas. Nenhum desfoque genérico será aplicado."
+                        "Limpeza DVD indisponível: esta compilação do FFmpeg não contém deblock, bilateral e cas. Nenhum filtro genérico será aplicado."
                     }
                     filters.add(antiAliasingFilter)
                     DvdAppDiagnostics.record(context, "DVD: anti-serrilhado ativado",
-                        "level=$antiAliasingLevel; filters=deblock,cas; expression=$antiAliasingFilter")
+                        "level=$antiAliasingLevel; filters=deblock,bilateral,cas; expression=$antiAliasingFilter")
                 }
                 when (resolution) {
                     "720" -> filters.add("scale=-2:720:flags=lanczos")
