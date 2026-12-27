@@ -61,6 +61,14 @@ class HybridCadencePlannerTest {
         assertTrue(graph.contains("concat=n=2"))
         assertTrue(graph.contains("scale=640:480,fps=24000/1001"))
         assertTrue(graph.contains("[vout]"))
+        val hdrGraph = HybridCadencePlanner.buildFilterComplex(segments, outputPixelFormat = "yuv420p10le")
+        assertTrue(hdrGraph.contains("format=yuv420p10le[vout]"))
+    }
+
+    @Test fun motionResamplingCanFallBackWithoutOpticalFlow() {
+        val filter = HybridCadencePlanner.filterFor(HybridCadencePlanner.Processing.MOTION_RESAMPLE, false)
+        assertTrue(filter.contains("fps=24000/1001"))
+        assertTrue(!filter.contains("minterpolate"))
     }
 
     @Test fun filterGraphRejectsEmptyTimeline() {
