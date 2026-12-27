@@ -512,6 +512,56 @@ object VobConversionEngine {
             val resolvedCanvas = OutputAspectGeometry.resolve(outputWidth, outputHeight, outputAspect, sourceDisplayRatio)
             val finalOutputWidth = resolvedCanvas.first
             val finalOutputHeight = resolvedCanvas.second
+            var hybridSegments: List<HybridCadencePlanner.Segment> = emptyList()
+            if (mode == "FILM_23976_HYBRID") {
+                require(ntscLike) {
+                    "O modo Filme 23,976 Híbrido requer uma fonte NTSC 720×480. A fonte atual não corresponde ao padrão esperado."
+                }
+                val previewOffsetMs = if (previewDurationSeconds in 1..300) previewStartSeconds.coerceAtLeast(0).toLong() * 1000L else 0L
+                val remainingMs = (sourceDurationMs - previewOffsetMs).coerceAtLeast(0L)
+                val analysisDurationMs = if (previewDurationSeconds in 1..300) minOf(previewDurationSeconds * 1000L, remainingMs) else remainingMs
+                require(analysisDurationMs > 0L) { "Não foi possível determinar a duração para a análise híbrida." }
+                val windowSizeMs = 4_000L
+                val windows = mutableListOf<HybridCadencePlanner.Window>()
+                var windowStartMs = 0L
+                diagnosticLog.appendLine("=== FILME 23,976 HÍBRIDO • ANÁLISE POR JANELAS ===")
+                    .appendLine("Duração analisada: $analysisDurationMs ms • janela: $windowSizeMs ms • destino: ${HybridCadencePlanner.TARGET_FPS} fps CFR")
+                while (windowStartMs < analysisDurationMs) {
+                    if (cancelRequested) throw CancellationException("Análise híbrida cancelada.")
+                    val windowEndMs = minOf(windowStartMs + windowSizeMs, analysisDurationMs)
+                    val sourceSeekMs = previewOffsetMs + windowStartMs
+                    val seek = if (sourceSeekMs > 0L) "-ss ${String.format(java.util.Locale.US, "%.3f", sourceSeekMs / 1000.0)} " else ""
+                    val duration = String.format(java.util.Locale.US, "%.3f", (windowEndMs - windowStartMs) / 1000.0)
+                    val sample = FFmpegKit.execute(
+                        "-hide_banner -loglevel info ${seek}-i ${quote(input.absolutePath)} -t $duration -vf idet,metadata=mode=print -frames:v 180 -an -f null -"
+                    ).allLogsAsString.orEmpty()
+                    val telecine = detectTelecine(sample)
+                    val interlace = detectInterlacing(sample)
+                    val classification = when {
+                        telecine.first -> HybridCadencePlanner.WindowClass.FILM_32
+                        interlace.first == true -> HybridCadencePlanner.WindowClass.VIDEO_2997
+                        displayedFps != null && displayedFps in 28.0..31.0 -> HybridCadencePlanner.WindowClass.VIDEO_2997
+                        interlace.first == false -> HybridCadencePlanner.WindowClass.PROGRESSIVE
+                        else -> HybridCadencePlanner.WindowClass.UNCERTAIN
+                    }
+                    val confidence = when (classification) {
+                        HybridCadencePlanner.WindowClass.FILM_32 -> 95
+                        HybridCadencePlanner.WindowClass.VIDEO_2997 -> if (interlace.first == true) 90 else 84
+                        HybridCadencePlanner.WindowClass.PROGRESSIVE -> 88
+                        HybridCadencePlanner.WindowClass.UNCERTAIN -> 40
+                    }
+                    windows += HybridCadencePlanner.Window(windowStartMs, windowEndMs, classification, confidence)
+                    diagnosticLog.appendLine("${windowStartMs / 1000}s–${windowEndMs / 1000}s: $classification • confiança $confidence% • telecine=${telecine.first} • entrelaçado=${interlace.first}")
+                    windowStartMs = windowEndMs
+                }
+                hybridSegments = HybridCadencePlanner.plan(windows)
+                require(hybridSegments.isNotEmpty()) { "A análise híbrida não produziu segmentos válidos." }
+                diagnosticLog.appendLine("=== PLANO HÍBRIDO ===")
+                hybridSegments.forEachIndexed { index, segment ->
+                    diagnosticLog.appendLine("Segmento ${index + 1}: ${segment.startMs}–${segment.endMs} ms • ${segment.processing} • ${segment.sourceClasses.joinToString()}")
+                }
+                mediaInfo += " • Filme 23,976 Híbrido: ${hybridSegments.size} segmento(s), análise em janelas de 4 s, saída CFR 24000/1001."
+            }
             if (mode == "AUTO_DETECT" || mode == "IVTC") {
                 // Sample up to seven separated portions so one scene does not
                 // determine the cadence policy for an entire DVD title.
@@ -710,7 +760,10 @@ object VobConversionEngine {
             }
             if (hdr10Output) filters.add(ColorConversion.sdrToHdr10Filter())
             val filterChain = filters.joinToString(",")
-            val filter = if (filters.isEmpty()) "" else "-vf " + quote(filterChain)
+            val hybridMode = mode == "FILM_23976_HYBRID"
+            val filter = if (hybridMode) "-filter_complex " + quote(HybridCadencePlanner.buildFilterComplex(hybridSegments, filters))
+                else if (filters.isEmpty()) "" else "-vf " + quote(filterChain)
+            val videoMap = if (hybridMode) "-map [vout]" else "-map 0:v:0"
             val hdr10ContentLight = if (hdr10Output) {
                 try {
                     when (hdr10MetadataMode) {
@@ -813,7 +866,7 @@ object VobConversionEngine {
                     "-y", "-hide_banner",
                     if (previewDurationSeconds in 1..300) "-ss ${previewStartSeconds.coerceAtLeast(0)}" else "",
                     "-i", quote(input.absolutePath),
-                    "-map 0:v:0", IvtcTimestampPolicy.outputArgs(mode, filters).orEmpty(), if (!audioEnabled) "-an" else if (audioStreamIndex == null) "-map 0:a:0?" else "-map 0:$audioStreamIndex?", "-c:v $encoder",
+                    videoMap, IvtcTimestampPolicy.outputArgs(mode, filters).orEmpty(), if (!audioEnabled) "-an" else if (audioStreamIndex == null) "-map 0:a:0?" else "-map 0:$audioStreamIndex?", "-c:v $encoder",
                     rateOptions, profileArgs, hdr10EncoderArgs, "-pix_fmt $pixelFormat", colorMetadata, filter,
                     "-c:a $audioEncoder", when (normalizedAudioCodec) { "FLAC" -> "-compression_level 5"; "ALAC", "PCM_S24LE" -> ""; else -> "-b:a ${audioBitrateKbps}k" },
                     "-map_metadata 0", if (normalizedFormat == "MKV") "" else "-movflags +faststart",
@@ -855,13 +908,13 @@ object VobConversionEngine {
                         .appendLine(outputProbe.takeLast(10000))
                     val outputSummary = summarizeMedia(outputProbe)
                     diagnosticLog.appendLine("Resumo da saída: $outputSummary")
-                    if (mode == "IVTC") {
+                    if (mode == "IVTC" || mode == "FILM_23976_HYBRID") {
                         val outputVideoLine = outputProbe.lineSequence().firstOrNull { it.contains("Video:") }.orEmpty()
                         val outputFps = Regex("""([0-9]+(?:\.[0-9]+)?)\s+fps""")
                             .find(outputVideoLine)?.groupValues?.get(1)?.toDoubleOrNull()
-                        diagnosticLog.appendLine("Validação de cadência IVTC: FPS detectado na saída = ${outputFps ?: "não identificado"}; esperado 23,976.")
+                        diagnosticLog.appendLine("Validação de cadência ${if (mode == "IVTC") "IVTC" else "híbrida"}: FPS detectado na saída = ${outputFps ?: "não identificado"}; esperado 23,976.")
                         if (outputFps == null || outputFps !in 23.90..24.05) {
-                            lastError = "Validação IVTC falhou: a saída não confirmou 23,976 fps (detectado: ${outputFps ?: "desconhecido"})."
+                            lastError = "Validação de cadência falhou: a saída não confirmou 23,976 fps (detectado: ${outputFps ?: "desconhecido"})."
                             diagnosticLog.appendLine(lastError)
                             output.delete()
                             continue
@@ -880,13 +933,13 @@ object VobConversionEngine {
                         output.delete()
                         continue
                     }
-                    if (IvtcTimestampPolicy.requiresPassthrough(mode, filters)) {
+                    if (IvtcTimestampPolicy.requiresPassthrough(mode, filters) || mode == "FILM_23976_HYBRID") {
                         val ivtcDurationProblem = OutputDurationValidation.validateIvtc(
                             expectedDurationMs, parseDurationMillis(outputProbe)
                         )
                         if (ivtcDurationProblem != null) {
                             lastError = ivtcDurationProblem
-                            diagnosticLog.appendLine("=== VALIDAÇÃO ESTRITA DA LINHA DO TEMPO IVTC FALHOU ===")
+                            diagnosticLog.appendLine("=== VALIDAÇÃO ESTRITA DA LINHA DO TEMPO ${if (mode == "FILM_23976_HYBRID") "HÍBRIDA" else "IVTC"} FALHOU ===")
                                 .appendLine(ivtcDurationProblem)
                             output.delete()
                             continue
