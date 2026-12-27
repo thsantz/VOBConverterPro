@@ -267,13 +267,13 @@ object DvdRipperEngine {
         startSeconds: Double, endSeconds: Double, audioStream: Int?, subtitleStream: Int?,
         format: String, convert: Boolean, codec: String = "H264", quality: Int = 20,
         resolution: String = "SOURCE", frameMode: String = "AUTO", audioBitrateKbps: Int = 192,
-        audioCodec: String = "AAC"
+        audioCodec: String = "AAC", antiAliasingLevel: String = DvdAntiAliasing.OFF
     ): File {
         require(endSeconds > startSeconds && startSeconds >= 0.0) { "Intervalo de capítulo inválido." }
         val normalized = format.uppercase()
         require(normalized in setOf("MKV", "MP4", "MOV", "VOB")) { "Formato de saída inválido." }
         require(normalized != "VOB" || !convert) { "VOB preserva o fluxo original; desative a conversão." }
-        DvdAppDiagnostics.record(context, "DVD: ripagem solicitada", "isIso=$isIso; title=$title; start=$startSeconds; end=$endSeconds; format=$format; convert=$convert; videoCodec=$codec; crf=$quality; resolution=$resolution; frameMode=$frameMode; audioCodec=$audioCodec; audioBitrate=$audioBitrateKbps; audio=$audioStream; subtitle=$subtitleStream")
+        DvdAppDiagnostics.record(context, "DVD: ripagem solicitada", "isIso=$isIso; title=$title; start=$startSeconds; end=$endSeconds; format=$format; convert=$convert; videoCodec=$codec; crf=$quality; resolution=$resolution; frameMode=$frameMode; antiAliasing=$antiAliasingLevel; audioCodec=$audioCodec; audioBitrate=$audioBitrateKbps; audio=$audioStream; subtitle=$subtitleStream")
         val dvdvideo = dvdVideoDemuxerAvailable(context)
         requireDvdVideoForIso(isIso, dvdvideo)
         val staged = stageInput(context, uris, isIso)
@@ -359,6 +359,17 @@ object DvdRipperEngine {
                     "AUTO" -> filters.add("yadif=mode=send_frame:parity=auto:deint=interlaced")
                     "DEINTERLACE" -> filters.add("yadif=mode=send_frame:parity=auto:deint=all")
                     "KEEP" -> Unit
+                }
+                if (antiAliasingLevel != DvdAntiAliasing.OFF) {
+                    val filterSession = FFmpegKit.execute("-hide_banner -filters")
+                    val available = SimpleVideoCleanup.availableFilterNames(filterSession.allLogsAsString.orEmpty())
+                    val antiAliasingFilter = DvdAntiAliasing.resolveFilter(antiAliasingLevel, available)
+                    requireNotNull(antiAliasingFilter) {
+                        "Anti-Serrilhado indisponível: esta compilação do FFmpeg não contém gblur e unsharp. Nenhum filtro alternativo será aplicado."
+                    }
+                    filters.add(antiAliasingFilter)
+                    DvdAppDiagnostics.record(context, "DVD: anti-serrilhado ativado",
+                        "level=$antiAliasingLevel; filters=gblur,unsharp; expression=$antiAliasingFilter")
                 }
                 when (resolution) {
                     "720" -> filters.add("scale=-2:720:flags=lanczos")
