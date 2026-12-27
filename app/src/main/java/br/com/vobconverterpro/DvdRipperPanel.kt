@@ -70,7 +70,7 @@ fun DvdRipperPanel() {
     var audioCodec by remember { mutableStateOf("AAC") }
     var selectedProfile by remember { mutableStateOf("COMPAT") }
     var advancedExpanded by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }\n    var previewBusy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("Selecione uma imagem ISO ou os VOBs de um mesmo título.") }
     var pendingFile by remember { mutableStateOf<File?>(null) }
 
@@ -321,11 +321,36 @@ fun DvdRipperPanel() {
                     selectedChapter?.let { chapter ->
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             ChapterFrame(chapter.previewPath, Modifier.size(132.dp, 82.dp))
-                            Column {
-                                Text("Frame do capítulo selecionado", style = MaterialTheme.typography.titleSmall)
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text("PRÉVIA DO CAPÍTULO", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                 Text(chapter.label, style = MaterialTheme.typography.bodySmall)
-                                Text(if (chapter.previewPath != null) "Capturado do vídeo original" else "Não foi possível capturar este frame",
+                                Text(if (chapter.previewPath != null) "Imagem extraída da fonte original" else "Prévia gerada somente quando solicitada",
                                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                                OutlinedButton(
+                                    onClick = {
+                                        scope.launch {
+                                            previewBusy = true
+                                            message = "Gerando prévia do capítulo ${chapter.number}..."
+                                            val result = withContext(Dispatchers.IO) {
+                                                runCatching { DvdRipperEngine.previewChapter(context, uris, isIso, title.toIntOrNull() ?: 1, chapter) }
+                                            }
+                                            result.onSuccess { path ->
+                                                val updated = chapter.copy(previewPath = path)
+                                                selectedChapter = updated
+                                                info = info?.copy(chapters = info!!.chapters.map { if (it.number == chapter.number) updated else it })
+                                                message = "Prévia do capítulo ${chapter.number} pronta."
+                                            }.onFailure {
+                                                DvdAppDiagnostics.recordError(context, "UI recebeu falha ao gerar prévia", it)
+                                                message = it.localizedMessage ?: it.toString()
+                                            }
+                                            previewBusy = false
+                                        }
+                                    },
+                                    enabled = !busy && !previewBusy,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(if (previewBusy) "Gerando..." else if (chapter.previewPath != null) "Gerar novamente" else "Gerar prévia")
+                                }
                             }
                         }
                     }
