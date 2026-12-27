@@ -173,8 +173,8 @@ class CadenceDiagnosticsTest {
 
     @Test
     fun manualIvtcRequiresStrongMultiSampleConfirmation() {
-        assertEquals(6, CadenceDiagnostics.requiredTelecineSamples(7))
-        assertEquals(5, CadenceDiagnostics.requiredTelecineSamples(6))
+        assertEquals(7, CadenceDiagnostics.requiredTelecineSamples(7))
+        assertEquals(6, CadenceDiagnostics.requiredTelecineSamples(6))
         assertEquals(1, CadenceDiagnostics.requiredTelecineSamples(1))
         assertEquals(1, CadenceDiagnostics.requiredTelecineSamples(0))
     }
