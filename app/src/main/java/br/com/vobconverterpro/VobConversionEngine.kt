@@ -587,7 +587,7 @@ object VobConversionEngine {
             when (mode) {
                 "IVTC" -> {
                     filters.add("fieldmatch=order=auto:combmatch=full,yadif=deint=interlaced,decimate")
-                    mediaInfo += " • IVTC aplicado após confirmação de cadência 3:2 em ${telecineHits}/${sampleLogs.size} trechos."
+                    mediaInfo += " • IVTC aplicado após confirmação conservadora de cadência 3:2 nas amostras temporais."
                 }
                 // Keep the source frame rate; send_field would double 29.97i to 59.94p.
                 "DEINTERLACE" -> filters.add("bwdif=mode=send_frame:parity=auto:deint=all")
