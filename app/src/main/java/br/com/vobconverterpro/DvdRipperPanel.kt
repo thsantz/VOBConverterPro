@@ -532,7 +532,7 @@ fun DvdRipperPanel() {
                     enabled = info?.let { it.durationSeconds > 0.0 || it.chapters.isNotEmpty() } == true && !busy,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Usar título completo • ${chapterTimestamp(info?.durationSeconds ?: 0.0)}")
+                    Text("Usar título completo • ${chapterTimestamp(info?.let { disc -> disc.durationSeconds.takeIf { duration -> duration > 0.0 } ?: disc.chapters.lastOrNull()?.endSeconds ?: 0.0 } ?: 0.0)}")
                 }
                 ElevatedCard(
                     modifier = Modifier.fillMaxWidth(),
