@@ -61,7 +61,8 @@ internal object HybridCadencePlanner {
     fun buildFilterComplex(
         segments: List<Segment>,
         trailingFilters: List<String> = emptyList(),
-        motionSmoothingEnabled: Boolean = true
+        motionSmoothingEnabled: Boolean = true,
+        outputPixelFormat: String = "yuv420p"
     ): String {
         require(segments.isNotEmpty()) { "Nenhum segmento híbrido foi planejado." }
         val graph = mutableListOf<String>()
@@ -76,9 +77,9 @@ internal object HybridCadencePlanner {
         graph += "${inputs}concat=n=${segments.size}:v=1:a=0[hybrid_joined]"
         val tail = trailingFilters.filter { it.isNotBlank() }
         if (tail.isEmpty()) {
-            graph += "[hybrid_joined]fps=$TARGET_FPS,format=yuv420p[vout]"
+            graph += "[hybrid_joined]fps=$TARGET_FPS,format=$outputPixelFormat[vout]"
         } else {
-            graph += "[hybrid_joined]${(tail + "fps=$TARGET_FPS" + "format=yuv420p").joinToString(",")}[vout]"
+            graph += "[hybrid_joined]${(tail + "fps=$TARGET_FPS" + "format=$outputPixelFormat").joinToString(",")}[vout]"
         }
         return graph.joinToString(";")
     }
