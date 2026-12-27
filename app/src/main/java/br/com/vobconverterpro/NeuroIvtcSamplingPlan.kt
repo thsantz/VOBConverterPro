@@ -1,5 +1,7 @@
 package br.com.vobconverterpro
 
+import kotlin.math.roundToLong
+
 /** Select separated temporal windows; short titles still receive multiple independent samples when possible. */
 internal object NeuroIvtcSamplingPlan {
     fun fractions(durationMs: Long): List<Double> = when {
@@ -12,7 +14,9 @@ internal object NeuroIvtcSamplingPlan {
 
     /** Absolute seek positions used by FFmpeg and by the user-facing diagnostics. */
     fun positionsMs(durationMs: Long): List<Long> = fractions(durationMs).map { fraction ->
-        (durationMs.coerceAtLeast(0L) * fraction).toLong().coerceIn(0L, durationMs.coerceAtLeast(0L))
+        (durationMs.coerceAtLeast(0L).toDouble() * fraction)
+            .roundToLong()
+            .coerceIn(0L, durationMs.coerceAtLeast(0L))
     }
 
     fun formatPosition(positionMs: Long): String {
