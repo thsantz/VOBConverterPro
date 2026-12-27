@@ -537,6 +537,7 @@ fun DvdRipperPanel() {
                                     val compatible = when (format) {
                                         "MP4" -> value == "AAC"
                                         "MOV" -> value != "AC3"
+                                        "VOB" -> value in setOf("AC3", "COPY")
                                         else -> true
                                     }
                                     FilterChip(selected = audioCodec == value, onClick = { audioCodec = value; selectedProfile = "CUSTOM" }, enabled = compatible, label = { Text(if (value == "COPY") "Original" else value) })
@@ -551,8 +552,8 @@ fun DvdRipperPanel() {
             if (format in setOf("MP4", "MOV") && subtitle != null) {
                 Text("Atenção: legendas bitmap de DVD não são preservadas em MP4/MOV nesta versão. Escolha MKV para manter a legenda selecionada.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
-            if (format == "MKV" && convert && subtitle != null) {
-                Text("A legenda selecionada será copiada sem recodificação para o MKV.", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
+            if (format in setOf("MKV", "VOB") && subtitle != null) {
+                Text("A legenda selecionada será copiada sem recodificação para o contêiner ${format}.", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
             }
             RipperSectionTitle("Resumo da extração", "Confira o que será gerado antes de iniciar a ripagem.")
             ElevatedCard(Modifier.fillMaxWidth()) {
@@ -632,6 +633,8 @@ fun DvdRipperPanel() {
                     "MP4 exige AAC para manter a compatibilidade do áudio."
                 convert && format == "MOV" && audio != null && audioCodec == "AC3" ->
                     "AC3 foi desativado para MOV; escolha AAC ou áudio original."
+                convert && format == "VOB" && audio != null && audioCodec == "AAC" ->
+                    "VOB não aceita AAC nesta configuração; escolha AC3 ou áudio original."
                 else -> null
             }
             if (rangeError != null) {
