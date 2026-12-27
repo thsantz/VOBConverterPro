@@ -2183,10 +2183,65 @@ private fun VobConverterApp() {
                         }
                     }
                 }
-                Card {
-                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("DIAGNÓSTICO DA OPERAÇÃO", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
-                        Text("Gere um relatório depois de uma conversão, prévia ou teste de IA — mesmo quando tudo funcionar. Ele reúne configurações, aparelho, memória, armazenamento, estado do backend TensorFlow Lite e logs técnicos disponíveis.", style = MaterialTheme.typography.bodySmall)
+                Card(
+                    shape = RoundedCornerShape(24.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF111B2B))
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                            Surface(
+                                color = Color(0xFF1B3447),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text("02", modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp), color = Color(0xFF8DEBFF), style = MaterialTheme.typography.titleMedium)
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("CENTRAL DE DIAGNÓSTICO", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                Text("Relatório da operação", style = MaterialTheme.typography.titleLarge)
+                            }
+                            Surface(
+                                color = if (runningStartupCheck) Color(0xFF49391F) else Color(0xFF193A35),
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Text(
+                                    if (runningStartupCheck) "ANALISANDO" else "LOCAL",
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    color = if (runningStartupCheck) Color(0xFFFFD18A) else Color(0xFF82E6C2),
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
+                        }
+                        Text("Reúna configurações, aparelho, memória, armazenamento, backend de IA e logs técnicos — inclusive quando a operação termina sem erros.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = Color(0xFF19263A),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("ESTADO DO CHECK-UP", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                                Text(
+                                    startupCheckStatus.removePrefix("STATUS:").trim().ifBlank { "Check-up ainda não executado." },
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("DISPOSITIVO", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("${Build.MANUFACTURER} ${Build.MODEL}", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                                    }
+                                    Column(Modifier.weight(1f)) {
+                                        Text("ANDROID", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("${Build.VERSION.RELEASE} • API ${Build.VERSION.SDK_INT}", style = MaterialTheme.typography.labelMedium)
+                                    }
+                                }
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = runStartupCheck,
+                            enabled = !runningStartupCheck,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (runningStartupCheck) "CHECK-UP EM ANDAMENTO…" else "EXECUTAR CHECK-UP NOVAMENTE")
+                        }
                         OutlinedButton(
                             onClick = {
                                 val settings = listOf(
