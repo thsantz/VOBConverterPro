@@ -761,8 +761,18 @@ object VobConversionEngine {
             if (hdr10Output) filters.add(ColorConversion.sdrToHdr10Filter())
             val filterChain = filters.joinToString(",")
             val hybridMode = mode == "FILM_23976_HYBRID"
-            val filter = if (hybridMode) "-filter_complex " + quote(HybridCadencePlanner.buildFilterComplex(hybridSegments, filters))
-                else if (filters.isEmpty()) "" else "-vf " + quote(filterChain)
+            val hybridMotionSmoothing = "minterpolate" in availableFilters
+            if (hybridMode) {
+                diagnosticLog.appendLine(
+                    if (hybridMotionSmoothing) "Interpolação óptica minterpolate disponível: será usada somente nos segmentos classificados como vídeo NTSC."
+                    else "Filtro minterpolate indisponível: segmentos de vídeo usarão conversão CFR sem interpolação."
+                )
+            }
+            val filter = if (hybridMode) "-filter_complex " + quote(
+                HybridCadencePlanner.buildFilterComplex(
+                    hybridSegments, filters, hybridMotionSmoothing, ColorConversion.outputPixelFormat(hdr10Output)
+                )
+            ) else if (filters.isEmpty()) "" else "-vf " + quote(filterChain)
             val videoMap = if (hybridMode) "-map [vout]" else "-map 0:v:0"
             val hdr10ContentLight = if (hdr10Output) {
                 try {
