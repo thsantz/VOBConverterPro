@@ -162,24 +162,9 @@ object DvdRipperEngine {
                     val end = m.groupValues[3].toDoubleOrNull() ?: return@mapNotNull null
                     DvdChapter(m.groupValues[1].toInt(), start, end)
                 }.toList()
-            val previewBatch = System.currentTimeMillis()
-            val chapters = parsedChapters.map { chapter ->
-                val midpoint = chapter.startSeconds + (chapter.endSeconds - chapter.startSeconds) / 2.0
-                val frame = File(context.cacheDir, "dvd_chapter_" + previewBatch + "_" + chapter.number + ".jpg")
-                val seek = "%.3f".format(java.util.Locale.US, midpoint)
-                val frameCommand = "-y -hide_banner -ss " + seek + " " + inputArgs + " -frames:v 1 -vf scale=320:-2 -q:v 5 " + quote(frame.absolutePath)
-                DvdAppDiagnostics.record(context, "DVD: captura de frame capítulo ${chapter.number}", "command=$frameCommand")
-                val frameSession = runCatching { FFmpegKit.execute(frameCommand) }
-                    .onFailure { DvdAppDiagnostics.recordError(context, "captura de frame capítulo ${chapter.number}", it) }
-                    .getOrNull()
-                DvdAppDiagnostics.record(context, "DVD: resultado do frame capítulo ${chapter.number}", "success=${frameSession?.returnCode}; file=${frame.absolutePath}; exists=${frame.exists()}")
-                if (frameSession != null && ReturnCode.isSuccess(frameSession.returnCode) && frame.exists() && frame.length() > 0L) {
-                    chapter.copy(previewPath = frame.absolutePath)
-                } else {
-                    frame.delete()
-                    chapter
-                }
-            }
+            // Chapter thumbnails are generated on demand after the user selects a chapter.
+            // This keeps disc inspection to a single probe instead of one FFmpeg job per chapter.
+            val chapters = parsedChapters
             val videoLine = log.lineSequence().firstOrNull { it.contains("Video:") }.orEmpty()
             val resolution = Regex("""(\d{2,5})x(\d{2,5})""").find(videoLine)?.value.orEmpty()
             val height = resolution.substringAfter("x").toIntOrNull() ?: 0
@@ -215,6 +200,42 @@ object DvdRipperEngine {
             throw error
         } finally {
             DvdAppDiagnostics.record(context, "DVD: limpeza do arquivo temporário", "path=${staged.absolutePath}; deleted=${staged.delete()}")
+        }
+    }
+
+    suspend fun previewChapter(
+        context: Context, uris: List<Uri>, isIso: Boolean, title: Int, chapter: DvdChapter
+    ): String {
+        require(chapter.endSeconds > chapter.startSeconds) { "Capítulo inválido para gerar prévia." }
+        DvdAppDiagnostics.record(context, "DVD: prévia sob demanda solicitada",
+            "chapter=${chapter.number}; start=${chapter.startSeconds}; end=${chapter.endSeconds}; isIso=$isIso")
+        val dvdvideo = dvdVideoDemuxerAvailable(context)
+        requireDvdVideoForIso(isIso, dvdvideo)
+        val staged = stageInput(context, uris, isIso)
+        val frame = File(context.cacheDir, "dvd_chapter_${System.currentTimeMillis()}_${chapter.number}.jpg")
+        try {
+            val inputArgs = if (isIso) {
+                "-f dvdvideo -title ${title.coerceAtLeast(1)} -i ${quote(staged.absolutePath)}"
+            } else "-i ${quote(staged.absolutePath)}"
+            val midpoint = chapter.startSeconds + (chapter.endSeconds - chapter.startSeconds) / 2.0
+            val seek = "%.3f".format(java.util.Locale.US, midpoint)
+            val command = "-y -hide_banner -ss $seek $inputArgs -frames:v 1 -vf scale=480:-2 -q:v 4 ${quote(frame.absolutePath)}"
+            DvdAppDiagnostics.record(context, "DVD: comando de prévia sob demanda", command)
+            val session = FFmpegKit.execute(command)
+            val log = session.allLogsAsString.orEmpty()
+            DvdAppDiagnostics.record(context, "DVD: prévia sob demanda concluída",
+                "chapter=${chapter.number}; returnCode=${session.returnCode}; exists=${frame.exists()}; bytes=${frame.length()}; log=${log.takeLast(1800)}")
+            check(ReturnCode.isSuccess(session.returnCode) && frame.exists() && frame.length() > 0L) {
+                "Não foi possível gerar a prévia do capítulo ${chapter.number}. ${log.takeLast(1200)}"
+            }
+            return frame.absolutePath
+        } catch (error: Throwable) {
+            frame.delete()
+            DvdAppDiagnostics.recordError(context, "prévia sob demanda do capítulo ${chapter.number}", error)
+            throw error
+        } finally {
+            val deleted = staged.delete()
+            DvdAppDiagnostics.record(context, "DVD: limpeza após prévia", "stagedDeleted=$deleted; frame=${frame.absolutePath}")
         }
     }
 
