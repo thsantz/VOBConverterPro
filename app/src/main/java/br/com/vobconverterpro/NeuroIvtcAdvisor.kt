@@ -46,8 +46,10 @@ internal object NeuroIvtcAdvisor {
         val interlaceHits = sampleLogs.count { interlacingResult(it) == true }
         val progressiveHits = sampleLogs.count { interlacingResult(it) == false }
         val required = CadenceDiagnostics.requiredTelecineSamples(sampleLogs.size)
+        val insufficientSingleTelecine = ntscLike && sampleLogs.size < 2 && telecineHits > 0
         val profile = when {
-            // One temporal window cannot establish a title-wide cadence reliably.
+            // A single telecine-looking window is not enough to characterize the title.
+            insufficientSingleTelecine -> Profile.UNCERTAIN
             ntscLike && sampleLogs.size >= 2 && telecineHits >= required -> Profile.FILM_32
             interlaceHits >= required -> Profile.INTERLACED_VIDEO
             interlaceHits > 0 && progressiveHits > 0 -> Profile.MIXED
@@ -67,7 +69,11 @@ internal object NeuroIvtcAdvisor {
             Profile.INTERLACED_VIDEO -> "Entrelaçamento consistente; desentrelaçamento recomendado, sem decimação."
             Profile.PROGRESSIVE -> "Fonte predominantemente progressiva; preservar quadros e velocidade."
             Profile.MIXED -> "Conteúdo misto; tratar apenas quadros entrelaçados, sem forçar 23,976 fps."
-            Profile.UNCERTAIN -> "Evidência insuficiente; preservar a cadência original."
+            Profile.UNCERTAIN -> if (insufficientSingleTelecine) {
+                "Uma única janela sugere repetição 3:2, mas faltam amostras independentes; IVTC não autorizado."
+            } else {
+                "Evidência insuficiente; preservar a cadência original."
+            }
         }
         return Decision(profile, confidence, telecineHits, interlaceHits, progressiveHits,
             sampleLogs.size, required, description)
