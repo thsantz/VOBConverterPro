@@ -95,6 +95,8 @@ private fun VobConverterApp() {
     var simpleCleanup by remember { mutableStateOf(false) }
     var simpleCleanupLevel by remember { mutableStateOf(SimpleVideoCleanup.BALANCED) }
     var simpleCleanupLevelExpanded by remember { mutableStateOf(false) }
+    var antiAliasingLevel by remember { mutableStateOf(DvdAntiAliasing.OFF) }
+    var antiAliasingExpanded by remember { mutableStateOf(false) }
     var upscaleFactor by remember { mutableStateOf("2x") }
         var aiEnhancementProfile by remember { mutableStateOf("BALANCED") }
     var aiRestorationMode by remember { mutableStateOf("BALANCED") }
@@ -773,6 +775,40 @@ private fun VobConverterApp() {
                                         DropdownMenuItem(text = { Text(SimpleVideoCleanup.label(level)) }, onClick = {
                                             simpleCleanupLevel = level
                                             simpleCleanupLevelExpanded = false
+                                        })
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Card {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("ANTI-SERRILHADO DVD", style = MaterialTheme.typography.titleSmall)
+                                Text("Suaviza bordas diagonais e curvas sem IA. Independente da limpeza de ruído.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                            }
+                            Switch(checked = antiAliasingLevel != DvdAntiAliasing.OFF, onCheckedChange = {
+                                antiAliasingLevel = if (it) DvdAntiAliasing.ADVANCED else DvdAntiAliasing.OFF
+                            }, enabled = !converting)
+                        }
+                        if (antiAliasingLevel != DvdAntiAliasing.OFF) {
+                            ExposedDropdownMenuBox(expanded = antiAliasingExpanded, onExpandedChange = { antiAliasingExpanded = it }) {
+                                OutlinedTextField(
+                                    value = DvdAntiAliasing.label(antiAliasingLevel),
+                                    onValueChange = {},
+                                    readOnly = true,
+                                    label = { Text("Intensidade do anti-serrilhado") },
+                                    supportingText = { Text(DvdAntiAliasing.description(antiAliasingLevel)) },
+                                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(antiAliasingExpanded) },
+                                    modifier = Modifier.menuAnchor().fillMaxWidth()
+                                )
+                                ExposedDropdownMenu(expanded = antiAliasingExpanded, onDismissRequest = { antiAliasingExpanded = false }) {
+                                    listOf(DvdAntiAliasing.LIGHT, DvdAntiAliasing.ADVANCED, DvdAntiAliasing.CINEMA).forEach { level ->
+                                        DropdownMenuItem(text = { Text(DvdAntiAliasing.label(level)) }, onClick = {
+                                            antiAliasingLevel = level
+                                            antiAliasingExpanded = false
                                         })
                                     }
                                 }
@@ -1481,6 +1517,7 @@ private fun VobConverterApp() {
                                                                             losslessOutput = losslessOutput,
                                                                              simpleCleanup = simpleCleanup,
                                                                              simpleCleanupLevel = simpleCleanupLevel,
+                                                                            antiAliasingLevel = antiAliasingLevel,
                                                                             cropEnabled = false,
                                                                             onProgress = { processed, total, fps ->
                                                                                 scope.launch {
@@ -2004,6 +2041,7 @@ private fun VobConverterApp() {
                                     .putBoolean(VideoConversionWorker.KEY_CROP_ENABLED, false)
                                     .putBoolean(VideoConversionWorker.KEY_SIMPLE_CLEANUP, simpleCleanup)
                                     .putString(VideoConversionWorker.KEY_CLEANUP_LEVEL, simpleCleanupLevel)
+                                    .putString(VideoConversionWorker.KEY_ANTI_ALIASING_LEVEL, antiAliasingLevel)
                                     .putBoolean(VideoConversionWorker.KEY_AI_UPSCALE, aiUpscale)
                                     .putDouble(VideoConversionWorker.KEY_AI_SCALE, upscaleFactor.removeSuffix("x").replace(',', '.').toDoubleOrNull() ?: 2.0)
                                     .putString(VideoConversionWorker.KEY_AI_BACKEND, aiBackendPreference)
