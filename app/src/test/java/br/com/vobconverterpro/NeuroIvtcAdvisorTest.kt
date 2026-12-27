@@ -56,3 +56,4 @@ class NeuroIvtcAdvisorTest {
         assertEquals(0, result.confidencePercent)
     }
 }
+
