@@ -241,7 +241,51 @@ fun DvdRipperPanel() {
             ) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     Text("ORIGEM DO PROJETO", style = MaterialTheme.typography.labelLarge, color = Color(0xFF8DEBFF))
-                    Text(sourceLabel, style = MaterialTheme.typography.bodyMedium)
+                    Text(sourceLabel, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            color = Color(0x3320D8F4),
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Text(
+                                when {
+                                    uris.isEmpty() -> "AGUARDANDO ORIGEM"
+                                    isIso -> "IMAGEM ISO"
+                                    else -> "ARQUIVOS VOB"
+                                },
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                color = Color(0xFFE6FAFF),
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
+                        if (uris.isNotEmpty()) {
+                            Surface(
+                                color = Color(0x26FFFFFF),
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Text(
+                                    "${uris.size} arquivo(s)",
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    color = Color(0xFFD5E1F2),
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        when {
+                            uris.isEmpty() -> "Aceita imagem ISO ou partes VOB do mesmo conjunto de título."
+                            isIso -> "A análise da imagem depende do suporte DVD-Video nativo."
+                            uris.size > 1 -> "As partes VOB serão ordenadas automaticamente e precisam ser sequenciais, sem lacunas."
+                            else -> "Arquivo VOB individual pronto para análise."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFFB8C8DD)
+                    )
                     OutlinedButton(
                         onClick = { sourcePicker.launch(arrayOf("*/*")) },
                         modifier = Modifier.fillMaxWidth(),
