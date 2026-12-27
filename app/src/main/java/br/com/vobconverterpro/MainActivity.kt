@@ -786,8 +786,8 @@ private fun VobConverterApp() {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text("ANTI-SERRILHADO DVD", style = MaterialTheme.typography.titleSmall)
-                                Text("Suaviza bordas diagonais e curvas sem IA. Independente da limpeza de ruído.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                Text("LIMPEZA DE BORDAS E MPEG", style = MaterialTheme.typography.titleSmall)
+                                Text("Reduz blocos MPEG e suaviza irregularidades na luminância com preservação de contornos. Não substitui IVTC ou desentrelaçamento.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                             }
                             Switch(checked = antiAliasingLevel != DvdAntiAliasing.OFF, onCheckedChange = {
                                 antiAliasingLevel = if (it) DvdAntiAliasing.ADVANCED else DvdAntiAliasing.OFF
