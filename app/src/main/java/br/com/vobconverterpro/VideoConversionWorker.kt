@@ -145,7 +145,8 @@ class VideoConversionWorker(
                         cropEnabled = inputData.getBoolean(KEY_CROP_ENABLED, true) ||
                             !inputData.getString(KEY_MANUAL_CROP).isNullOrBlank(),
                         simpleCleanup = inputData.getBoolean(KEY_SIMPLE_CLEANUP, false),
-                        simpleCleanupLevel = inputData.getString(KEY_CLEANUP_LEVEL) ?: SimpleVideoCleanup.BALANCED
+                        simpleCleanupLevel = inputData.getString(KEY_CLEANUP_LEVEL) ?: SimpleVideoCleanup.BALANCED,
+                        antiAliasingLevel = inputData.getString(KEY_ANTI_ALIASING_LEVEL) ?: DvdAntiAliasing.OFF
                     ) { processed, total, fps ->
                         lastProcessedMs = processed
                         lastTotalMs = total
@@ -410,6 +411,7 @@ class VideoConversionWorker(
         const val KEY_CROP_ENABLED = "crop_enabled"
         const val KEY_SIMPLE_CLEANUP = "simple_cleanup"
         const val KEY_CLEANUP_LEVEL = "cleanup_level"
+        const val KEY_ANTI_ALIASING_LEVEL = "anti_aliasing_level"
         const val KEY_AI_UPSCALE = "ai_upscale"
         const val KEY_AI_SCALE = "ai_scale"
         const val KEY_AI_BACKEND = "ai_backend"
