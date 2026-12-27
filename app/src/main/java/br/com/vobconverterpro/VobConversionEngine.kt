@@ -523,12 +523,40 @@ object VobConversionEngine {
                 require(analysisDurationMs > 0L) { "Não foi possível determinar a duração para a análise híbrida." }
                 val windowSizeMs = 4_000L
                 val windows = mutableListOf<HybridCadencePlanner.Window>()
-                var windowStartMs = 0L
-                diagnosticLog.appendLine("=== FILME 23,976 HÍBRIDO • ANÁLISE POR JANELAS ===")
-                    .appendLine("Duração analisada: $analysisDurationMs ms • janela: $windowSizeMs ms • destino: ${HybridCadencePlanner.TARGET_FPS} fps CFR")
-                while (windowStartMs < analysisDurationMs) {
+                val analysisSeek = if (previewOffsetMs > 0L) "-ss ${String.format(java.util.Locale.US, "%.3f", previewOffsetMs / 1000.0)} " else ""
+                val analysisLength = String.format(java.util.Locale.US, "%.3f", analysisDurationMs / 1000.0)
+                val sceneDetectionAvailable = "select" in availableFilters && "showinfo" in availableFilters
+                val sceneLog = if (sceneDetectionAvailable) {
+                    FFmpegKit.execute(
+                        "-hide_banner -loglevel info ${analysisSeek}-i ${quote(input.absolutePath)} -t $analysisLength -vf \"select='gt(scene,0.30)',showinfo\" -an -f null -"
+                    ).allLogsAsString.orEmpty()
+                } else ""
+                val detectedCuts = if (sceneDetectionAvailable) {
+                    Regex("""pts_time:([0-9]+(?:\\.[0-9]+)?)""")
+                        .findAll(sceneLog)
+                        .mapNotNull { it.groupValues[1].toDoubleOrNull()?.let { seconds -> (seconds * 1000.0).toLong() } }
+                        .filter { it >= 800L && it <= analysisDurationMs - 800L }
+                        .sorted()
+                        .fold(mutableListOf<Long>()) { acc, cut ->
+                            if (acc.isEmpty() || cut - acc.last() >= 1_000L) acc += cut
+                            acc
+                        }
+                } else mutableListOf()
+                val sceneBoundaries = (listOf(0L) + detectedCuts + analysisDurationMs).distinct().sorted()
+                val analysisIntervals = mutableListOf<Pair<Long, Long>>()
+                sceneBoundaries.zipWithNext().forEach { (sceneStart, sceneEnd) ->
+                    var cursor = sceneStart
+                    while (cursor < sceneEnd) {
+                        val next = minOf(cursor + windowSizeMs, sceneEnd)
+                        if (next > cursor) analysisIntervals += cursor to next
+                        cursor = next
+                    }
+                }
+                diagnosticLog.appendLine("=== FILME 23,976 HÍBRIDO • ANÁLISE TEMPORAL ===")
+                    .appendLine("Duração analisada: $analysisDurationMs ms • destino: ${HybridCadencePlanner.TARGET_FPS} fps CFR")
+                    .appendLine("Detecção de cortes: ${if (sceneDetectionAvailable) "ativa" else "indisponível; fallback em blocos de 4 s"} • cortes aceitos: ${detectedCuts.size}")
+                analysisIntervals.forEach { (windowStartMs, windowEndMs) ->
                     if (cancelRequested) throw CancellationException("Análise híbrida cancelada.")
-                    val windowEndMs = minOf(windowStartMs + windowSizeMs, analysisDurationMs)
                     val sourceSeekMs = previewOffsetMs + windowStartMs
                     val seek = if (sourceSeekMs > 0L) "-ss ${String.format(java.util.Locale.US, "%.3f", sourceSeekMs / 1000.0)} " else ""
                     val duration = String.format(java.util.Locale.US, "%.3f", (windowEndMs - windowStartMs) / 1000.0)
@@ -551,8 +579,7 @@ object VobConversionEngine {
                         HybridCadencePlanner.WindowClass.UNCERTAIN -> 40
                     }
                     windows += HybridCadencePlanner.Window(windowStartMs, windowEndMs, classification, confidence)
-                    diagnosticLog.appendLine("${windowStartMs / 1000}s–${windowEndMs / 1000}s: $classification • confiança $confidence% • telecine=${telecine.first} • entrelaçado=${interlace.first}")
-                    windowStartMs = windowEndMs
+                    diagnosticLog.appendLine("${windowStartMs}–${windowEndMs} ms: $classification • confiança $confidence% • telecine=${telecine.first} • entrelaçado=${interlace.first}")
                 }
                 hybridSegments = HybridCadencePlanner.plan(windows)
                 require(hybridSegments.isNotEmpty()) { "A análise híbrida não produziu segmentos válidos." }
