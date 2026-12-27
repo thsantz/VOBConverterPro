@@ -29,6 +29,11 @@ class NeuroIvtcAdvisorTest {
         assertEquals(100, result.confidencePercent)
         assertTrue(result.mayApplyIvtc)
     }
+    @Test fun aSingleFilmWindowIsNotEnoughToAuthorizeTitleWideIvtc() {
+        val result = NeuroIvtcAdvisor.analyze(listOf(filmSample()), true)
+        assertEquals(NeuroIvtcAdvisor.Profile.UNCERTAIN, result.profile)
+        assertFalse(result.mayApplyIvtc)
+    }
     @Test fun oneFilmSampleCannotOverrideSixProgressiveSamples() {
         val result = NeuroIvtcAdvisor.analyze(listOf(filmSample()) + List(6) { progressiveSample() }, true)
         assertEquals(NeuroIvtcAdvisor.Profile.PROGRESSIVE, result.profile)
