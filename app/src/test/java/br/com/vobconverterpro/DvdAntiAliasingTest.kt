@@ -40,6 +40,17 @@ class DvdAntiAliasingTest {
             DvdAntiAliasing.resolveFilter(DvdAntiAliasing.LIGHT, setOf("deblock", "bilateral", "cas")))
     }
 
+
+    @Test fun ffmpegFilterListingRecognizesAllRequiredStages() {
+        val listing = """
+            T.. bilateral Apply bilateral filter
+            T.. deblock Remove blocking artifacts
+            T.. cas Contrast Adaptive Sharpen
+        """.trimIndent()
+        val available = SimpleVideoCleanup.availableFilterNames(listing)
+        assertTrue(available.containsAll(setOf("bilateral", "deblock", "cas")))
+    }
+
     @Test fun invalidLevelIsRejected() {
         assertThrows(IllegalArgumentException::class.java) { DvdAntiAliasing.filter("ULTRA") }
     }
