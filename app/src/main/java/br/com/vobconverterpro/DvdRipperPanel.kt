@@ -89,6 +89,13 @@ fun DvdRipperPanel() {
     var message by remember { mutableStateOf("Selecione uma imagem ISO ou os VOBs de um mesmo título.") }
     var pendingFile by remember { mutableStateOf<File?>(null) }
 
+    val activeStage = when {
+        pendingFile != null -> 3
+        info != null -> 2
+        uris.isNotEmpty() -> 1
+        else -> 0
+    }
+
     val sourcePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { selected ->
         if (selected.isNotEmpty()) {
             DvdAppDiagnostics.record(context, "SELEÇÃO: arquivos escolhidos", "quantidade=${selected.size}; uris=${selected.joinToString { it.toString() }}")
@@ -166,6 +173,43 @@ fun DvdRipperPanel() {
                             shape = RoundedCornerShape(50)
                         ) {
                             Text(label, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp), style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf("Origem", "Análise", "Ajustes", "Salvar").forEachIndexed { index, label ->
+                    val completed = index < activeStage
+                    val active = index == activeStage
+                    Surface(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        color = when {
+                            completed -> Color(0xFF173D38)
+                            active -> MaterialTheme.colorScheme.primaryContainer
+                            else -> MaterialTheme.colorScheme.surfaceVariant
+                        },
+                        border = if (active) androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 9.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(
+                                if (completed) "✓" else "0${index + 1}",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+                                color = if (completed) Color(0xFF82E6C2) else if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                color = if (completed) Color(0xFFB9F2DD) else if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
