@@ -90,6 +90,7 @@ fun DvdRipperPanel() {
     var pendingFile by remember { mutableStateOf<File?>(null) }
 
     val activeStage = when {
+        message.startsWith("Ripagem salva com sucesso") -> 4
         pendingFile != null -> 3
         info != null -> 2
         uris.isNotEmpty() -> 1
