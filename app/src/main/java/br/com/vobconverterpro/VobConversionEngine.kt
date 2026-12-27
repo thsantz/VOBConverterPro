@@ -516,7 +516,7 @@ object VobConversionEngine {
                 // Sample up to seven separated portions so one scene does not
                 // determine the cadence policy for an entire DVD title.
                 val durationMs = parseDurationMillis(probeText)
-                val sampleFractions = if (durationMs >= 45_000L) listOf(0.07, 0.21, 0.35, 0.50, 0.65, 0.79, 0.93) else listOf(0.0)
+                val sampleFractions = NeuroIvtcSamplingPlan.fractions(durationMs)
                 val sampleLogs = mutableListOf<String>()
                 sampleFractions.forEach { fraction ->
                     if (cancelRequested) throw CancellationException("Análise de cadência cancelada.")
