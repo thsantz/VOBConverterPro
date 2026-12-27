@@ -58,6 +58,33 @@ private fun ChapterFrame(path: String?, modifier: Modifier = Modifier) {
     }
 }
 
+
+@Composable
+private fun TrackChoiceTile(
+    title: String,
+    detail: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier.width(176.dp).clickable(onClick = onClick),
+        shape = RoundedCornerShape(15.dp),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+        border = if (selected) androidx.compose.foundation.BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (selected) "✓ SELECIONADO" else "TOCAR PARA ESCOLHER", style = MaterialTheme.typography.labelSmall, color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 0.5.sp)
+            }
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DvdRipperPanel() {
@@ -485,40 +512,59 @@ fun DvdRipperPanel() {
                     OutlinedTextField(value = start, onValueChange = { start = it.filter(Char::isDigit).take(6) }, label = { Text("Início (seg.)") }, modifier = Modifier.weight(1f), singleLine = true)
                     OutlinedTextField(value = end, onValueChange = { end = it.filter(Char::isDigit).take(6) }, label = { Text("Fim (seg.)") }, modifier = Modifier.weight(1f), singleLine = true)
                 }
-                ElevatedCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                        RipperSectionTitle("Áudio", "Escolha a faixa original que será extraída junto com o vídeo.")
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            item {
-                                FilterChip(selected = audio == null, onClick = { audio = null }, label = { Text("Sem áudio") })
+                ElevatedCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f))
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(13.dp)
+                    ) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text("FAIXAS DO DISCO", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, letterSpacing = 1.4.sp)
+                                Text("Áudio e legendas", style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                                Text("Escolha exatamente o que acompanha o vídeo na ripagem.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            items(disc.audio) { track ->
-                                FilterChip(
-                                    selected = audio?.index == track.index,
-                                    onClick = { audio = track },
-                                    label = { Text("${track.language} • ${track.codec}") }
-                                )
-                            }
-                        }
-                        Text(audio?.label ?: "Nenhuma faixa de áudio será incluída.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                    }
-                }
-                ElevatedCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                        RipperSectionTitle("Legendas", "Selecione uma faixa ou mantenha o arquivo sem legendas.")
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            item {
-                                FilterChip(selected = subtitle == null, onClick = { subtitle = null }, label = { Text("Sem legenda") })
-                            }
-                            items(disc.subtitles) { track ->
-                                FilterChip(
-                                    selected = subtitle?.index == track.index,
-                                    onClick = { subtitle = track },
-                                    label = { Text("${track.language} • ${track.codec}") }
-                                )
+                            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                                Text("${disc.audio.size}A / ${disc.subtitles.size}L", modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
                             }
                         }
-                        Text(subtitle?.label ?: "Nenhuma legenda será incluída.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                        HorizontalDivider()
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                RipperSectionTitle("Áudio", "Faixa de som que será extraída junto com o vídeo.")
+                                Spacer(Modifier.weight(1f))
+                                Text(if (audio == null) "DESATIVADO" else "ATIVO", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            }
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 2.dp)) {
+                                item {
+                                    TrackChoiceTile("Sem áudio", "Não incluir som", audio == null) { audio = null }
+                                }
+                                items(disc.audio, key = { "audio-${it.index}" }) { track ->
+                                    TrackChoiceTile(track.language.ifBlank { "Faixa ${track.index}" }, "${track.codec} • ${track.label}", audio?.index == track.index) { audio = track }
+                                }
+                            }
+                            Text(audio?.label ?: "A saída será criada sem faixa de áudio.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary, maxLines = 2)
+                        }
+                        HorizontalDivider()
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                RipperSectionTitle("Legendas", "Mantenha uma faixa original ou exporte sem legendas.")
+                                Spacer(Modifier.weight(1f))
+                                Text(if (subtitle == null) "DESATIVADO" else "ATIVO", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            }
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 2.dp)) {
+                                item {
+                                    TrackChoiceTile("Sem legenda", "Não incluir texto", subtitle == null) { subtitle = null }
+                                }
+                                items(disc.subtitles, key = { "subtitle-${it.index}" }) { track ->
+                                    TrackChoiceTile(track.language.ifBlank { "Legenda ${track.index}" }, "${track.codec} • ${track.label}", subtitle?.index == track.index) { subtitle = track }
+                                }
+                            }
+                            Text(subtitle?.label ?: "Nenhuma legenda será incluída.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary, maxLines = 2)
+                        }
                     }
                 }
             }
