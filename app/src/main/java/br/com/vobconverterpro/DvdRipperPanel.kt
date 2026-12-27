@@ -669,10 +669,15 @@ fun DvdRipperPanel() {
             }, enabled = info != null && !busy && !previewBusy && rangeError == null && settingsError == null, modifier = Modifier.fillMaxWidth()) {
                 if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Iniciar ripagem")
             }
+            val statusAttention = listOf("falha", "erro", "não foi possível", "insuficiente", "interrompida", "inválido", "não aceita", "não aceito", "não possui").any { message.contains(it, ignoreCase = true) }
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                color = if (busy || previewBusy) Color(0xFF17344A) else MaterialTheme.colorScheme.surfaceVariant
+                color = when {
+                    busy || previewBusy -> Color(0xFF17344A)
+                    statusAttention -> Color(0xFF4A2B25)
+                    else -> MaterialTheme.colorScheme.surfaceVariant
+                }
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(13.dp),
@@ -691,7 +696,7 @@ fun DvdRipperPanel() {
                             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
                         ) {
                             Text(
-                                if (message.startsWith("Ripagem salva com sucesso")) "✓" else "i",
+                                when { message.startsWith("Ripagem salva com sucesso") -> "✓"; statusAttention -> "!"; else -> "i" },
                                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                                 color = MaterialTheme.colorScheme.primary,
                                 style = MaterialTheme.typography.labelLarge
@@ -707,16 +712,16 @@ fun DvdRipperPanel() {
                                 busy -> "PROCESSANDO DVD"
                                 previewBusy -> "PREPARANDO PRÉVIA"
                                 message.startsWith("Ripagem salva com sucesso") -> "CONCLUÍDO"
-                                message.startsWith("Falha") || message.contains("erro", true) -> "ATENÇÃO"
+                                statusAttention -> "ATENÇÃO"
                                 else -> "STATUS DA OPERAÇÃO"
                             },
                             style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp),
-                            color = if (busy || previewBusy) Color(0xFF8DEBFF) else MaterialTheme.colorScheme.primary
+                            color = when { busy || previewBusy -> Color(0xFF8DEBFF); statusAttention -> Color(0xFFFFB39F); else -> MaterialTheme.colorScheme.primary }
                         )
                         Text(
                             message,
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (busy || previewBusy) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (busy || previewBusy) Color.White else if (statusAttention) Color(0xFFFFD8CE) else MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 4
                         )
                     }
