@@ -679,13 +679,59 @@ private fun VobConverterApp() {
                 Card {
                     Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         StudioStepHeader("01", "Arquivo de origem", "Escolha os vídeos ou arquivos VOB que serão processados.")
-                        Text(sourceName, style = MaterialTheme.typography.bodyLarge)
-                        Button(onClick = { picker.launch(arrayOf("video/*", "application/octet-stream", "*/*")) }, modifier = Modifier.fillMaxWidth()) {
-                            Text("Selecionar vídeo • VOB, MP4, MKV ou MOV")
+                        Surface(
+                            color = if (sources.isNotEmpty()) MaterialTheme.colorScheme.primaryContainer
+                                else MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = if (sources.isNotEmpty()) MaterialTheme.colorScheme.onPrimaryContainer
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(if (sources.isNotEmpty()) "✓" else "＋", style = MaterialTheme.typography.headlineSmall)
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(
+                                        if (sources.isNotEmpty()) "${sources.size} ARQUIVO(S) CARREGADO(S)" else "AGUARDANDO ARQUIVOS",
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                    Text(sourceName, style = MaterialTheme.typography.bodyMedium)
+                                }
+                            }
+                        }
+                        Button(
+                            onClick = { picker.launch(arrayOf("video/*", "application/octet-stream", "*/*")) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (sources.isEmpty()) "Selecionar vídeos • VOB, MP4, MKV ou MOV" else "Trocar arquivos selecionados")
                         }
                     }
                 }
                 StudioStepHeader("02", "Imagem e processamento", "Ajuste qualidade, enquadramento, limpeza e restauração.")
+                Card {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("PERFIL DE PROCESSAMENTO", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        Text(
+                            when {
+                                aiUpscale -> "UPSCALE COM IA • $upscaleFactor"
+                                simpleCleanup -> "LIMPEZA SEM IA • ${SimpleVideoCleanup.label(simpleCleanupLevel)}"
+                                else -> "CONVERSÃO PADRÃO • SEM UPSCALE"
+                            },
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            when {
+                                aiUpscale -> "Restauração neural: $aiRestorationMode"
+                                simpleCleanup -> "Redução de ruído ativa; resolução original preservada."
+                                else -> "Processamento convencional, sem carregar modelos neurais."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                    }
+                }
                 Card {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
