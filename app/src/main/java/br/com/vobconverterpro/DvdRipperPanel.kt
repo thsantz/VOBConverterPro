@@ -305,7 +305,9 @@ fun DvdRipperPanel() {
                             appendLine("Áudio: ${disc.audio.joinToString(" / ") { it.label }}")
                             appendLine("Legendas: ${disc.subtitles.joinToString(" / ") { it.label }.ifBlank { "nenhuma" }}")
                             appendLine("Selecionado: ${selectedChapter?.label ?: "intervalo manual"} • ${start}s–${end}s")
-                            appendLine("Ripagem: $format • ${if (convert) "recodificar" else "cópia direta"} • áudio ${audio?.index ?: "nenhum"} • legenda ${subtitle?.index ?: "nenhuma"}")
+                            appendLine("Saída: " + format + " • " + if (convert) "$codec • CRF $quality • $resolution • $frameMode" else "cópia original")
+                            appendLine("Áudio: " + (audio?.language ?: "nenhum") + " • " + if (convert) audioCodec + (if (audioCodec == "COPY") "" else " $audioBitrate kbps") else "cópia original")
+                            appendLine("Legenda: " + (subtitle?.language ?: "nenhuma") + if (subtitle != null && format in setOf("MP4", "MOV")) " • não incluída neste contêiner" else "")
                             appendLine("dvdvideo: ${if (disc.dvdVideoDemuxerAvailable) "disponível" else "indisponível"} • frames: ${disc.chapters.count { !it.previewPath.isNullOrBlank() }}/${disc.chapters.size}")
                             appendLine("Estado: ${message.take(180)}")
                             if (importantLog.isNotEmpty()) {
@@ -324,7 +326,7 @@ fun DvdRipperPanel() {
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !busy
                 ) {
-                    Text("Copiar relatório completo para enviar")
+                    Text("Copiar resumo compacto")
                 }
                 if (disc.chapters.isNotEmpty()) {
                     Text("NAVEGAR PELOS CAPÍTULOS", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
@@ -533,8 +535,22 @@ fun DvdRipperPanel() {
                         Text(if (convert) frameMode else "Original", style = MaterialTheme.typography.titleSmall)
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Áudio / legenda", color = MaterialTheme.colorScheme.secondary)
-                        Text("${if (audio == null) "sem áudio" else audio!!.label} • ${if (subtitle == null) "sem legenda" else subtitle!!.label}", style = MaterialTheme.typography.bodySmall, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1f))
+                        Text("Áudio", color = MaterialTheme.colorScheme.secondary)
+                        Text((audio?.language ?: "Nenhum") + if (convert) " • $audioCodec" + if (audioCodec == "COPY") "" else " $audioBitrate kbps" else " • original", style = MaterialTheme.typography.bodySmall, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1f))
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Legenda", color = MaterialTheme.colorScheme.secondary)
+                        Text(
+                            when {
+                                subtitle == null -> "Nenhuma"
+                                format in setOf("MP4", "MOV") -> "Selecionada • não será incluída"
+                                else -> subtitle!!.language + " • " + subtitle!!.codec
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (subtitle != null && format in setOf("MP4", "MOV")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
             }
