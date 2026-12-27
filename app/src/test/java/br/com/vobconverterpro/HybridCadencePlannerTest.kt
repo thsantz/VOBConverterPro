@@ -49,4 +49,22 @@ class HybridCadencePlannerTest {
     @Test fun opticalFlowIsNeverAppliedToFilmCadence() {
         assertTrue(!HybridCadencePlanner.filterFor(HybridCadencePlanner.Processing.IVTC).contains("minterpolate"))
     }
+
+    @Test fun filterGraphKeepsFilmAndVideoProcessingInSeparateBranches() {
+        val segments = HybridCadencePlanner.plan(listOf(
+            HybridCadencePlanner.Window(0, 4000, HybridCadencePlanner.WindowClass.FILM_32, 96),
+            HybridCadencePlanner.Window(4000, 8000, HybridCadencePlanner.WindowClass.VIDEO_2997, 92)
+        ))
+        val graph = HybridCadencePlanner.buildFilterComplex(segments, listOf("scale=640:480"))
+        assertTrue(graph.contains("fieldmatch"))
+        assertTrue(graph.contains("minterpolate=fps=24000/1001"))
+        assertTrue(graph.contains("concat=n=2"))
+        assertTrue(graph.contains("scale=640:480,fps=24000/1001"))
+        assertTrue(graph.contains("[vout]"))
+    }
+
+    @Test fun filterGraphRejectsEmptyTimeline() {
+        val error = runCatching { HybridCadencePlanner.buildFilterComplex(emptyList()) }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+    }
 }
