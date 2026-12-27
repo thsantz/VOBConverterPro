@@ -517,16 +517,17 @@ object VobConversionEngine {
                 // determine the cadence policy for an entire DVD title.
                 val durationMs = parseDurationMillis(probeText)
                 val sampleFractions = NeuroIvtcSamplingPlan.fractions(durationMs)
+                val samplePositionsMs = NeuroIvtcSamplingPlan.positionsMs(durationMs)
                 val sampleLogs = mutableListOf<String>()
-                sampleFractions.forEach { fraction ->
+                sampleFractions.forEachIndexed { sampleIndex, fraction ->
                     if (cancelRequested) throw CancellationException("Análise de cadência cancelada.")
-                    val seekSeconds = durationMs * fraction / 1000.0
+                    val seekSeconds = samplePositionsMs[sampleIndex] / 1000.0
                     val seek = if (seekSeconds > 0.0) "-ss ${String.format(java.util.Locale.US, "%.3f", seekSeconds)} " else ""
                     val sampleLog = FFmpegKit.execute(
                         "-hide_banner ${seek}-i ${quote(input.absolutePath)} -vf idet,metadata=mode=print -frames:v 180 -an -f null -"
                     ).allLogsAsString.orEmpty()
                     sampleLogs.add(sampleLog)
-                    diagnosticLog.appendLine("=== DETECÇÃO AUTOMÁTICA — AMOSTRA ${sampleLogs.size} ===")
+                    diagnosticLog.appendLine("=== DETECÇÃO AUTOMÁTICA — AMOSTRA ${sampleLogs.size} • ${NeuroIvtcSamplingPlan.formatPosition(samplePositionsMs[sampleIndex])} ===")
                         .appendLine(sampleLog.takeLast(4500))
                 }
                 val temporalDecision = NeuroIvtcAdvisor.analyze(sampleLogs, ntscLike)
