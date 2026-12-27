@@ -265,6 +265,9 @@ object DvdRipperEngine {
                 if (subtitleStream != null && normalized !in setOf("MP4", "MOV")) append("-map 0:$subtitleStream ")
             }
             require(audioCodec in setOf("AAC", "AC3", "COPY")) { "Codec de áudio inválido." }
+            require(normalized != "VOB" || !convert || audioStream == null || audioCodec in setOf("AC3", "COPY")) {
+                "O contêiner VOB não aceita AAC nesta configuração. Escolha AC3 ou preserve o áudio original."
+            }
             if (convert) {
                 require(codec in setOf("H264", "HEVC")) { "Codec de vídeo inválido." }
                 require(quality in 16..35) { "CRF deve ficar entre 16 e 35." }
@@ -347,7 +350,7 @@ object DvdRipperEngine {
                 audioCodec == "AC3" -> "-c:a ac3 -b:a ${audioBitrateKbps}k"
                 else -> "-c:a aac -b:a ${audioBitrateKbps}k"
             }
-            val subtitleArgs = if (normalized == "MKV" && subtitleStream != null) "-c:s copy" else "-sn"
+            val subtitleArgs = if (normalized in setOf("MKV", "VOB") && subtitleStream != null) "-c:s copy" else "-sn"
             val codecs = if (convert) "-c:v $videoEncoder -preset veryfast -crf $quality $audioArgs $subtitleArgs" else "-c copy"
             // decimate determines the recovered rate from actual cadence; never force -r.
             val command = "-y -hide_banner -ss ${"%.3f".format(java.util.Locale.US, startSeconds)} $inputArgs -t ${"%.3f".format(java.util.Locale.US, endSeconds - startSeconds)} $maps $filterArgs $codecs -avoid_negative_ts make_zero ${quote(output.absolutePath)}"
